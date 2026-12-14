@@ -2,7 +2,7 @@
 
 namespace App\Services\Distribution;
 
-final readonly class DistributionDecision
+final readonly class EligibilityResult
 {
     private function __construct(
         public bool $eligible,

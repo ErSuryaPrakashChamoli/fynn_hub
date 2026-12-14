@@ -1,14 +1,22 @@
 <?php
 
+use App\Enums\AssignmentStatus;
+use App\Enums\DecisionOutcome;
 use App\Enums\DeliveryTarget;
 use App\Enums\DistributionStatus;
+use App\Enums\DistributionStrategy;
+use App\Enums\IntegrationProvider;
 use App\Enums\UserRole;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\Pages\ViewLead;
+use App\Filament\Resources\Leads\RelationManagers\DistributionDecisionsRelationManager;
 use App\Models\AuditLog;
 use App\Models\Contact;
+use App\Models\DistributionPolicy;
 use App\Models\Lead;
+use App\Models\LmsEmployee;
 use App\Models\User;
+use App\Services\Distribution\DistributionEngine;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -146,4 +154,31 @@ it('does not let an analyst send a lead to the LMS', function () {
 
     Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
         ->assertActionHidden('queueForLms');
+});
+
+it('shows each assignment step with its policy version and outcome', function () {
+    DistributionPolicy::factory()->openPool()->create(['name' => 'Morning pool']);
+    $lead = Lead::factory()->create();
+    app(DistributionEngine::class)->route($lead);
+
+    Livewire::test(DistributionDecisionsRelationManager::class, ['ownerRecord' => $lead, 'pageClass' => ViewLead::class])
+        ->assertCanSeeTableRecords($lead->distributionDecisions)
+        ->assertSee('Morning pool v1')
+        ->assertSee(DecisionOutcome::Pooled->getLabel());
+});
+
+it('lets operations ask the LMS to assign a lead to a chosen employee', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    connectLms(IntegrationProvider::Simulated);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-5', 'name' => 'Isha Nair']);
+    $lead = Lead::factory()->delivered()->create();
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('requestAssignment', data: ['lms_employee_id' => 'E-5'])
+        ->assertNotified('Assignment requested');
+
+    expect($lead->distributionDecisions()->sole())
+        ->strategy->toBe(DistributionStrategy::Manual)
+        ->confirmed_lms_employee_id->toBe('E-5')
+        ->and($lead->fresh()->assignment_status)->toBe(AssignmentStatus::Confirmed);
 });

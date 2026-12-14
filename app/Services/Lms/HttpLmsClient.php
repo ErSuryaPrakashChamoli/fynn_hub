@@ -75,6 +75,30 @@ class HttpLmsClient implements LmsClient
     }
 
     /**
+     * Only when the organization has confirmed, in its connection settings,
+     * that its LMS implements L6–L7. FYNN-ON does not yet.
+     */
+    public function supportsAssignment(): bool
+    {
+        return $this->connection()?->setting('assignment_api') === true;
+    }
+
+    public function assignmentCandidates(string $centralLeadId, array $criteria = []): RemoteResponse
+    {
+        $query = http_build_query(['central_lead_id' => $centralLeadId, ...array_filter($criteria, fn (mixed $value): bool => $value !== null)]);
+
+        return $this->send('GET', $this->path('assignment_candidates').'?'.$query, 'assignment_candidates');
+    }
+
+    public function requestAssignment(string $centralLeadId, array $payload, string $idempotencyKey): RemoteResponse
+    {
+        return $this->send('POST', $this->path('request_assignment', ['central_lead_id' => $centralLeadId]), 'request_assignment', $payload, [
+            'Idempotency-Key' => $idempotencyKey,
+            'X-FynnEdge-Event' => 'lead.assign',
+        ]);
+    }
+
+    /**
      * @param  array<string, string>  $replacements
      */
     private function path(string $name, array $replacements = []): string

@@ -10,7 +10,7 @@ use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadSubmission;
 use App\Models\LoanProduct;
-use App\Services\Distribution\DistributionPolicy;
+use App\Services\Distribution\EligibilityPolicy;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Leads\ProductResolver;
@@ -42,7 +42,7 @@ class LeadIntake
         private ContactResolver $contacts,
         private ProductResolver $products,
         private ReferenceGenerator $references,
-        private DistributionPolicy $policy,
+        private EligibilityPolicy $policy,
         private LeadDistributor $distributor,
         private LeadTimeline $timeline,
         private OutboundDispatcher $dispatcher,

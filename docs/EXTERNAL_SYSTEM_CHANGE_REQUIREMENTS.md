@@ -37,6 +37,9 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |
 | L4 | LMS | Send lead events to FynnHub | P2 | Status synchronisation |
 | L5 | LMS | Settings for the FynnHub connection | P1 | L2–L4 |
+| L6 | LMS | Eligible employees and their capacity for a lead | P2 | FCFS and performance-weighted distribution |
+| L7 | LMS | Honour FLI's assignment request (create-lead `assignment` block and lead.assign) | P2 | Every FLI distribution strategy |
+| L8 | LMS | Show pool leads to employees and forward their claims | P3 | Open and odd-hour pools |
 | M1 | Meta (not a FynnEdge app) | Meta app, business verification and App Review | P1 for social leads | Facebook and Instagram leads |
 
 Priorities: P1 needed for go-live of that channel; P2 needed for status
@@ -516,6 +519,88 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
 - **Testing requirement:** A config test that the API refuses everything
   when the inbound key is empty.
 - **Priority:** P1.
+- **Status:** Not started.
+
+### L6. Eligible employees and their capacity for a lead
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** `GET /api/fynnhub/v1/assignment-candidates?central_lead_id=…`
+  (optional `product`, `pincode`, `city`, `workspace`) returning the
+  employees who may work the lead, with `available`, `active_leads`,
+  `max_active_leads`, `assigned_today`, `daily_limit`, `joined_on`,
+  `last_assigned_at` and an optional `rating` (0–100). Schema in
+  `docs/api/openapi.yaml`.
+- **Reason:** The LMS is the authority on employees, eligibility, leave and
+  capacity. FLI only ranks the employees the LMS returns (first come first
+  served, or the performance-weighted draw) and never keeps its own copy of
+  the rules.
+- **Exact file/module:** Employees are `app/Models/Employee.php`
+  (`exit_status`); leave or inactivity may come from
+  `app/Models/EmployeeInactivityRequest.php`; current workload from
+  `app/Models/CustomerAssignment.php`. Where capacity limits would live is
+  not verified: the LMS has no per-employee lead limit today.
+- **API/DB impact:** A read-only endpoint. Possibly new columns for active
+  and daily limits per employee or team.
+- **Security implications:** Same authentication as L1. The response holds
+  employee names and IDs only.
+- **Dependency:** L1.
+- **Testing requirement:** Only eligible, active employees are listed;
+  counts match `customer_assignments`.
+- **Priority:** P2.
+- **Status:** Not started. Until it exists, keep `assignment_api` off on the
+  FLI connection: FLI then sends every lead with `assignment.mode: lms` and
+  the LMS assigns as it does today.
+
+### L7. Honour FLI's assignment request
+
+- **Application:** FYNN-ON LMS.
+- **Required change:**
+  1. Read the `assignment` block of the create-lead request (L2):
+     - `mode: lms`: assign by the LMS's own rules, as today;
+     - `mode: requested`: assign `requested_lms_employee_id` if that
+       employee may take the lead, and answer in the response's
+       `assignment` block (`status: assigned` with the `assignee`, or
+       `status: rejected` with a `reason_code`);
+     - `mode: pool`: keep the lead unassigned; FLI sends the winner of the
+       claim later.
+  2. `POST /api/fynnhub/v1/leads/{central_lead_id}/assignment` (event
+     `lead.assign`, idempotent by `Idempotency-Key`): `mode: requested`
+     assigns the named employee or answers 409 with a `reason_code`;
+     `mode: auto` assigns by the LMS's own rules.
+  3. Send `lead.assigned` (L4) for every assignment, whoever made it.
+- **Reason:** FLI decides whom to ask; the LMS decides whether it happens.
+  An assignment counts in FLI only when the LMS confirms it.
+- **Exact file/module:** `app/Services/CustomerAssignmentService.php`
+  (`assign()` already records a hand-over to one employee).
+- **API/DB impact:** One new endpoint; the create-lead handler reads one more
+  block.
+- **Security implications:** Same authentication as L1. Refuse employees
+  outside the lead's team or region even when FLI asks for them.
+- **Dependency:** L1, L2, L4.
+- **Testing requirement:** Requested, refused and auto assignment; a repeated
+  `Idempotency-Key` returns the first answer and assigns once.
+- **Priority:** P2.
+- **Status:** Not started.
+
+### L8. Show pool leads to employees and forward their claims
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** A screen listing FLI's open pool leads
+  (`GET /api/v1/pool` on FynnHub) and a "Claim" button that calls
+  `POST /api/v1/pool/claims` with the employee's `lms_employee_id`. Show the
+  answer: claimed (the assignment follows through L7) or lost with its
+  reason.
+- **Reason:** Open and odd-hour pools let the first eligible employee take a
+  lead. FLI guarantees a single winner however many claims arrive at once.
+- **Exact file/module:** Not verified: a Filament page next to the
+  employee's assignment list.
+- **API/DB impact:** None in the LMS database; calls FynnHub with an LMS API
+  client (abilities `pool:read` and `pool:claim`).
+- **Security implications:** Send the signed-in employee's own ID only.
+- **Dependency:** L1, L7.
+- **Testing requirement:** Two employees claiming at once: one claim wins,
+  the other sees "Someone else claimed the lead first".
+- **Priority:** P3.
 - **Status:** Not started.
 
 ---

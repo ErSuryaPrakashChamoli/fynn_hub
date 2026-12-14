@@ -16,6 +16,8 @@ use App\Services\Lms\LmsPayloadBuilder;
 /**
  * Puts a lead in the outbox for the LMS. The delivery's idempotency key is
  * fixed per lead, so a lead can never be queued (or created in the LMS) twice.
+ * Who should work it is decided by DistributionEngine just before the first
+ * send (DeliveryProcessor).
  */
 class LeadDistributor
 {
@@ -30,6 +32,10 @@ class LeadDistributor
         return 'fynnhub:'.$lead->central_lead_id.':lead.create';
     }
 
+    /**
+     * Puts the lead in the outbox. Routing happens when the delivery is first
+     * processed (in the queue), so intake never waits for the LMS.
+     */
     public function queue(Lead $lead): OutboundDelivery
     {
         $delivery = OutboundDelivery::query()->firstOrCreate(
@@ -48,7 +54,7 @@ class LeadDistributor
 
             $lead->forceFill(['distribution_status' => DistributionStatus::Pending, 'distribution_reason' => null])->save();
 
-            $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Queued for delivery to FYNN-ON LMS', $previous, DistributionStatus::Pending->value);
+            $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Queued for delivery to the LMS', $previous, DistributionStatus::Pending->value);
         }
 
         return $delivery;
@@ -86,7 +92,7 @@ class LeadDistributor
             'Not sent to the LMS',
             null,
             DistributionStatus::NotDistributable->value,
-            DistributionPolicy::reasonLabel($reason),
+            EligibilityPolicy::reasonLabel($reason),
         );
     }
 }

@@ -90,6 +90,8 @@ return [
             'list_leads' => '/api/fynnhub/v1/leads',
             'lead_events' => '/api/fynnhub/v1/leads/{central_lead_id}/events',
             'health' => '/api/fynnhub/v1/health',
+            'assignment_candidates' => '/api/fynnhub/v1/assignment-candidates',
+            'request_assignment' => '/api/fynnhub/v1/leads/{central_lead_id}/assignment',
         ],
         // Held LMS events wait this long for a missing sequence before FynnHub
         // pulls the lead's state instead.

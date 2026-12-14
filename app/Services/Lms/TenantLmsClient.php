@@ -48,6 +48,21 @@ class TenantLmsClient implements LmsClient
         return $this->client()?->health() ?? $this->notConnected();
     }
 
+    public function supportsAssignment(): bool
+    {
+        return $this->client()?->supportsAssignment() === true;
+    }
+
+    public function assignmentCandidates(string $centralLeadId, array $criteria = []): RemoteResponse
+    {
+        return $this->client()?->assignmentCandidates($centralLeadId, $criteria) ?? $this->notConnected();
+    }
+
+    public function requestAssignment(string $centralLeadId, array $payload, string $idempotencyKey): RemoteResponse
+    {
+        return $this->client()?->requestAssignment($centralLeadId, $payload, $idempotencyKey) ?? $this->notConnected();
+    }
+
     private function client(): ?LmsClient
     {
         $connection = IntegrationConnection::forCurrentTenant(IntegrationType::Lms);

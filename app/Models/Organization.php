@@ -6,6 +6,8 @@ use App\Concerns\RecordsAuditTrail;
 use App\Enums\OperatingMode;
 use App\Enums\OrganizationStatus;
 use App\Enums\Plan;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\OrganizationFactory;
 use Filament\Models\Contracts\HasCurrentTenantLabel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -53,6 +55,17 @@ class Organization extends Model implements HasCurrentTenantLabel
     public function isActive(): bool
     {
         return $this->status === OrganizationStatus::Active;
+    }
+
+    /**
+     * Whether the local date (in the organization's timezone) is on the
+     * organization's holiday calendar (`settings.holidays`, Y-m-d dates).
+     */
+    public function isHoliday(CarbonInterface $moment): bool
+    {
+        $date = CarbonImmutable::instance($moment)->setTimezone($this->timezone ?? config('app.timezone'))->toDateString();
+
+        return in_array($date, array_map(strval(...), (array) ($this->settings['holidays'] ?? [])), true);
     }
 
     public function isAgency(): bool

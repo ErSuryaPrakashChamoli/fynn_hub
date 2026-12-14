@@ -120,15 +120,15 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 1 (SaaS foundation),
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P13-01 | Distribution eligibility | `DistributionPolicy` (source, form type, mobile, name) | Complete and verified | — | Keep as eligibility stage | `DeliveryProcessorTest` |
-| P13-02 | Strategy registry (extensible, no engine rewrite) | None | Missing | — | Strategy interface + registry | — |
-| P13-03 | Automatic FCFS with round-robin and atomic LMS confirmation | None | Missing | — | FCFS strategy | — |
-| P13-04 | Performance-weighted strategy (documented formula, configurable factors summing to 100 %) | None | Missing | — | Factor catalogue, scorecards, allocation formula, preview | — |
-| P13-05 | Open pool with atomic claiming, daily and capacity limits, expiry, fallback | None | Missing | — | Pool entries with database-level claim | — |
-| P13-06 | Odd-hour pool (schedule, timezone, midnight, holidays) | None | Missing | — | Schedule evaluator reusing the pool | — |
-| P13-07 | Dynamic policy manager (priority, conditions, scope, versions, rollback, simulation) | None | Missing | — | Policies with immutable versions and snapshots | — |
-| P13-08 | Reliability (outbox, idempotency, correlation IDs, reconciliation, manual override) | Outbox, idempotency, reconciliation for lead delivery | Partially complete | Not for assignments | Reuse outbox for assignment requests | `DeliveryProcessorTest` |
-| P13-09 | LMS authority for employees, eligibility, capacity, assignment | LMS employee mirror (read-only) | Blocked by external dependency | LMS has no eligibility, capacity or assignment API | New LMS requirements L6–L8 | — |
+| P13-01 | Distribution eligibility | `EligibilityPolicy` (renamed from `DistributionPolicy`): source, form type, mobile, name | Complete and verified | — | — | `DeliveryProcessorTest` |
+| P13-02 | Strategy registry (extensible, no engine rewrite) | `Strategy` interface, `StrategyRegistry`, `DistributionStrategy` enum; `DistributionEngine` with decision log (`distribution_decisions`) | Complete and verified | — | — | `DistributionEngineTest` |
+| P13-03 | Automatic FCFS with round-robin and atomic LMS confirmation | `FcfsStrategy` (longest wait since last lead, then fewest today); request in the create-lead payload or `lead.assign`; confirmed only by the LMS | Complete and verified (FLI side) | Live LMS needs L6–L7 | — | `DistributionEngineTest` (rotation, refusal and retry, attempts exhausted) |
+| P13-04 | Performance-weighted strategy (documented formula, configurable factors summing to 100 %) | `WeightedScorer` (S, A, P), `FactorRegistry` (conversion, approval, capacity headroom, LMS rating), ramp-up and workload, injectable random source; probabilities stored per decision | Complete and verified | Live LMS needs L6 | — | `WeightedScorerTest`, `PolicyManagerTest`, `DistributionEngineTest` |
+| P13-05 | Open pool with atomic claiming, daily and capacity limits, expiry, fallback | `lead_pool_entries`, `PoolClaimService` (conditional UPDATE + per-employee lock), `GET /api/v1/pool`, `POST /api/v1/pool/claims`, `fynnhub:distribution-expire-pools` (every minute) | Complete and verified | LMS screen L8 | — | `PoolClaimConcurrencyTest` (50 processes, one winner; MySQL 5 × 50 on 2026-12-14), `PoolClaimTest`, `PoolControllerTest` |
+| P13-06 | Odd-hour pool (schedule, timezone, midnight, holidays) | `OddHourPoolStrategy`; schedule windows across midnight in the organisation timezone; holiday calendar with include/exclude | Complete and verified | — | — | `PolicyResolverTest`, `DistributionEngineTest` |
+| P13-07 | Dynamic policy manager (priority, conditions, scope, versions, rollback, simulation) | `PolicyManager`, `PolicyResolver`, immutable `distribution_policy_versions`, restore, `DistributionSimulator`; panel: Leads → Distribution policies | Complete and verified | — | — | `PolicyManagerTest`, `PolicyResolverTest`, `DistributionPolicyResourceTest` |
+| P13-08 | Reliability (outbox, idempotency, correlation IDs, reconciliation, manual override) | Assignment requests through the outbox (`lead.assign`, key `fynnhub:{id}:assign:{decision}`), decision ID carried in payloads, routing changes after delivery sent on, manual request on the lead page | Complete and verified (FLI side) | Reconciliation of assignments needs L3 state | — | `DistributionEngineTest`, `PoolClaimTest`, `LeadResourceTest` |
+| P13-09 | LMS authority for employees, eligibility, capacity, assignment | LMS answers decide every assignment; FLI ranks only the employees the LMS lists | Blocked by external dependency | LMS has no eligibility, capacity or assignment API | L6–L8 in `EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md`; contract in `openapi.yaml` | Simulated LMS only |
 
 ## Section 8 — External CRM/LMS integration
 

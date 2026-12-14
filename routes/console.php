@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schedule;
 */
 
 Schedule::command('fynnhub:deliveries-relay')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:distribution-expire-pools')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-release-held')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();

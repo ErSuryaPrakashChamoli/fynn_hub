@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Enums\Permission;
 use App\Models\ApiClient;
 use App\Models\User;
+use App\Services\Distribution\RandomSource;
+use App\Services\Distribution\SecureRandomSource;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\TenantLmsClient;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(LmsClient::class, TenantLmsClient::class);
+        $this->app->bind(RandomSource::class, SecureRandomSource::class);
     }
 
     /**

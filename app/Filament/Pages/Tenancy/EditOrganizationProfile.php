@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Platform\Entitlements;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Tenancy\EditTenantProfile;
@@ -49,6 +50,12 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->label('Alert email')
                             ->email()
                             ->helperText('Integration alerts go here. Leave blank to alert the owners.'),
+                        TagsInput::make('settings.holidays')
+                            ->label('Holidays')
+                            ->placeholder('2026-12-25')
+                            ->nestedRecursiveRules(['date_format:Y-m-d'])
+                            ->helperText('Dates as YYYY-MM-DD. Distribution policies can apply all day or not at all on these dates; the odd-hour pool releases leads on the next working morning.')
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
                 Section::make('Subscription')
@@ -80,6 +87,10 @@ class EditOrganizationProfile extends EditTenantProfile
         }
 
         $data['settings'] = [...$this->tenant->settings ?? [], ...$data['settings'] ?? []];
+
+        if (array_key_exists('holidays', $data['settings'])) {
+            $data['settings']['holidays'] = collect((array) $data['settings']['holidays'])->map(fn (mixed $date): string => trim((string) $date))->filter()->unique()->sort()->values()->all();
+        }
 
         return $data;
     }

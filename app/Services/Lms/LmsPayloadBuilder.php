@@ -2,6 +2,7 @@
 
 namespace App\Services\Lms;
 
+use App\Enums\DecisionOutcome;
 use App\Models\Lead;
 use App\Models\LeadAttribution;
 use App\Models\LeadSubmission;
@@ -61,10 +62,39 @@ class LmsPayloadBuilder
                 'mobile_verified' => (bool) ($lead->extra['mobile_verified'] ?? false),
             ],
             'attribution' => $this->attribution($attribution),
+            'assignment' => $this->assignment($lead),
             'notes' => $firstSubmission?->payload['message'] ?? null,
             'submitted_at' => $lead->source_created_at?->toIso8601String(),
             'received_at' => $lead->received_at->toIso8601String(),
         ];
+    }
+
+    /**
+     * How FLI wants the lead assigned (contract L7): `lms` (the LMS's own
+     * rules), `requested` (this employee, to be confirmed or refused in the
+     * response) or `pool` (keep it unassigned while employees claim it).
+     *
+     * @return array<string, mixed>
+     */
+    private function assignment(Lead $lead): array
+    {
+        $decision = $lead->distributionDecisions()->latest('id')->first();
+
+        return match (true) {
+            $decision?->outcome === DecisionOutcome::Requested && $decision->requested_lms_employee_id !== null => [
+                'mode' => 'requested',
+                'requested_lms_employee_id' => $decision->requested_lms_employee_id,
+                'decision_id' => (string) $decision->getKey(),
+                'strategy' => $decision->strategy->value,
+            ],
+            $decision?->outcome === DecisionOutcome::Pooled => [
+                'mode' => 'pool',
+                'pool_expires_at' => $decision->poolEntry?->expires_at?->toIso8601String(),
+                'decision_id' => (string) $decision->getKey(),
+                'strategy' => $decision->strategy->value,
+            ],
+            default => ['mode' => 'lms'],
+        };
     }
 
     /**

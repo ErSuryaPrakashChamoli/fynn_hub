@@ -2,19 +2,34 @@
 
 namespace App\Services\Lms;
 
+use App\Enums\DecisionOutcome;
+use App\Enums\IntegrationType;
+use App\Models\DistributionDecision;
+use App\Models\IntegrationConnection;
+use App\Models\LeadLmsState;
+use App\Models\LmsEmployee;
+use App\Services\Distribution\AssignmentCandidate;
 use App\Services\Outbound\RemoteResponse;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * SIMULATION ONLY. An in-process stand-in for the FYNN-ON LMS API, selected
- * with FYNNHUB_LMS_DRIVER=fake outside production. It follows the contract in
- * docs/api/openapi.yaml; it proves FynnHub's side, never the real LMS.
+ * SIMULATION ONLY. An in-process stand-in for the LMS API, used by an
+ * organization whose LMS connection uses the "simulated" provider (never in
+ * production). It follows the contract in docs/api/openapi.yaml; it proves
+ * FLI's side, never the real LMS.
  *
  * Scenarios by the last four digits of the mobile number:
  * 0000 rejected (422), 9999 duplicate (409), 5000 LMS unavailable (503),
  * anything else accepted (201). Every reply carries "simulated": true.
+ *
+ * Assignment (L6–L7): the organization's known LMS employees are the
+ * candidates. Their capacity comes from the connection's `simulation`
+ * settings (`max_active_leads`, default 25; `daily_limit`, default 20;
+ * `unavailable`, a list of employee IDs) and from FLI's own records of
+ * open leads and confirmed assignments.
  */
 class FakeLmsClient implements LmsClient
 {
@@ -57,7 +72,11 @@ class FakeLmsClient implements LmsClient
         Cache::put(self::CachePrefix.'key:'.$idempotencyKey, $record, now()->addDay());
         Cache::put(self::CachePrefix.'lead:'.$record['central_lead_id'], [...$record, 'status' => 'pending'], now()->addDay());
 
-        return new RemoteResponse(201, [...$record, 'simulated' => true], 5);
+        $assignment = data_get($payload, 'assignment.mode') === 'requested'
+            ? $this->assign((string) data_get($payload, 'assignment.requested_lms_employee_id'))
+            : null;
+
+        return new RemoteResponse(201, [...$record, ...($assignment === null ? [] : ['assignment' => $assignment]), 'simulated' => true], 5);
     }
 
     public function showLead(string $centralLeadId): RemoteResponse
@@ -82,5 +101,82 @@ class FakeLmsClient implements LmsClient
     public function health(): RemoteResponse
     {
         return new RemoteResponse(200, ['status' => 'ok', 'simulated' => true], 5);
+    }
+
+    public function supportsAssignment(): bool
+    {
+        return true;
+    }
+
+    public function assignmentCandidates(string $centralLeadId, array $criteria = []): RemoteResponse
+    {
+        return new RemoteResponse(200, [
+            'candidates' => array_map(fn (AssignmentCandidate $candidate): array => $candidate->toArray(), $this->candidates()),
+            'simulated' => true,
+        ], 5);
+    }
+
+    public function requestAssignment(string $centralLeadId, array $payload, string $idempotencyKey): RemoteResponse
+    {
+        $employeeId = $payload['lms_employee_id'] ?? null;
+
+        if ($employeeId === null) {
+            $first = collect($this->candidates())->first(fn (AssignmentCandidate $candidate): bool => $candidate->hasCapacity());
+            $employeeId = $first?->lmsEmployeeId;
+        }
+
+        $result = $this->assign((string) $employeeId);
+
+        return $result['status'] === 'assigned'
+            ? new RemoteResponse(200, ['assigned' => true, 'assignee' => $result['assignee'], 'simulated' => true], 5)
+            : new RemoteResponse(409, ['assigned' => false, 'reason_code' => $result['reason_code'], 'message' => $result['message'], 'simulated' => true], 5, 'LMS answered 409: '.$result['message']);
+    }
+
+    /**
+     * @return array{status: string, assignee?: array{lms_employee_id: string, name: string}, reason_code?: string, message?: string}
+     */
+    private function assign(string $employeeId): array
+    {
+        $candidate = collect($this->candidates())->first(fn (AssignmentCandidate $candidate): bool => $candidate->lmsEmployeeId === $employeeId);
+
+        if ($candidate === null) {
+            return ['status' => 'rejected', 'reason_code' => 'not_eligible', 'message' => 'Simulated: this employee may not work the lead.'];
+        }
+
+        if (! $candidate->hasCapacity()) {
+            return ['status' => 'rejected', 'reason_code' => 'capacity', 'message' => 'Simulated: the employee has no free capacity.'];
+        }
+
+        return ['status' => 'assigned', 'assignee' => ['lms_employee_id' => $candidate->lmsEmployeeId, 'name' => $candidate->name]];
+    }
+
+    /**
+     * @return list<AssignmentCandidate>
+     */
+    private function candidates(): array
+    {
+        $simulation = (array) (IntegrationConnection::forCurrentTenant(IntegrationType::Lms)?->setting('simulation') ?? []);
+        $unavailable = array_map(strval(...), (array) ($simulation['unavailable'] ?? []));
+
+        $active = LeadLmsState::query()->whereNotNull('assignee_lms_id')->whereNull('disbursed_at')
+            ->selectRaw('assignee_lms_id, COUNT(*) as total')->groupBy('assignee_lms_id')->pluck('total', 'assignee_lms_id');
+        $confirmed = DistributionDecision::query()->where('outcome', DecisionOutcome::Confirmed)
+            ->selectRaw('confirmed_lms_employee_id, MAX(resolved_at) as last_at, SUM(CASE WHEN resolved_at >= ? THEN 1 ELSE 0 END) as today', [today()])
+            ->groupBy('confirmed_lms_employee_id')->get()->keyBy('confirmed_lms_employee_id');
+
+        return LmsEmployee::query()->orderBy('lms_employee_id')->get()
+            ->map(fn (LmsEmployee $employee): AssignmentCandidate => new AssignmentCandidate(
+                lmsEmployeeId: $employee->lms_employee_id,
+                name: $employee->name,
+                isAvailable: ! in_array($employee->lms_employee_id, $unavailable, true),
+                activeLeads: (int) ($active[$employee->lms_employee_id] ?? 0),
+                maxActiveLeads: (int) ($simulation['max_active_leads'] ?? 25),
+                assignedToday: (int) ($confirmed[$employee->lms_employee_id]->today ?? 0),
+                dailyLimit: (int) ($simulation['daily_limit'] ?? 20),
+                joinedOn: $employee->created_at?->toImmutable(),
+                lastAssignedAt: isset($confirmed[$employee->lms_employee_id]) ? CarbonImmutable::parse($confirmed[$employee->lms_employee_id]->last_at) : null,
+            ))
+            ->values()
+            ->all();
     }
 }

@@ -5,7 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\Permission;
 use App\Models\Lead;
 use App\Services\Audit\AuditLogger;
-use App\Services\Distribution\DistributionPolicy;
+use App\Services\Distribution\EligibilityPolicy;
 use App\Services\Reports\CsvExport;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
@@ -185,7 +185,7 @@ class Reports extends Page
                 $lead->pincode,
                 $lead->requested_amount,
                 $lead->distribution_status->getLabel(),
-                DistributionPolicy::reasonLabel($lead->distribution_reason),
+                EligibilityPolicy::reasonLabel($lead->distribution_reason),
                 $lead->lms_record_id === null ? null : $lead->lms_record_type.' #'.$lead->lms_record_id,
                 $lead->lms_milestone?->getLabel(),
                 $lead->lms_outcome?->getLabel(),

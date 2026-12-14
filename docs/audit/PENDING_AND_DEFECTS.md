@@ -16,10 +16,12 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | DEF-08 | Low | `fynnhub:prune` has no test | Retention unverified | Open |
 | DEF-09 | High (for SaaS) | Tenant-entered integration URLs could reach internal hosts (cloud metadata, database) | Server-side request forgery across tenants | **Fixed** in Phase 1: `OutboundUrlGuard`, redirects disabled (`OutboundUrlGuardTest`) |
 | DEF-10 | Medium (for SaaS) | Queue depth and failed-job counts covered every tenant | Cross-tenant activity visible | **Fixed** in Phase 1: shown to platform admins only |
+| DEF-11 | Low | `docs/api/openapi.yaml` was not valid YAML (unquoted commas in two inline descriptions) | Generators and validators could not read the contract | **Fixed** in Phase 2 (`ApiContractTest` parses it and checks every v1 route is documented) |
+| DEF-12 | Medium | A Phase 2 index name exceeded MySQL's 64-character limit (SQLite tests did not catch it) | Migration would fail in production | **Fixed** before commit; found by running the migrations on a MySQL copy |
 
 ## Pending (not defects: scope not yet built)
 
-- Everything marked *Missing* in `ROADMAP_TRACEABILITY_MATRIX.md`, chiefly domains 2–11, the distribution strategies (13), finance and AI.
+- Everything marked *Missing* in `ROADMAP_TRACEABILITY_MATRIX.md`, chiefly domains 2–11, finance and AI. Domain 13 is built on the FLI side and waits for L6–L8.
 - CI pipeline, container image, deployment runbook, backup and restore procedure.
 
 ## External dependencies (owner action required)
@@ -27,7 +29,7 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | Ref | Dependency | Blocks |
 |---|---|---|
 | L1–L5 | FYNN-ON LMS machine API (auth, create lead, state/list/events, event push, settings) ≈ 19.5 dev-days, specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | Live lead delivery and sales feedback |
-| L6–L8 (new) | LMS endpoints for eligible employees with capacity, assignment requests with atomic confirmation, and pool claims | FCFS, weighted and pool strategies going live |
+| L6–L8 | LMS endpoints for eligible employees with capacity (L6), honouring assignment requests (L7) and a pool screen forwarding claims (L8), specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | FCFS, weighted and pool strategies going live |
 | W1–W3 | Website: point the push module at FLI, always sign, receive status | Live website intake |
 | M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata` | Live Meta Lead Ads |
 | H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis | Go-live |

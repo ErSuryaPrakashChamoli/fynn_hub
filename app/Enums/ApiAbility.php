@@ -19,4 +19,10 @@ enum ApiAbility: string
 
     /** Post LMS lifecycle events. */
     case LmsEvents = 'lms:events';
+
+    /** List the leads open for claims in the distribution pools. */
+    case PoolRead = 'pool:read';
+
+    /** Claim a pool lead for an employee. */
+    case PoolClaim = 'pool:claim';
 }

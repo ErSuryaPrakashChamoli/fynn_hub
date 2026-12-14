@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToOrganization;
 use App\Concerns\BelongsToWorkspace;
+use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'reference', 'contact_id', 'lead_source_id', 'loan_product_id', 'channel', 'customer_name', 'product_name',
     'requested_amount', 'city', 'state', 'pincode', 'employment_type', 'monthly_income', 'company_name',
     'business_name', 'extra', 'external_source_id', 'website_lead_id', 'meta_lead_id', 'lms_record_type',
-    'lms_record_id', 'distribution_status', 'distribution_reason', 'lms_accepted_at', 'lms_milestone',
+    'lms_record_id', 'distribution_status', 'distribution_reason', 'assignment_status', 'lms_accepted_at', 'lms_milestone',
     'lms_outcome', 'lms_status_label', 'lms_synced_at', 'submissions_count', 'source_created_at',
     'received_at', 'last_submission_at',
 ])]
@@ -54,6 +55,7 @@ class Lead extends Model
             'monthly_income' => 'decimal:2',
             'extra' => 'array',
             'distribution_status' => DistributionStatus::class,
+            'assignment_status' => AssignmentStatus::class,
             'lms_milestone' => LmsMilestone::class,
             'lms_outcome' => LmsOutcome::class,
             'lms_accepted_at' => 'datetime',
@@ -161,5 +163,29 @@ class Lead extends Model
     public function inboundMessages(): HasMany
     {
         return $this->hasMany(InboundMessage::class);
+    }
+
+    /**
+     * @return HasMany<DistributionDecision, $this>
+     */
+    public function distributionDecisions(): HasMany
+    {
+        return $this->hasMany(DistributionDecision::class);
+    }
+
+    /**
+     * @return HasOne<DistributionDecision, $this>
+     */
+    public function latestDistributionDecision(): HasOne
+    {
+        return $this->hasOne(DistributionDecision::class)->latestOfMany();
+    }
+
+    /**
+     * @return HasMany<LeadPoolEntry, $this>
+     */
+    public function poolEntries(): HasMany
+    {
+        return $this->hasMany(LeadPoolEntry::class);
     }
 }

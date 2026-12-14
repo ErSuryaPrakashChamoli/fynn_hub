@@ -19,6 +19,7 @@ enum Permission: string implements HasLabel
     case ManageProducts = 'products.manage';
     case ManageApiClients = 'api_clients.manage';
     case ManageIntegrations = 'integrations.manage';
+    case ManageDistribution = 'distribution.manage';
     case ManageStatusMappings = 'status_mappings.manage';
     case ViewDeliveries = 'deliveries.view';
     case RetryDeliveries = 'deliveries.retry';

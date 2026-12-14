@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\LmsEventController;
 use App\Http\Controllers\Api\V1\PartnerLeadController;
 use App\Http\Controllers\Api\V1\PingController;
+use App\Http\Controllers\Api\V1\PoolController;
 use App\Http\Controllers\Api\V1\WebsiteLeadController;
 use App\Http\Controllers\Webhooks\MetaWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +37,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::post('lms/events', LmsEventController::class)
         ->middleware(['fynnhub.client:lms:events', 'fynnhub.signature', 'throttle:fynnhub-api'])
         ->name('lms.events.store');
+
+    Route::get('pool', [PoolController::class, 'index'])
+        ->middleware(['fynnhub.client:pool:read', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('pool.index');
+
+    Route::post('pool/claims', [PoolController::class, 'claim'])
+        ->middleware(['fynnhub.client:pool:claim', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('pool.claims.store');
 });
 
 Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:meta-webhook')->group(function (): void {

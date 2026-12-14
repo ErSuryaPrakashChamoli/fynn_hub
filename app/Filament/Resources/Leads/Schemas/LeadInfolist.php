@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\Leads\Schemas;
 
 use App\Models\Lead;
-use App\Services\Distribution\DistributionPolicy;
+use App\Services\Distribution\EligibilityPolicy;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -41,9 +41,10 @@ class LeadInfolist
                         TextEntry::make('distribution_status')->label('Status')->badge(),
                         TextEntry::make('distribution_reason')
                             ->label('Reason')
-                            ->formatStateUsing(fn (?string $state): ?string => DistributionPolicy::reasonLabel($state))
+                            ->formatStateUsing(fn (?string $state): ?string => EligibilityPolicy::reasonLabel($state))
                             ->placeholder('-'),
                         TextEntry::make('lms_accepted_at')->label('Accepted by LMS')->dateTime()->placeholder('-'),
+                        TextEntry::make('assignment_status')->label('Assignment')->badge()->placeholder('-'),
                     ])
                     ->columnSpan(1),
                 Section::make('Customer')

@@ -62,6 +62,8 @@ tags:
     description: Lead submission into FynnHub.
   - name: Status
     description: Lead status for the source that sent the lead.
+  - name: Distribution pool
+    description: Pool leads the LMS shows its employees, and their claims (contract L8).
   - name: LMS events
     description: Events FYNN-ON sends to FynnHub (receiver implemented; sender pending in FYNN-ON).
   - name: Meta
@@ -339,6 +341,93 @@ paths:
                         errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
         '422': { description: No event in the request was valid. }
 
+  /api/v1/pool:
+    get:
+      tags: [Distribution pool]
+      summary: List the leads open for claims.
+      description: |
+        Requires ability `pool:read` (API client kind `lms`). Open, unexpired
+        entries of the client's organization, oldest first. The LMS already
+        holds these leads (sent with `assignment.mode: pool`) and keeps them
+        unassigned until FLI asks it to assign the winner.
+      operationId: listPool
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+        - { name: pool, in: query, required: false, schema: { type: string, enum: [open, odd_hour] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200':
+          description: Open pool entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        central_lead_id: { type: string }
+                        reference: { type: string }
+                        pool: { type: string, enum: [open, odd_hour] }
+                        product: { type: [string, 'null'] }
+                        source: { type: [string, 'null'] }
+                        opened_at: { type: string, format: date-time }
+                        expires_at: { type: string, format: date-time }
+
+  /api/v1/pool/claims:
+    post:
+      tags: [Distribution pool]
+      summary: Claim a pool lead for an employee.
+      description: |
+        Requires ability `pool:claim`. Exactly one claim per lead wins, however
+        many arrive at once. FLI then asks the LMS to assign the winner
+        (`POST /api/fynnhub/v1/leads/{central_lead_id}/assignment`); the
+        assignment counts only when the LMS confirms it.
+      operationId: claimPoolLead
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [central_lead_id, lms_employee_id]
+              properties:
+                central_lead_id: { type: string, minLength: 26, maxLength: 26 }
+                lms_employee_id: { type: string, maxLength: 100 }
+                name: { type: [string, 'null'], maxLength: 250 }
+      responses:
+        '200':
+          description: This claim won.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  claimed: { type: boolean, const: true }
+                  decision_id: { type: string }
+                  message: { type: string }
+        '404':
+          description: No such lead in the client's organization (`reason_code` not_found).
+        '409':
+          description: The claim lost.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: false }
+                  claimed: { type: boolean, const: false }
+                  reason_code: { type: string, enum: [not_open, expired, already_claimed, daily_limit, pending_limit, busy] }
+                  message: { type: string }
+        '422': { description: Missing or invalid fields. }
+
   /api/webhooks/meta:
     get:
       tags: [Meta]
@@ -523,6 +612,115 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/LmsEvent' } }
+
+  /api/fynnhub/v1/assignment-candidates:
+    get:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Employees who may work a lead, with their capacity (L6).'
+      description: |
+        Called before FLI requests an employee. Only when the organization's
+        LMS connection has `assignment_api` switched on; otherwise FLI leaves
+        assignment to the LMS. The LMS decides eligibility (team, product,
+        region, leave); FLI only ranks the employees returned.
+      operationId: lmsAssignmentCandidates
+      servers:
+        - url: '{lmsBaseUrl}'
+          variables:
+            lmsBaseUrl: { default: 'https://lms.example.com' }
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+        - { name: central_lead_id, in: query, required: true, schema: { type: string } }
+        - { name: product, in: query, required: false, schema: { type: string } }
+        - { name: pincode, in: query, required: false, schema: { type: string } }
+        - { name: city, in: query, required: false, schema: { type: string } }
+        - { name: workspace, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Eligible employees.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  candidates:
+                    type: array
+                    items:
+                      type: object
+                      required: [lms_employee_id]
+                      properties:
+                        lms_employee_id: { type: string }
+                        name: { type: string }
+                        available: { type: boolean, description: False while on leave or off shift. }
+                        active_leads: { type: integer }
+                        max_active_leads: { type: [integer, 'null'] }
+                        assigned_today: { type: integer }
+                        daily_limit: { type: [integer, 'null'] }
+                        joined_on: { type: [string, 'null'], format: date }
+                        last_assigned_at: { type: [string, 'null'], format: date-time }
+                        rating: { type: [number, 'null'], minimum: 0, maximum: 100, description: Optional LMS performance rating. }
+
+  /api/fynnhub/v1/leads/{central_lead_id}/assignment:
+    post:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Assign a lead the LMS already holds (L7).'
+      description: |
+        Sent after a pool claim, a retry after a refusal, or a fallback. Event
+        header `X-FynnEdge-Event: lead.assign`; `Idempotency-Key`
+        `fynnhub:{central_lead_id}:assign:{decision_id}`. `mode: requested`
+        names the employee; `mode: auto` asks the LMS to assign by its own
+        rules. The LMS stays the authority: it may refuse (409) and FLI
+        tries the next option.
+
+        FynnHub treats 2xx with `assigned` not false as confirmed; 2xx with
+        `assigned: false`, 409 and 422 as refused; other errors as retryable.
+      operationId: lmsRequestAssignment
+      servers:
+        - url: '{lmsBaseUrl}'
+          variables:
+            lmsBaseUrl: { default: 'https://lms.example.com' }
+      parameters:
+        - { name: central_lead_id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [central_lead_id, mode, decision_id, strategy]
+              properties:
+                central_lead_id: { type: string }
+                mode: { type: string, enum: [requested, auto] }
+                lms_employee_id: { type: [string, 'null'] }
+                decision_id: { type: string }
+                strategy: { type: string, enum: [lms_direct, fcfs, weighted, open_pool, odd_hour_pool, manual] }
+      responses:
+        '200':
+          description: Assigned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assigned: { type: boolean, const: true }
+                  assignee:
+                    type: object
+                    properties:
+                      lms_employee_id: { type: string }
+                      name: { type: string }
+        '409':
+          description: Refused (no capacity, not eligible, on leave).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  assigned: { type: boolean, const: false }
+                  reason_code: { type: string, example: capacity }
+                  message: { type: string }
 
   /api/fynnhub/v1/health:
     get:
@@ -899,7 +1097,7 @@ components:
           type: object
           properties:
             product_code: { type: [string, 'null'] }
-            product_name: { type: [string, 'null'], description: The product as the customer chose it, else the FynnHub product name. }
+            product_name: { type: [string, 'null'], description: "The product as the customer chose it, else the FynnHub product name." }
             loan_applied: { type: [string, 'null'], description: Same LMS product code as data.product_type. }
             requested_amount: { type: [number, 'null'] }
         customer:
@@ -912,6 +1110,22 @@ components:
             business_name: { type: [string, 'null'] }
             mobile_verified: { type: boolean }
         attribution: { type: object, additionalProperties: true }
+        assignment:
+          type: object
+          description: |
+            How FLI wants the lead assigned (L7). `lms`: assign by the LMS's
+            own rules. `requested`: assign this employee and answer in the
+            response's `assignment` block. `pool`: keep the lead unassigned
+            until FLI sends a lead.assign request for the employee who won
+            the claim. In `requested` and `pool` modes the LMS must not assign
+            the lead by its own rules unless FLI asks (`mode: auto`).
+          required: [mode]
+          properties:
+            mode: { type: string, enum: [lms, requested, pool] }
+            requested_lms_employee_id: { type: string }
+            pool_expires_at: { type: string, format: date-time }
+            decision_id: { type: string }
+            strategy: { type: string }
         notes: { type: [string, 'null'], description: The customer's message from the first submission. }
         submitted_at: { type: [string, 'null'], format: date-time }
         received_at: { type: string, format: date-time }
@@ -925,6 +1139,18 @@ components:
         lms_record_type: { type: string, example: ai_customer_record }
         lms_record_id: { type: string }
         warnings: { type: array, items: { type: string } }
+        assignment:
+          type: object
+          description: 'The answer to `assignment.mode: requested`. Absent otherwise.'
+          properties:
+            status: { type: string, enum: [assigned, rejected] }
+            assignee:
+              type: object
+              properties:
+                lms_employee_id: { type: string }
+                name: { type: string }
+            reason_code: { type: string }
+            message: { type: string }
 
     WebsiteStatusPush:
       type: object

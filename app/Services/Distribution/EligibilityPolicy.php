@@ -9,7 +9,7 @@ use App\Models\LeadSource;
  * Decides whether a lead may be sent to the LMS. FynnHub only decides
  * whether to deliver; who works the lead is decided by the LMS.
  */
-class DistributionPolicy
+class EligibilityPolicy
 {
     /**
      * @var array<string, string>
@@ -21,27 +21,27 @@ class DistributionPolicy
         'form_type_not_distributed' => 'This form type is not sent to the LMS',
     ];
 
-    public function evaluate(Lead $lead, LeadSource $source, ?string $formType): DistributionDecision
+    public function evaluate(Lead $lead, LeadSource $source, ?string $formType): EligibilityResult
     {
         if (! $source->distribute_to_lms) {
-            return DistributionDecision::notDistributable('source_not_distributed');
+            return EligibilityResult::notDistributable('source_not_distributed');
         }
 
         $allowedFormTypes = $source->setting('distributable_form_types');
 
         if (is_array($allowedFormTypes) && $formType !== null && ! in_array($formType, $allowedFormTypes, true)) {
-            return DistributionDecision::notDistributable('form_type_not_distributed');
+            return EligibilityResult::notDistributable('form_type_not_distributed');
         }
 
         if ($lead->contact?->mobile_hash === null) {
-            return DistributionDecision::notDistributable('no_valid_mobile');
+            return EligibilityResult::notDistributable('no_valid_mobile');
         }
 
         if (blank($lead->customer_name)) {
-            return DistributionDecision::notDistributable('no_name');
+            return EligibilityResult::notDistributable('no_name');
         }
 
-        return DistributionDecision::eligible();
+        return EligibilityResult::eligible();
     }
 
     public static function reasonLabel(?string $reason): ?string

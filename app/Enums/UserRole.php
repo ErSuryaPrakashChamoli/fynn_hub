@@ -69,6 +69,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewLeads,
                 Permission::RevealContactDetails,
                 Permission::ManageLeads,
+                Permission::ManageDistribution,
                 Permission::ViewDeliveries,
                 Permission::RetryDeliveries,
                 Permission::ViewInboundMessages,

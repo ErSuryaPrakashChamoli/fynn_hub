@@ -8,6 +8,7 @@ use App\Filament\Resources\IntegrationConnections\Pages\ManageIntegrationConnect
 use App\Models\AuditLog;
 use App\Models\IntegrationConnection;
 use App\Models\User;
+use App\Services\Lms\LmsClient;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -115,4 +116,15 @@ it('keeps connections away from members without the integrations permission', fu
     $this->actingAs(User::factory()->role(UserRole::Analyst)->create())
         ->get(route('filament.admin.resources.integration-connections.index'))
         ->assertForbidden();
+});
+
+it('switches the LMS assignment API on for distribution strategies', function () {
+    $connection = connectLms();
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->callAction(TestAction::make('edit')->table($connection), data: ['settings.assignment_api' => true])
+        ->assertHasNoFormErrors();
+
+    expect($connection->fresh()->setting('assignment_api'))->toBeTrue()
+        ->and(app(LmsClient::class)->supportsAssignment())->toBeTrue();
 });

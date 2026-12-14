@@ -29,7 +29,7 @@ enum ApiClientKind: string implements HasLabel
     {
         return match ($this) {
             self::Website => [ApiAbility::WebsiteLeads, ApiAbility::LeadsRead],
-            self::Lms => [ApiAbility::LmsEvents],
+            self::Lms => [ApiAbility::LmsEvents, ApiAbility::PoolRead, ApiAbility::PoolClaim],
             self::Partner => [ApiAbility::LeadsCreate, ApiAbility::LeadsRead],
         };
     }

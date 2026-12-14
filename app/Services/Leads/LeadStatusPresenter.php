@@ -4,7 +4,7 @@ namespace App\Services\Leads;
 
 use App\Models\Lead;
 use App\Models\LeadStatusChange;
-use App\Services\Distribution\DistributionPolicy;
+use App\Services\Distribution\EligibilityPolicy;
 
 /**
  * The status view of a lead that other systems (the website admin, partners)
@@ -35,7 +35,7 @@ class LeadStatusPresenter
             'distribution' => [
                 'status' => $lead->distribution_status->value,
                 'label' => $lead->distribution_status->getLabel(),
-                'reason' => DistributionPolicy::reasonLabel($lead->distribution_reason),
+                'reason' => EligibilityPolicy::reasonLabel($lead->distribution_reason),
                 'lms_accepted_at' => $lead->lms_accepted_at?->toIso8601String(),
             ],
             'lms' => [

@@ -15,6 +15,7 @@ use App\Models\Lead;
 use App\Models\LeadLmsState;
 use App\Models\LmsEmployee;
 use App\Models\LmsStatusMapping;
+use App\Services\Distribution\DistributionEngine;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Monitoring\AlertManager;
 use App\Support\Tenancy\TenantContext;
@@ -54,6 +55,7 @@ class LmsEventProcessor
         private LeadTimeline $timeline,
         private LmsStateUpdater $updater,
         private AlertManager $alerts,
+        private DistributionEngine $distribution,
     ) {}
 
     public function process(InboundMessage $message, bool $acceptGap = false): void
@@ -187,6 +189,12 @@ class LmsEventProcessor
             case 'lead.reassigned':
             case 'application.owner_changed':
                 $name = $this->applyAssignment($state, $data);
+                $assigneeId = $this->scalar(Arr::get($data, 'assignee.lms_employee_id'));
+
+                if ($assigneeId !== null && $type !== 'application.owner_changed') {
+                    $state->save();
+                    $this->distribution->assignmentReported($lead, $assigneeId, $name);
+                }
 
                 return match ($type) {
                     'lead.assigned' => 'Assigned to '.($name ?? 'an LMS user'),

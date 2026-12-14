@@ -103,6 +103,10 @@ class IntegrationConnectionResource extends Resource
                     ->maxValue(60)
                     ->placeholder('Default')
                     ->hidden(fn (Get $get): bool => self::isSimulated($get('provider'))),
+                Toggle::make('settings.assignment_api')
+                    ->label('LMS offers the assignment API')
+                    ->helperText('Switch on only when the LMS lists eligible employees and accepts assignment requests (contract L6–L7). While off, the LMS assigns every lead by its own rules.')
+                    ->visible(fn (Get $get): bool => self::typeOf($get('type')) === IntegrationType::Lms && ! self::isSimulated($get('provider'))),
                 Toggle::make('is_enabled')
                     ->label('Enabled')
                     ->default(true)

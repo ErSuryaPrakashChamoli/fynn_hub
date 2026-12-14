@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Leads\Tables;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
@@ -41,6 +42,7 @@ class LeadsTable
                     ->toggleable(),
                 TextColumn::make('requested_amount')->label('Amount')->money('INR')->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('distribution_status')->label('Distribution')->badge(),
+                TextColumn::make('assignment_status')->label('Assignment')->badge()->placeholder('-')->toggleable(),
                 TextColumn::make('lms_milestone')->label('LMS milestone')->badge()->placeholder('-'),
                 TextColumn::make('lms_outcome')->label('Outcome')->badge()->placeholder('-')->toggleable(),
                 TextColumn::make('submissions_count')->label('Submissions')->numeric()->toggleable(isToggledHiddenByDefault: true),
@@ -53,6 +55,7 @@ class LeadsTable
                 SelectFilter::make('lead_source_id')->label('Source')->relationship('source', 'name')->preload(),
                 SelectFilter::make('loan_product_id')->label('Product')->relationship('product', 'name')->preload(),
                 SelectFilter::make('distribution_status')->options(DistributionStatus::class)->multiple(),
+                SelectFilter::make('assignment_status')->label('Assignment')->options(AssignmentStatus::class)->multiple(),
                 SelectFilter::make('lms_milestone')->label('LMS milestone')->options(LmsMilestone::class)->multiple(),
                 SelectFilter::make('lms_outcome')->label('Outcome')->options(LmsOutcome::class)->multiple(),
                 TernaryFilter::make('repeat')
