@@ -1,0 +1,33 @@
+# Pending Work and Defects
+
+Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is updated as they are fixed.
+
+## Defects
+
+| ID | Severity | Defect | Impact | Status |
+|---|---|---|---|---|
+| DEF-01 | Critical | A cached config makes the test suite run `migrate:fresh` on the local MySQL database | Wiped the local database on 2026-12-14 | **Fixed**: `tests/TestCase.php` guard (commit `38ff8e8`) |
+| DEF-02 | High | 6 `laravel/framework` advisories (open redirect, operator injection in `whereRelation`, forwarded-prefix URL injection, validation memory exhaustion) and 1 Guzzle advisory | Exploitable in production | **Fixed**: Laravel 13.46.0, Guzzle 8.7.0 (commit `6a5a4b2`) |
+| DEF-03 | Critical (for SaaS) | No tenant ownership; global unique keys on contacts, sources, products, aliases, LMS employees and status mappings | A second customer's contacts would merge with FynnEdge's; data visible across customers | Open → Phase 1 |
+| DEF-04 | Critical (for SaaS) | LMS connection and website status push are global env settings | One customer's leads would be delivered to another customer's LMS | Open → Phase 1 |
+| DEF-05 | Medium | Roles are global on `users.role` | A user cannot belong to several organisations or be limited to one client | Open → Phase 1 |
+| DEF-06 | Low | One test is reported risky (no assertions) | Weak evidence | Open |
+| DEF-07 | Low | Stock Laravel README and welcome page | Unprofessional first impression | Open |
+| DEF-08 | Low | `fynnhub:prune` has no test | Retention unverified | Open |
+
+## Pending (not defects: scope not yet built)
+
+- Everything marked *Missing* in `ROADMAP_TRACEABILITY_MATRIX.md`, chiefly domains 2–11, the distribution strategies (13), finance and AI.
+- CI pipeline, container image, deployment runbook, backup and restore procedure.
+
+## External dependencies (owner action required)
+
+| Ref | Dependency | Blocks |
+|---|---|---|
+| L1–L5 | FYNN-ON LMS machine API (auth, create lead, state/list/events, event push, settings) ≈ 19.5 dev-days, specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | Live lead delivery and sales feedback |
+| L6–L8 (new) | LMS endpoints for eligible employees with capacity, assignment requests with atomic confirmation, and pool claims | FCFS, weighted and pool strategies going live |
+| W1–W3 | Website: point the push module at FLI, always sign, receive status | Live website intake |
+| M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata` | Live Meta Lead Ads |
+| H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis | Go-live |
+| C1 | Credentials for any social, ads, SEO, messaging or AI provider | The corresponding integrations |
+| R1 | The owner's FLI roadmap document (announced, not yet received) | Reconciling scope priorities |

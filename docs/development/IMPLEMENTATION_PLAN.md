@@ -1,0 +1,36 @@
+# FLI Implementation Plan
+
+Sequence follows dependencies: nothing tenant-facing can be built before tenancy. Nothing that assigns leads can go live before the LMS exposes eligibility and assignment. Phases are delivery milestones, not approval gates. Progress is tracked row by row in `docs/audit/ROADMAP_TRACEABILITY_MATRIX.md`.
+
+| Order | Phase | Content | Depends on | External blockers |
+|---|---|---|---|---|
+| 0 | Audit | Audit documents, security patch, test-safety guard | — | — |
+| 1 | SaaS foundation | Organizations, workspaces, memberships, per-tenant roles, tenant context and scopes, tenant-scoped uniqueness, per-organisation integration connections, invitations, plans/entitlements/usage, isolation tests | 0 | — |
+| 2 | Distribution engine (FLI side) | Strategy registry, policy versions, FCFS round-robin, weighted formula with factor catalogue, open pool with atomic claims, odd-hour schedules, simulation, decision log; LMS adapter contract for eligibility, capacity and assignment | 1 | L6–L8 to go live |
+| 3 | Lead intelligence completion | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
+| 4 | Agency and client management | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
+| 5 | Services and delivery | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
+| 6 | Content studio and DAM | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
+| 7 | Social publishing | Account capability registry, variants, scheduler and publisher with confirmation, insights | 6 | Platform app approvals (Meta, LinkedIn, Google…) |
+| 8 | Paid ads, SEO, website/CRO | Ad account sync, spend snapshots, CPL/CPQL, SEO projects, Search Console/GA4, UTM builder | 1 | Provider credentials |
+| 9 | CRM/LMS integration go-live | Fynn-ON adapter verified against the real LMS API, sales feedback, reconciliation | 1, 2 | L1–L8 |
+| 10 | Marketing automation | Channels, templates, consent, workflow engine | 3 | Email/WhatsApp/SMS provider accounts |
+| 11 | Analytics | Cross-domain dashboards, metric registry with provenance, PDF/Excel/scheduled reports | 2–8 | — |
+| 12 | Finance and operations | Proposals, contracts, invoices, payments, expenses, profitability, utilisation | 4, 5 | — |
+| 13 | AI | Provider-independent gateway, tenant-scoped retrieval, human review | 1 | AI provider decision and key |
+| 14 | Hardening | Security review, isolation and concurrency suites, performance, CI | all | — |
+| 15 | Go-live | Infrastructure, deployment, backups, smoke tests, GO_LIVE_REPORT | 14 | Hosting, domain, credentials (H1, C1) |
+
+## Phase 1 design decisions
+
+1. **Tenant = `Organization`.** Single database with an `organization_id` column on every tenant table. This is the lowest-risk retrofit for an existing schema with 30 tables and needs no new packages.
+2. **Existing data moves to a default organisation** ("FynnEdge", business mode), created by migration. No existing row is deleted. The global `users.role` is copied into memberships before the column is dropped.
+3. **Tenant-scoped unique keys** replace global ones where they express business identity (contacts, source and product codes, aliases, LMS employees, status mappings, inbound external IDs). Technical identifiers (ULIDs, API key hashes, Meta page and form IDs, idempotency keys) stay globally unique.
+4. **Integration connections per organisation** replace the global LMS and website settings. The env settings become defaults only for the local fake LMS in development.
+5. **External API contracts do not change.** The website and the LMS keep using the same endpoints. Their API key now identifies the organisation.
+
+## Phase 2 design decisions
+
+1. The existing `DistributionPolicy` becomes the eligibility stage. Strategies run after it.
+2. FLI stores the decision and the requested assignee, never the assignment. The assignment is recorded only when the LMS confirms it.
+3. Until the LMS exposes L6–L8, the engine runs against the fake LMS adapter in development and in simulations. Production organisations keep `lms_direct` mode (FynnHub's current behaviour: the LMS assigns).

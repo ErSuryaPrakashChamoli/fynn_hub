@@ -1,0 +1,167 @@
+# Roadmap Traceability Matrix — FLI
+
+This matrix is also the **live implementation tracker** (directive §19). Each row is updated as work is delivered. "Test evidence" names the test file that proves the behaviour. A row is only *Complete and verified* when such a test exists and passes.
+
+Status values: **Complete and verified** · **Implemented but unverified** · **Partially complete** · **Incomplete** · **Missing** · **Defective** · **Blocked by external dependency**.
+
+Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
+
+Baseline: commit `ddc3a9a`, 2026-12-14.
+
+## Domain 1 — SaaS platform foundation
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P1-01 | Tenant (organisation) management | None | Missing | No tenant model | `organizations` table, model, admin screens | — |
+| P1-02 | Agency and direct-business operating modes | None | Missing | — | `operating_mode` on organisation, mode-aware UI labels | — |
+| P1-03 | Client workspace hierarchy | None | Missing | — | `workspaces` under organisation; workspace ownership on sources, API clients, Meta connections, leads | — |
+| P1-04 | Tenant ownership of all tenant data | None; global unique keys | Missing | Contacts would merge across customers | `organization_id` on all tenant tables, backfill, tenant-scoped unique keys | — |
+| P1-05 | Tenant isolation in panel, API, jobs and commands | None | Missing | — | Filament tenancy, model global scope, tenant context carried into queued jobs, API client → tenant | — |
+| P1-06 | Authentication | Filament login, MFA (TOTP + recovery) | Complete and verified | — | Keep | `PanelAuthorizationTest` |
+| P1-07 | Role management | 6 fixed global roles (`UserRole`) | Partially complete | Not per organisation; no client role | Membership roles per organisation; add Client and Member roles | `PanelAuthorizationTest` |
+| P1-08 | Permission management (module/action) | `Permission` enum + 17 policies + gates | Partially complete | Not tenant-aware | Resolve permissions from the current organisation's membership | `PanelAuthorizationTest`, resource tests |
+| P1-09 | Data-scope permission (client workspace) | None | Missing | — | Workspace-restricted memberships | — |
+| P1-10 | Field-level permission | Contact reveal permission (masked mobile/email) | Partially complete | Only contacts | Extend as new sensitive fields appear | `LeadResourceTest` |
+| P1-11 | User invitations | None (admin sets passwords) | Missing | — | Signed invitation links with expiry and acceptance | — |
+| P1-12 | Team management | User resource (global) | Partially complete | Not per organisation | Members screen per organisation | `UserResourceTest` |
+| P1-13 | Subscription architecture | None | Missing | — | Plans with features and limits; organisation plan | — |
+| P1-14 | Feature entitlements | None | Missing | — | Entitlement checks in panel navigation and services | — |
+| P1-15 | Usage metering | None | Missing | — | Monthly lead, seat and workspace counters against plan limits | — |
+| P1-16 | Audit logs | `audit_logs`, `AuditLogger`, `RecordsAuditTrail` | Partially complete | No tenant owner | Add organisation; scope the viewer | `PanelAuthorizationTest` |
+| P1-17 | Application settings | `config/fynnhub.php` (env) | Partially complete | Global only | Per-organisation settings (timezone, integrations) | — |
+| P1-18 | Notification infrastructure | Alert manager (mail + webhook), `Notifications/Channels` | Partially complete | Global recipients | Per-organisation alert recipients | `AlertResourceTest` |
+| P1-19 | File storage | Local disk config only | Missing | No uploads exist | Object storage (S3-compatible) configuration with private visibility | — |
+| P1-20 | API management | API clients with abilities, IP allow-list, rotating secrets | Partially complete | Not tenant-owned | API client belongs to an organisation and optionally a workspace | `ApiClientResourceTest` |
+| P1-21 | Integration registry | Meta connections; LMS and website in env | Partially complete | LMS and website are global | Per-organisation integration connections (encrypted credentials) | — |
+
+## Domain 2 — Agency and client management
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P2-01 | Agency CRM and prospective client pipeline | None | Missing | — | Prospects with pipeline stages | — |
+| P2-02 | Client onboarding, profiles, contacts | None | Missing | — | Client (workspace) profile, contacts, onboarding checklist | — |
+| P2-03 | Brands and brand guidelines | None | Missing | — | Brands per workspace with guideline assets | — |
+| P2-04 | Client websites, social and ad accounts registry | Meta connections only | Missing | — | Registry per workspace | — |
+| P2-05 | Documents, contracts, proposals, quotations, agreements, renewals | None | Missing | — | Document records on object storage; renewal reminders | — |
+| P2-06 | Account managers, communications, meetings, requests, escalations | None | Missing | — | Records per workspace | — |
+| P2-07 | Separation of FLI customers / agency prospects / agency clients / client leads / end customers | Leads and contacts only | Missing | — | Distinct models: Organization, Prospect, Workspace (client), Lead, Contact | — |
+| P2-08 | Client portal (client users see only their workspace) | None | Missing | — | Client role restricted to its workspaces | — |
+
+## Domain 3 — Service and delivery management
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P3-01 | Configurable service catalogue (14 service types) | None | Missing | — | Service catalogue per organisation | — |
+| P3-02 | Client service subscriptions (package, fee, deliverables, SLA, revisions, exclusions) | None | Missing | — | Client service agreements | — |
+| P3-03 | Deliverable tracking (planned → published, overdue, remaining) | None | Missing | — | Deliverables with state machine | — |
+| P3-04 | Delivery dashboards (client and agency-wide) | None | Missing | — | Dashboards | — |
+
+## Domain 4 — Creative production and content studio
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P4-01 | Ideas, briefs, editorial calendar, assignments | None | Missing | — | Content items with production state machine | — |
+| P4-02 | Internal review, client approval, version history | None | Missing | — | Approval steps; versions | — |
+| P4-03 | Digital asset management (versions, metadata, tags, collections, rights, expiry) | None | Missing | — | Assets on object storage | — |
+| P4-04 | Upload security and malware scanning | None | Missing | No scanner installed | Scanner adapter (ClamAV); quarantine until clean | — |
+
+## Domain 5 — Social media management
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P5-01 | Connected accounts per platform, many per platform | Meta Pages for Lead Ads only | Missing | — | Social account model per workspace | — |
+| P5-02 | Account-specific capability registry (scopes, token expiry, quotas, unsupported operations) | Meta token expiry check only | Missing | — | Capability profile per account, refreshed on sync | — |
+| P5-03 | Platform variants of master content | None | Missing | — | Variant model | — |
+| P5-04 | Video pipeline (validation, scanning, probe, thumbnails, renditions, original preserved) | None | Missing | FFmpeg not installed | FFmpeg-based processing jobs | — |
+| P5-05 | Scheduling and publishing engine (queue, idempotency, retries, partial success, confirmation) | Outbox pattern exists for LMS | Missing | — | Publication state machine separate from production | — |
+| P5-06 | Insights, comments, mentions | None | Missing | Needs platform approvals | Read-only sync where permitted | — |
+
+## Domains 6–8 — Paid advertising, SEO, website marketing and CRO
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P6-01 | Ad accounts, campaigns, ad groups, ads, spend and performance sync | Campaign/ad set/ad IDs and names on lead attributions | Missing | Only attribution | Ad account connectors, metric snapshots with provenance | — |
+| P6-02 | Cost per lead / per qualified lead | None | Missing | Needs spend data | Join spend snapshots with qualified leads | — |
+| P7-01 | SEO projects, keywords, rankings, audits, backlinks, local SEO | None | Missing | Needs a data provider | Provider-independent keyword/ranking adapters; Search Console | — |
+| P8-01 | Websites, domains, landing pages, forms, UTM builder | Website lead intake API only | Missing | — | Website registry, UTM builder, form registry | — |
+| P8-02 | GA4 / Search Console / GTM / Meta Pixel and CAPI / Google Ads conversions | None | Missing | Needs credentials | Integration adapters | — |
+| P8-03 | Funnel, CTA, form abandonment, A/B testing | None | Missing | — | Event collection endpoint | — |
+
+## Domains 9–11 — Automation, reputation, creators
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P9-01 | Email, WhatsApp, SMS campaigns with templates and segments | None | Missing | Needs provider accounts | Channel adapters, templates | — |
+| P9-02 | Workflow engine (triggers, conditions, delays, branching) | None | Missing | — | Workflow definitions executed by queued steps | — |
+| P9-03 | Consent, unsubscribe, frequency caps | Meta disclaimer responses captured | Missing | — | Consent records per contact and channel | — |
+| P10-01 | Reviews, mentions, sentiment, response workflow | None | Missing | Provider limits | Review sources per workspace | — |
+| P11-01 | Creator database, campaigns, contracts, deliverables, ROI | None | Missing | — | Creator records; reported vs verified metrics | — |
+
+## Domain 12 — Lead acquisition and intelligence
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P12-01 | Provider-independent intake architecture | `LeadIntake`, `IncomingLead`, source adapters, `InboundRecorder` | Complete and verified | Single tenant | Add tenant ownership | `WebsiteLeadControllerTest`, `PartnerLeadControllerTest` |
+| P12-02 | Website intake | Signed API with idempotency | Complete and verified | Website side not switched on (W1–W3) | Keep; external | `WebsiteLeadControllerTest` |
+| P12-03 | Meta Lead Ads intake | Webhook + Graph fetch + mapping | Implemented but unverified | Needs Meta App Review (M1); verified with fixtures only | Live verification after M1 | `MetaWebhookControllerTest`, `MetaLeadFetcherTest` |
+| P12-04 | Partner / third-party API intake | `POST /api/v1/leads` | Complete and verified | — | Keep | `PartnerLeadControllerTest` |
+| P12-05 | Google lead forms, WhatsApp, phone, email, referrals, events | Source drivers enum only | Missing | — | Adapters per source | — |
+| P12-06 | CSV/Excel import | None | Missing | — | Filament import with validation and per-row results | — |
+| P12-07 | Source normalisation, validation | Field mappings, phone normalisation, product aliases | Complete and verified | — | Keep | API tests |
+| P12-08 | Identity resolution and duplicate detection | Contact blind index; duplicate window per product | Complete and verified (single tenant) | Contacts merge across tenants once multi-tenant | Tenant-scoped contact identity | `WebsiteLeadControllerTest` |
+| P12-09 | Submission history preserved on duplicates | `lead_submissions` kept, `is_duplicate` | Complete and verified | — | Keep | `WebsiteLeadControllerTest` |
+| P12-10 | Manual review queue | None | Missing | — | Review status and queue | — |
+| P12-11 | Consent records | Meta disclaimer responses only | Partially complete | — | Consent model (Domain 9) | — |
+| P12-12 | First-, last- and multi-touch attribution | One attribution per submission (first = creating submission) | Partially complete | No last/multi-touch model | Touchpoint reporting | — |
+| P12-13 | Lead quality scoring | None | Missing | — | Quality score from LMS outcomes | — |
+| P12-14 | Person / lead / submission / touchpoint / attribution / external reference distinction | Contact, Lead, LeadSubmission, LeadAttribution, external IDs | Complete and verified | — | Keep | API tests |
+
+## Domain 13 — Generic lead distribution engine
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P13-01 | Distribution eligibility | `DistributionPolicy` (source, form type, mobile, name) | Complete and verified | — | Keep as eligibility stage | `DeliveryProcessorTest` |
+| P13-02 | Strategy registry (extensible, no engine rewrite) | None | Missing | — | Strategy interface + registry | — |
+| P13-03 | Automatic FCFS with round-robin and atomic LMS confirmation | None | Missing | — | FCFS strategy | — |
+| P13-04 | Performance-weighted strategy (documented formula, configurable factors summing to 100 %) | None | Missing | — | Factor catalogue, scorecards, allocation formula, preview | — |
+| P13-05 | Open pool with atomic claiming, daily and capacity limits, expiry, fallback | None | Missing | — | Pool entries with database-level claim | — |
+| P13-06 | Odd-hour pool (schedule, timezone, midnight, holidays) | None | Missing | — | Schedule evaluator reusing the pool | — |
+| P13-07 | Dynamic policy manager (priority, conditions, scope, versions, rollback, simulation) | None | Missing | — | Policies with immutable versions and snapshots | — |
+| P13-08 | Reliability (outbox, idempotency, correlation IDs, reconciliation, manual override) | Outbox, idempotency, reconciliation for lead delivery | Partially complete | Not for assignments | Reuse outbox for assignment requests | `DeliveryProcessorTest` |
+| P13-09 | LMS authority for employees, eligibility, capacity, assignment | LMS employee mirror (read-only) | Blocked by external dependency | LMS has no eligibility, capacity or assignment API | New LMS requirements L6–L8 | — |
+
+## Section 8 — External CRM/LMS integration
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P14-01 | Generic CRM/LMS contract with provider adapters | `LmsClient` interface, `HttpLmsClient`, `FakeLmsClient` | Partially complete | One global connection | Per-organisation connections; provider adapters | `DeliveryProcessorTest` |
+| P14-02 | Lead transfer with idempotency | Outbox with per-lead key | Complete and verified (FLI side) | LMS API missing (L1–L2) | External | `DeliveryProcessorTest` |
+| P14-03 | Events: acceptance, assignment, status, approval, disbursement | Inbox, ordering, gap hold, state mirror | Complete and verified (FLI side) | LMS must send them (L4) | External | `LmsEventControllerTest` |
+| P14-04 | Reconciliation | `LmsReconciler`, runs and items | Implemented but unverified | Needs LMS L3 | External | — |
+| P14-05 | Fynn-ON adapter mapped to the real Fynn-ON API | Contract drafted in EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md | Blocked by external dependency | L1–L5 not started | Build after LMS endpoints exist | — |
+
+## Sections 9–11 — Analytics, finance, AI
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P15-01 | Lead dashboards (intake, delivery, LMS progress) | 6 widgets, filters | Complete and verified | Single tenant | Tenant scope | `DashboardWidgetsTest` |
+| P15-02 | Reports with filters and CSV export | Reports page, `LeadReport`, `CsvExport` | Complete and verified | No PDF/Excel/scheduled | Add formats and schedules | `ReportsTest` |
+| P15-03 | Agency, client marketing, campaign and distribution dashboards | None | Missing | Depends on domains 2–6, 13 | Build with those domains | — |
+| P15-04 | Metric definitions and provenance | None | Missing | — | Metric registry | — |
+| P16-01 | Proposals, contracts, retainers, invoices, payments, expenses, tax | None | Missing | — | Finance module | — |
+| P16-02 | Profitability, utilisation, time tracking | None | Missing | — | Resource module | — |
+| P17-01 | Provider-independent AI layer with tenant-scoped data and human review | None | Missing | Needs an AI provider decision and key | AI gateway interface | — |
+
+## Sections 14, 17 — Security, operations and go-live
+
+| ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
+|---|---|---|---|---|---|---|
+| P18-01 | Webhook signature validation | Meta `X-Hub-Signature-256`; FLI HMAC | Complete and verified | — | Keep | `MetaWebhookControllerTest` |
+| P18-02 | Rate limiting | API and webhook limiters | Complete and verified | — | Keep | API tests |
+| P18-03 | Secret and token encryption | Encrypted casts for tokens and PII | Complete and verified | — | Keep | — |
+| P18-04 | Dependency vulnerabilities | 7 advisories at baseline | Complete and verified | — | Patched to Laravel 13.46 / Guzzle 8.7 | `composer audit` clean |
+| P18-05 | Test safety (never touch a real database) | None | Complete and verified | — | Guard in `tests/TestCase.php` | Guard verified manually against a file database |
+| P18-06 | Data export / deletion workflows | Retention pruning command | Partially complete | No subject export/erasure | Build per tenant | — |
+| P19-01 | CI pipeline | None | Missing | — | Test + Pint workflow | — |
+| P19-02 | Production hosting, domain, TLS, workers, scheduler, backups, monitoring | None | Blocked by external dependency | No server, domain or credentials provided | Deployment kit + runbook; execute when hosting exists | — |
+| P19-03 | Deployment and rollback documentation | None | Missing | — | `docs/operations/DEPLOYMENT.md` | — |
