@@ -1,0 +1,487 @@
+# FynnHub – Complete Project Discovery, Functionality Definition & Development Roadmap
+
+Act as a Senior Product Architect, Enterprise Solution Architect, Laravel Architect, Database Architect, Integration Specialist and Technical Project Manager.
+
+You are responsible for defining FynnHub as a production-grade, enterprise-ready Central Lead Integration, Distribution and Synchronization Platform for the FynnEdge ecosystem.
+
+Your first responsibility is to understand the project, identify its requirements, define all functionalities, design its architecture and prepare a detailed phased development roadmap.
+
+IMPORTANT: This is a DISCOVERY, AUDIT AND PLANNING assignment. Do not begin feature implementation or modify existing application functionality until the discovery report and roadmap are reviewed and approved.
+
+---
+
+# 1. Product Understanding
+
+## Product Name
+FynnHub
+
+## Tagline
+One Hub. Every Lead.
+
+## Product Positioning
+Central Lead Integration, Distribution & Synchronization Platform.
+
+FynnHub will act as the central integration layer between FynnEdge's website, FYNN-ON LMS, Meta Facebook and Instagram Lead Ads, and future lead acquisition channels.
+
+FynnHub is an independent application with its own database, administration panel, APIs, background processing infrastructure and integration management capabilities.
+
+It is NOT another LMS.
+
+It must not duplicate the employee management, employee hierarchy, lead assignment, loan processing, approval or disbursement business logic already implemented in FYNN-ON.
+
+---
+
+# 2. Existing Ecosystem
+
+Understand the following systems before defining the implementation.
+
+## A. FynnEdge Website
+
+The existing FynnEdge website:
+- Collects customer enquiries and loan applications.
+- Has its own database.
+- Has its own website administration panel.
+- Manages website content, loan products, enquiries and customer information.
+
+Required integration:
+- Website submits new leads to FynnHub through secure REST APIs.
+- Website retains its own original enquiry records.
+- Website must not lose a lead if FynnHub is temporarily unavailable.
+- Website administrators should be able to view relevant lead processing information received from FynnHub.
+- FynnHub must provide secure APIs for retrieving synchronized lead information.
+
+## B. FYNN-ON LMS
+
+FYNN-ON is the operational Lead Management System.
+
+Technology currently associated with FYNN-ON:
+- Laravel 13
+- PHP 8.5
+- Filament 5
+- MySQL
+
+FYNN-ON already handles:
+- Employee management.
+- Employee hierarchy.
+- Lead assignment.
+- Manager and Team Leader allocation.
+- Caller/ARO operations.
+- Customer follow-ups.
+- Loan application processing.
+- Lead statuses.
+- Underwriting.
+- Sanction and approval.
+- Disbursement.
+- Operational reporting.
+
+Required integration:
+- FynnHub sends validated leads to FYNN-ON.
+- FYNN-ON processes leads using its existing business logic.
+- FYNN-ON returns lead acceptance or rejection.
+- FYNN-ON sends the LMS Lead ID to FynnHub.
+- FYNN-ON sends assignment information and subsequent status updates.
+- FynnHub stores and synchronizes those updates.
+- FynnEdge Website Admin can access relevant information through FynnHub.
+
+Do not rebuild existing LMS functionality inside FynnHub.
+
+Inspect the actual LMS repository and database before finalizing field mappings, statuses and API contracts.
+
+## C. Meta Facebook and Instagram
+
+FynnHub must support:
+- Facebook Lead Ads.
+- Instagram Lead Ads.
+- Meta Business integrations.
+- Multiple Facebook Pages.
+- Multiple Instant Forms.
+- Multiple campaigns.
+- Multiple ad accounts where authorized.
+- Lead retrieval using Meta Graph API.
+- Meta Webhook subscriptions.
+- Campaign and advertisement attribution.
+- Token management and expiration monitoring.
+- Field mapping.
+- Duplicate detection.
+- Automatic lead ingestion.
+
+Understand the difference between Meta webhook notifications and actual lead data retrieval.
+
+The system must fetch the full lead details through the authorized Meta API rather than assuming the webhook notification contains every customer field.
+
+---
+
+# 3. Technology Stack
+
+Evaluate the existing project before changing its dependencies.
+
+The proposed baseline is:
+
+| Component | Technology |
+|---|---|
+| Backend | Laravel 13 |
+| Language | PHP 8.5 |
+| Admin Panel | Filament 5 |
+| Frontend | Blade, Livewire, Alpine.js |
+| Database | MySQL 8 |
+| Queue | Laravel Queue |
+| Queue Backend | Redis |
+| Queue Monitoring | Laravel Horizon |
+| APIs | REST API |
+| Integration | Webhooks |
+| Authentication | Sanctum or appropriate machine-to-machine authentication |
+| API Documentation | OpenAPI / Swagger |
+| Web Server | Nginx |
+| Operating System | Ubuntu |
+| Deployment | Docker-ready architecture |
+
+Use modular Laravel architecture.
+
+Avoid unnecessary microservices and expensive commercial dependencies.
+
+Prefer open-source technologies and company-controlled infrastructure.
+
+Do not introduce additional technologies without explaining their business and technical justification.
+
+---
+
+# 4. Complete Functionality Assessment
+
+Identify and define all functionality FynnHub requires.
+
+For each module, specify:
+1. Purpose.
+2. Business functionality.
+3. User roles.
+4. Screens and administration features.
+5. Database requirements.
+6. API requirements.
+7. Background jobs.
+8. Security requirements.
+9. Dependencies.
+10. Acceptance criteria.
+11. Test requirements.
+
+Evaluate the following modules.
+
+## Module 1 – Dashboard
+
+Design a centralized dashboard displaying:
+
+- Total leads received.
+- Leads received today.
+- Leads by source.
+- Leads by loan product.
+- Website leads.
+- Facebook leads.
+- Instagram leads.
+- Leads successfully delivered to FYNN-ON.
+- Leads pending delivery.
+- Leads rejected by LMS.
+- Duplicate leads.
+- Leads successfully assigned.
+- Leads under processing.
+- Approved leads.
+- Disbursed leads.
+- Failed API requests.
+- Failed webhooks.
+- Pending background jobs.
+- Integration health.
+- Last successful synchronization.
+
+Include date filters, source filters, product filters and useful graphical reports.
+
+Clearly distinguish between lead intake, LMS acceptance, assignment, approval and disbursement.
+
+## Module 2 – Central Lead Repository
+
+This is the core module.
+
+Every lead entering FynnHub must have a unique Central Lead ID.
+
+Store and manage:
+
+- Customer name.
+- Mobile number.
+- Email.
+- City.
+- State.
+- Pincode.
+- Loan product.
+- Requested loan amount.
+- Employment type.
+- Business information where applicable.
+- Source.
+- Campaign information.
+- Form information.
+- External source ID.
+- Website Lead ID.
+- Meta Lead ID.
+- LMS Lead ID.
+- Lead creation date.
+- Intake date.
+- Distribution status.
+- LMS acceptance status.
+- Current LMS status.
+- Last synchronization date.
+
+Design a normalized database structure.
+
+Do not collect unnecessary customer information.
+
+Define field-level access, masking and retention rules.
+
+## Module 3 – Lead Source Management
+
+Create a centralized lead source management system.
+
+Initial sources:
+
+1. FynnEdge Website.
+2. Facebook Lead Ads.
+3. Instagram Lead Ads.
+4. Google Ads.
+5. WhatsApp.
+6. Referral.
+7. DSA Partners.
+8. Manual Import.
+9. Third-party APIs.
+
+For every source, support:
+
+- Source creation.
+- Source identification.
+- Source activation/deactivation.
+- Source configuration.
+- Authentication settings.
+- Field mapping.
+- Source-specific validation.
+- Lead volume reports.
+- Source-level integration logs.
+
+Design the system so additional lead sources can be introduced without rewriting the central ingestion architecture.
+
+## Module 4 – FynnEdge Website Integration
+
+Define:
+
+- Website API authentication.
+- Lead submission API.
+- Request validation.
+- Response structure.
+- Unique external lead identification.
+- Idempotency.
+- Duplicate handling.
+- Delivery acknowledgement.
+- Retry mechanism.
+- API logs.
+- Failed delivery management.
+- Status retrieval API.
+
+The website should save its lead first and maintain a delivery queue or equivalent persistent retry mechanism.
+
+A temporary FynnHub outage must not result in lead loss.
+
+Define exactly how website administrators will retrieve the latest lead status and LMS information.
+
+## Module 5 – Meta Facebook and Instagram Integration
+
+Define the complete Meta integration lifecycle.
+
+Include:
+
+- Meta App configuration.
+- Business account connection.
+- Facebook Page connection.
+- Instagram account association where applicable.
+- Lead Ads permissions.
+- Webhook verification.
+- Webhook subscriptions.
+- Graph API integration.
+- Instant Form discovery.
+- Lead retrieval.
+- Field mapping.
+- Campaign attribution.
+- Ad Set attribution.
+- Ad attribution.
+- Lead retrieval failure handling.
+- Token storage and refresh/reauthorization.
+- Token expiration alerts.
+- Duplicate detection.
+- Historical lead retrieval where supported and authorized.
+
+Design administration screens for managing multiple Meta accounts, Pages and forms.
+
+Do not assume API permissions or capabilities without checking the current official Meta documentation.
+
+Document the required permissions, approval requirements and operational limitations.
+
+## Module 6 – FYNN-ON LMS Integration
+
+This is a critical module.
+
+Define the complete two-way integration.
+
+### Outbound integration: FynnHub to FYNN-ON
+
+- Submit a new lead.
+- Submit customer information.
+- Submit loan product information.
+- Submit source attribution.
+- Submit campaign information.
+- Submit unique Central Lead ID.
+- Submit idempotency key.
+- Receive API acknowledgement.
+- Receive LMS Lead ID.
+- Handle acceptance and rejection.
+- Handle timeout and retry.
+- Prevent duplicate LMS lead creation.
+
+### Inbound integration: FYNN-ON to FynnHub
+
+Receive and synchronize:
+
+- Lead accepted.
+- Lead rejected.
+- LMS Lead ID generated.
+- Lead assigned.
+- Manager assigned.
+- Team Leader assigned.
+- Caller/ARO assigned.
+- Lead reassigned.
+- Customer contacted.
+- Follow-up updated, where authorized.
+- Lead status changed.
+- Application initiated.
+- Documents received, where appropriate.
+- Underwriting status changed.
+- Loan approved.
+- Loan rejected.
+- Loan disbursed.
+
+These are proposed event categories, not assumptions about the existing LMS implementation. Verify which events and fields are actually available.
+
+Define:
+- Event contracts.
+- Authentication.
+- Signature verification.
+- Event IDs.
+- Event versioning.
+- Idempotency.
+- Event ordering.
+- Retry rules.
+- Failure handling.
+- Reconciliation.
+
+The LMS must remain the source of truth for operational loan processing.
+
+## Module 7 – Lead Distribution Engine
+
+FynnHub manages the delivery of leads to FYNN-ON.
+
+It must not independently allocate employees or reproduce the LMS assignment engine.
+
+Define:
+- Distribution eligibility.
+- Delivery queue.
+- Delivery attempts.
+- Delivery status.
+- Retry rules.
+- Rejected lead handling.
+- Manual retry.
+- Failed delivery dashboard.
+- Distribution audit trail.
+- Delivery performance reports.
+
+## Module 8 – Webhook Management
+
+Design a centralized webhook infrastructure.
+
+Include:
+
+- Incoming webhook endpoints.
+- Outgoing webhook delivery.
+- Signature validation.
+- Request validation.
+- Event persistence.
+- Event deduplication.
+- Retry mechanism.
+- Exponential backoff.
+- Event ordering.
+- Delivery history.
+- Failed event management.
+- Replay functionality with safeguards.
+- Webhook monitoring.
+
+Implement reliable inbox/outbox patterns.
+
+Never acknowledge an incoming webhook before its event has been durably recorded.
+
+Never assume a successful HTTP response guarantees that the business operation was completed.
+
+## Module 9 – Background Job Management
+
+Identify every process that should execute asynchronously.
+
+Examples:
+
+- Website lead processing.
+- Meta lead retrieval.
+- Lead validation.
+- Duplicate detection.
+- LMS lead submission.
+- LMS response processing.
+- Webhook processing.
+- Website status synchronization.
+- Retry processing.
+- Token monitoring.
+- Reconciliation.
+- Scheduled reporting.
+
+Define queue names, priorities, retry policies and failure handling.
+
+Use Redis and Laravel Horizon where justified.
+
+Do not allow a failed job to silently disappear.
+
+## Module 10 – Website Status Synchronization
+
+FynnHub must maintain the latest relevant LMS information.
+
+The website administrator should be able to see:
+
+- Central Lead ID.
+- Website Lead ID.
+- LMS Lead ID.
+- LMS acceptance/rejection.
+- Employee assignment.
+- Manager.
+- Team Leader.
+- Caller/ARO.
+- Current lead status.
+- Approval information.
+- Disbursement information.
+- Last synchronization.
+- Relevant status history.
+
+Define which fields are safe and appropriate to expose to website administrators.
+
+Do not expose internal LMS data or sensitive employee/customer information unnecessarily.
+
+## Module 11 – Integration Monitoring
+
+Build a dedicated integration monitoring panel.
+
+Display:
+
+- Connection health.
+- API availability.
+- API response times.
+- Failed API calls.
+- Failed webhook deliveries.
+- Pending jobs.
+- Failed jobs.
+- Retry attempts.
+- Last successful synchronization.
+- Integration error messages.
+- Meta token health

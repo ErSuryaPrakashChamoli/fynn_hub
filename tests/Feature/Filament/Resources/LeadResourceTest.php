@@ -1,0 +1,149 @@
+<?php
+
+use App\Enums\DeliveryTarget;
+use App\Enums\DistributionStatus;
+use App\Enums\UserRole;
+use App\Filament\Resources\Leads\Pages\ListLeads;
+use App\Filament\Resources\Leads\Pages\ViewLead;
+use App\Models\AuditLog;
+use App\Models\Contact;
+use App\Models\Lead;
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Livewire\Livewire;
+
+uses(LazilyRefreshDatabase::class);
+
+function leadWithMobile(string $mobile, array $attributes = []): Lead
+{
+    return Lead::factory()
+        ->for(Contact::factory()->withMobile($mobile))
+        ->create($attributes);
+}
+
+it('finds a lead by mobile number in any format through the blind index', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $match = leadWithMobile('9876543210');
+    $other = leadWithMobile('9123456789');
+
+    Livewire::test(ListLeads::class)
+        ->searchTable('+91 98765-43210')
+        ->assertCanSeeTableRecords([$match])
+        ->assertCanNotSeeTableRecords([$other]);
+});
+
+it('finds a lead by reference, website lead ID and email', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $lead = leadWithMobile('9876543210', ['website_lead_id' => 'WEB-1001']);
+    $other = leadWithMobile('9123456789');
+
+    Livewire::test(ListLeads::class)
+        ->searchTable($lead->reference)
+        ->assertCanSeeTableRecords([$lead])
+        ->assertCanNotSeeTableRecords([$other])
+        ->searchTable('WEB-1001')
+        ->assertCanSeeTableRecords([$lead])
+        ->assertCanNotSeeTableRecords([$other])
+        ->searchTable(strtoupper($lead->contact->email))
+        ->assertCanSeeTableRecords([$lead])
+        ->assertCanNotSeeTableRecords([$other]);
+});
+
+it('masks contact details on the list and the lead page', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = leadWithMobile('9876543210');
+
+    $this->get(route('filament.admin.resources.leads.index'))
+        ->assertOk()
+        ->assertSee('******3210')
+        ->assertDontSee('9876543210');
+
+    $this->get(route('filament.admin.resources.leads.view', $lead))
+        ->assertOk()
+        ->assertSee('******3210')
+        ->assertDontSee('9876543210')
+        ->assertDontSee($lead->contact->email);
+});
+
+it('reveals contact details only after recording the reason in the audit log', function () {
+    $user = User::factory()->role(UserRole::Operations)->create();
+    $this->actingAs($user);
+    $lead = leadWithMobile('9876543210');
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('revealContact', data: ['reason' => 'Customer asked for a callback'])
+        ->assertHasNoActionErrors()
+        ->assertActionMounted('contactDetails')
+        ->assertMountedActionModalSee('9876543210');
+
+    $entry = AuditLog::query()->where('action', 'lead.contact_revealed')->sole();
+
+    expect($entry->user_id)->toBe($user->id)
+        ->and($entry->subject_id)->toBe($lead->id)
+        ->and($entry->properties)->toBe(['reason' => 'Customer asked for a callback']);
+});
+
+it('requires a reason to reveal contact details', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = leadWithMobile('9876543210');
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('revealContact', data: ['reason' => ''])
+        ->assertHasActionErrors(['reason' => 'required']);
+
+    expect(AuditLog::query()->where('action', 'lead.contact_revealed')->exists())->toBeFalse();
+});
+
+it('does not open the contact details without a recorded reveal', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = leadWithMobile('9876543210');
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->mountAction('contactDetails')
+        ->assertActionNotMounted('contactDetails');
+});
+
+it('hides the reveal action from roles without the permission', function (UserRole $role) {
+    $this->actingAs(User::factory()->role($role)->create());
+    $lead = leadWithMobile('9876543210');
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertActionHidden('revealContact');
+})->with([UserRole::Analyst, UserRole::Auditor, UserRole::IntegrationAdmin]);
+
+it('lets operations send a lead held back by a distribution rule to the LMS', function () {
+    $user = User::factory()->role(UserRole::Operations)->create();
+    $this->actingAs($user);
+    $lead = leadWithMobile('9876543210', [
+        'distribution_status' => DistributionStatus::NotDistributable,
+        'distribution_reason' => 'form_type_not_distributed',
+    ]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('queueForLms', data: ['note' => 'Customer confirmed interest by phone'])
+        ->assertHasNoActionErrors();
+
+    expect($lead->refresh()->distribution_status)->toBe(DistributionStatus::Pending)
+        ->and($lead->deliveries()->where('target', DeliveryTarget::Lms)->count())->toBe(1)
+        ->and($lead->statusChanges()->latest('id')->first()->user_id)->toBe($user->id)
+        ->and(AuditLog::query()->where('action', 'lead.queued_manually')->value('properties'))->toBe(['note' => 'Customer confirmed interest by phone']);
+});
+
+it('does not offer to send a lead without a valid mobile number to the LMS', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = Lead::factory()->for(Contact::factory()->withoutMobile())->create([
+        'distribution_status' => DistributionStatus::NotDistributable,
+        'distribution_reason' => 'no_valid_mobile',
+    ]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertActionHidden('queueForLms');
+});
+
+it('does not let an analyst send a lead to the LMS', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $lead = leadWithMobile('9876543210', ['distribution_status' => DistributionStatus::NotDistributable]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertActionHidden('queueForLms');
+});

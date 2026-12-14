@@ -1,0 +1,15 @@
+{
+    "schema_version": "1",
+    "event": "lead.created",
+    "reference": "fynnedge:otp_verification:01JF4QF0A9B8C7D6E5F4G3H2J1",
+    "source": "otp_verification",
+    "source_label": "OTP verification",
+    "submitted_at": "2026-12-04T13:00:00+05:30",
+    "sent_at": "2026-12-04T13:00:01+05:30",
+    "contact": {"name": null, "mobile": "9988776655", "email": null, "mobile_verified": true, "mobile_verified_at": "2026-12-04T13:00:00+05:30"},
+    "loan": {"product": null, "product_slug": null, "amount": null},
+    "form": {"type": "otp_verification", "placement": "Eligibility check", "channel": "website", "message": null},
+    "attribution": {"page_url": null, "page_path": null, "referrer": null, "utm_source": null, "utm_medium": null, "utm_campaign": null, "utm_term": null, "utm_content": null},
+    "status": "verified",
+    "otp_purpose": "eligibility_check"
+}

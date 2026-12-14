@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Services\Meta;
+
+use App\Enums\Integration;
+use App\Services\Monitoring\HttpCallLogger;
+use App\Services\Outbound\RemoteResponse;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+/**
+ * The Meta Graph API calls FynnHub needs for Lead Ads. Every call with a
+ * user, system-user or Page token also sends `appsecret_proof`.
+ *
+ * Real use requires a Meta app with the leads_retrieval,
+ * pages_manage_metadata, pages_show_list, pages_read_engagement and
+ * ads_read permissions approved (see docs/DEPLOYMENT.md, Meta section).
+ */
+class MetaGraphClient
+{
+    public function __construct(private HttpCallLogger $logger) {}
+
+    public function isConfigured(): bool
+    {
+        return filled(config('fynnhub.meta.app_id')) && filled(config('fynnhub.meta.app_secret'));
+    }
+
+    public function lead(string $leadgenId, string $token): RemoteResponse
+    {
+        return $this->request('GET', $leadgenId, ['fields' => config('fynnhub.meta.lead_fields')], $token, 'lead');
+    }
+
+    public function debugToken(string $token): RemoteResponse
+    {
+        return $this->request('GET', 'debug_token', [
+            'input_token' => $token,
+            'access_token' => config('fynnhub.meta.app_id').'|'.config('fynnhub.meta.app_secret'),
+        ], null, 'debug_token');
+    }
+
+    /**
+     * Pages (and their Page tokens and linked Instagram accounts) the token can manage.
+     */
+    public function pages(string $token): RemoteResponse
+    {
+        return $this->request('GET', 'me/accounts', ['fields' => 'id,name,access_token,instagram_business_account{id,username}', 'limit' => 100], $token, 'pages');
+    }
+
+    public function forms(string $pageId, string $token): RemoteResponse
+    {
+        return $this->request('GET', $pageId.'/leadgen_forms', ['fields' => 'id,name,status,locale,questions', 'limit' => 100], $token, 'forms');
+    }
+
+    /**
+     * Leads of one form created after `$since` (Meta keeps leads for 90 days).
+     */
+    public function formLeads(string $formId, string $token, ?int $since = null, ?string $after = null): RemoteResponse
+    {
+        $query = ['fields' => config('fynnhub.meta.lead_fields'), 'limit' => 100];
+
+        if ($since !== null) {
+            $query['filtering'] = json_encode([['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $since]]);
+        }
+
+        if ($after !== null) {
+            $query['after'] = $after;
+        }
+
+        return $this->request('GET', $formId.'/leads', $query, $token, 'form_leads');
+    }
+
+    public function subscribePage(string $pageId, string $pageToken): RemoteResponse
+    {
+        return $this->request('POST', $pageId.'/subscribed_apps', ['subscribed_fields' => 'leadgen'], $pageToken, 'subscribe_page');
+    }
+
+    public static function appSecretProof(string $token): string
+    {
+        return hash_hmac('sha256', $token, (string) config('fynnhub.meta.app_secret'));
+    }
+
+    /**
+     * The Graph error code of a failed response (190 = invalid or expired token).
+     */
+    public static function errorCode(RemoteResponse $response): ?int
+    {
+        $code = $response->get('error.code');
+
+        return is_numeric($code) ? (int) $code : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     */
+    private function request(string $method, string $path, array $query, ?string $token, string $operation): RemoteResponse
+    {
+        if (! $this->isConfigured()) {
+            return new RemoteResponse(null, error: 'Meta is not configured (META_APP_ID, META_APP_SECRET).');
+        }
+
+        if ($token !== null) {
+            $query['access_token'] = $token;
+            $query['appsecret_proof'] = self::appSecretProof($token);
+        }
+
+        $url = rtrim((string) config('fynnhub.meta.graph_url'), '/').'/'.config('fynnhub.meta.graph_version').'/'.ltrim($path, '/');
+        $started = hrtime(true);
+
+        try {
+            $pending = Http::timeout((int) config('fynnhub.meta.timeout'))->connectTimeout(5)->acceptJson()->withUserAgent('FynnHub/1.0');
+            $response = $method === 'GET' ? $pending->get($url, $query) : $pending->asForm()->post($url, $query);
+            $json = $response->json();
+
+            $result = new RemoteResponse(
+                $response->status(),
+                is_array($json) ? $json : null,
+                $this->elapsed($started),
+                $response->successful() ? null : 'Meta answered '.$response->status().': '.Str::limit((string) data_get($json, 'error.message', 'no message'), 300),
+            );
+        } catch (ConnectionException $exception) {
+            $result = new RemoteResponse(null, null, $this->elapsed($started), 'Could not reach Meta: '.Str::limit($exception->getMessage(), 300));
+        }
+
+        $this->logger->record(Integration::Meta, $operation, $method, $url.'?'.http_build_query($query), $result->status, $result->durationMs, $result->successful(), $result->error);
+
+        return $result;
+    }
+
+    private function elapsed(int $started): int
+    {
+        return (int) round((hrtime(true) - $started) / 1_000_000);
+    }
+}

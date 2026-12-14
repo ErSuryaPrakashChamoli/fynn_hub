@@ -1,0 +1,570 @@
+# External system change requirements
+
+**Status of this document: recommendations only.** Nothing listed here has
+been implemented in the FynnEdge website or the FYNN-ON LMS. Both
+repositories were only read, never changed, while FynnHub was built. Each
+change below is for the owners of that application to plan, build, test and
+deploy.
+
+FynnHub's side of every integration is built and tested. Where the other
+application does not yet have the interface, FynnHub's tests use a mock or
+simulation; those tests prove FynnHub's behaviour, not the other
+application's. The end-to-end integration stays **pending** until the change
+listed here is live.
+
+Repositories inspected (read-only, local copies, December 2026):
+
+| Application | Repository | Local copy inspected |
+| --- | --- | --- |
+| FynnEdge website | github.com/ErSuryaPrakashChamoli/fynnedge_website | `~/Documents/website/fynnedge` |
+| FYNN-ON LMS | github.com/ErSuryaPrakashChamoli/fynn_on_version_1 | `~/Documents/fynn_on_live/fynn_on_version_1` |
+
+File paths below are relative to each repository's root and were confirmed
+in those copies. "Not verified" means the exact file is a suggestion.
+
+The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi.yaml).
+
+## Summary
+
+| ID | Application | Change | Priority | Blocks |
+| --- | --- | --- | --- | --- |
+| W1 | Website | Point the existing FynnOn push module at FynnHub (configuration only) | P1 | Website leads reaching FynnHub |
+| W2 | Website | Always sign lead pushes in production | P2 | Requiring signatures on the website client |
+| W3 | Website | Receive lead status from FynnHub (push endpoint or polling) | P3 | Status visible on the website |
+| W4 | Website | Count every repeat reopen of a lead (optional) | P4 | Nothing; reporting accuracy only |
+| L1 | LMS | Machine API foundation: API routes, FynnHub authentication | P1 | All LMS items |
+| L2 | LMS | Create-lead endpoint storing the Central Lead ID | P1 | Leads reaching the LMS |
+| L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |
+| L4 | LMS | Send lead events to FynnHub | P2 | Status synchronisation |
+| L5 | LMS | Settings for the FynnHub connection | P1 | L2–L4 |
+| M1 | Meta (not a FynnEdge app) | Meta app, business verification and App Review | P1 for social leads | Facebook and Instagram leads |
+
+Priorities: P1 needed for go-live of that channel; P2 needed for status
+tracking; P3 useful; P4 optional.
+
+---
+
+## Website (FynnEdge)
+
+The website already has a lead push module, `app/Modules/FynnOn`, built to
+send leads to "the LMS". FynnHub accepts its request format unchanged at
+`POST /api/v1/website/leads`, so the main change is configuration.
+
+Relevant files (read-only):
+
+- `app/Modules/FynnOn/Services/FynnOnClient.php`: sends the request.
+- `app/Modules/FynnOn/Services/FynnOnSettings.php`: reads the settings.
+- `app/Modules/FynnOn/Services/FynnOnLeadPayload.php`: builds the body.
+- `app/Modules/FynnOn/Services/FynnOnSync.php`: records each delivery in the website's audit log.
+- `app/Modules/FynnOn/Jobs/SendLeadToFynnOn.php`: the queued send and its retries.
+- `app/Modules/FynnOn/Listeners/QueueLeadsForFynnOn.php`: decides which form events are sent.
+- `config/services.php`, key `fynnon`, read from the `FYNNON_LMS_*` environment variables.
+
+### W1. Point the FynnOn push module at FynnHub
+
+- **Application:** FynnEdge website.
+- **Required change:** Configuration only, on the website's server, with no
+  code change:
+  ```
+  FYNNON_LMS_URL=https://<fynnhub-host>/api/v1/website/leads
+  FYNNON_LMS_TOKEN=<API key of a "website" API client issued in FynnHub>
+  FYNNON_LMS_SIGNING_SECRET=<signing secret issued with that key>
+  ```
+  then `php artisan config:cache` and a queue worker restart on the website.
+  Credentials come from FynnHub: **Integrations → API clients → New**, kind
+  "Website". The key and secret are shown once.
+- **Reason:** FynnHub is the central lead repository. The module's existing
+  request (schema version 1, `Authorization: Bearer`,
+  `Idempotency-Key: {reference}:{event}`, `X-FynnEdge-Timestamp`,
+  `X-FynnEdge-Signature`) is what FynnHub's website endpoint expects.
+  FynnHub's reply carries `reference` and `lead_id` (the Central Lead ID),
+  which the module already treats as proof of delivery.
+- **Exact file/module (verified):** `config/services.php` (`fynnon` block,
+  no change needed) and the website's `.env` on the server.
+- **API/DB impact:** None on the website. The website's audit log records
+  FynnHub's Central Lead ID as the delivery reference
+  (`FynnOnSync::record`).
+- **Security implications:** The API key and signing secret are secrets.
+  Keep them in the server's `.env` only, never in Git. Use HTTPS. FynnHub
+  can restrict the client to the website server's IP addresses.
+- **Dependency:** FynnHub deployed and reachable over HTTPS (see
+  `docs/DEPLOYMENT.md`).
+- **Testing requirement:**
+  1. Call `GET /api/v1/ping` with the same key.
+  2. Submit one enquiry on the website's staging site.
+  3. Confirm a 201 in the website's FynnOn delivery log, and that the lead
+     appears in FynnHub under **Leads** with source "Website".
+  4. Resubmit the same enquiry and confirm FynnHub links it to the same lead.
+- **Note on form types:** The website's default `FYNNON_LMS_SOURCES` also
+  sends `otp_verification`. FynnHub stores those leads but does not send them
+  to the LMS. The forwarded form types are configured in FynnHub under
+  **Configuration → Lead sources → Website**. No website change is needed.
+- **Priority:** P1.
+- **Status:** Not started. FynnHub side implemented and tested with
+  simulated website requests (`tests/Feature/Http/Controllers/Api/V1/WebsiteLeadControllerTest.php`
+  and fixtures in `tests/Fixtures`). **Not yet tested against the real
+  website.**
+
+### W2. Always sign lead pushes in production
+
+- **Application:** FynnEdge website.
+- **Required change:** In `FynnOnClient::send`, the signature header is
+  only added when a signing secret is configured
+  (`app/Modules/FynnOn/Services/FynnOnClient.php`, around line 46). In
+  production, refuse to send, and alert, when the secret is missing instead
+  of sending an unsigned request. Optionally check this in
+  `FynnOnSettings::isConfigured()`.
+- **Reason:** FynnHub can require signatures per client. Until the website
+  always signs, the website client must be allowed unsigned requests, and a
+  leaked API key alone would then be enough to submit leads.
+- **Exact file/module (verified):**
+  `app/Modules/FynnOn/Services/FynnOnClient.php`,
+  `app/Modules/FynnOn/Services/FynnOnSettings.php`.
+- **API/DB impact:** None. The request format is unchanged.
+- **Security implications:** Positive. Requests can't be forged with the key
+  alone, and the timestamp limits replay to 5 minutes.
+- **Dependency:** W1.
+- **Testing requirement:** A website unit test proving that no request is
+  sent without a secret in production. After deployment, switch on
+  **Require signature** for the website client in FynnHub and repeat the W1
+  test.
+- **Priority:** P2.
+- **Status:** Not started. FynnHub verifies signatures and can require them
+  per client (tested).
+
+### W3. Receive lead status from FynnHub
+
+- **Application:** FynnEdge website.
+- **Required change:** Choose one option:
+  - **Option A, push (preferred).** Add a signed endpoint, for example
+    `POST /api/v1/fynnhub/lead-status`, that accepts FynnHub's
+    `lead.status_changed` message (schema `WebsiteStatusPush` in
+    `docs/api/openapi.yaml`). The endpoint must:
+    - verify the FynnEdge signature with a secret shared with FynnHub;
+    - find the lead by `website_lead_id` (the website's own
+      `fynnedge:{source}:{id}` reference);
+    - ignore a `sequence` lower than the last one stored for that lead;
+    - store the status;
+    - answer 2xx.
+
+    Then set in FynnHub: `FYNNHUB_WEBSITE_STATUS_PUSH_ENABLED=true`,
+    `FYNNHUB_WEBSITE_STATUS_URL`, `FYNNHUB_WEBSITE_API_KEY`,
+    `FYNNHUB_WEBSITE_SIGNING_SECRET`.
+  - **Option B, polling.** A scheduled command on the website that calls
+    FynnHub's `GET /api/v1/leads/changes?after={cursor}` with the website's
+    API client (it needs the `leads:read` ability) and stores each lead's
+    status.
+- **Reason:** Decision D17. Website staff currently see only "sent to LMS",
+  not what happened to the lead afterwards.
+- **Exact file/module:** New code. The website's API routes are in
+  `routes/api.php` under the `v1` prefix (verified). The controller, model
+  and migration are new; their paths are not verified.
+- **API/DB impact:** Option A adds a website endpoint. Both options need
+  somewhere to store the status per lead. The website currently records
+  delivery only in its audit log (`FynnOnSync`), not on the lead tables. A
+  table such as `fynnhub_lead_statuses` (lead type, lead ID, central lead
+  ID, distribution status, LMS milestone/outcome, labels, sequence, updated
+  at) avoids changing each form's table.
+- **Security implications:**
+  - Option A exposes a new endpoint: it must reject unsigned or stale
+    requests and must not trust `website_lead_id` from unsigned input.
+  - The status payload contains no customer contact details. It contains the
+    names of LMS staff assigned to the lead; show them only to website
+    admins.
+- **Dependency:** W1. FynnHub deployed.
+- **Testing requirement:**
+  - Website feature tests: valid signature, bad signature, stale timestamp,
+    unknown lead, out-of-order sequence, repeated idempotency key.
+  - End to end: change a lead's status in FynnHub's test environment and
+    see it on the website.
+- **Priority:** P3.
+- **Status:** Not started. FynnHub side implemented and tested, but switched
+  off (`FYNNHUB_WEBSITE_STATUS_PUSH_ENABLED=false`): the outbox, signing,
+  retries for 72 h, the changes feed API
+  (`tests/Feature/Listeners/QueueWebsiteStatusPushTest.php`,
+  `tests/Feature/Services/Outbound/DeliveryProcessorTest.php`,
+  `tests/Feature/Http/Controllers/Api/V1/LeadControllerTest.php`). **Not tested against a real website endpoint, because none
+  exists.**
+
+### W4. Count every repeat reopen of a lead (optional)
+
+- **Application:** FynnEdge website.
+- **Required change:** Only if the business wants every reopen of the same
+  enquiry counted. The website sends `Idempotency-Key: {reference}:{event}`
+  and skips an event it has already delivered
+  (`SendLeadToFynnOn::handle`, `FynnOnSync::wasDelivered`), so a second
+  `lead.reopened` for the same enquiry is never sent. FynnHub likewise keeps
+  one submission per source, reference and event. To count each reopen, the
+  website would need a per-occurrence suffix in the event or key (for
+  example `lead.reopened:{repeat_submissions}`), and FynnHub would need the
+  matching change.
+- **Reason:** Repeat-interest reporting accuracy. The first reopen is
+  already counted.
+- **Exact file/module (verified):**
+  `app/Modules/FynnOn/Jobs/SendLeadToFynnOn.php`,
+  `app/Modules/FynnOn/Listeners/QueueLeadsForFynnOn.php`.
+- **API/DB impact:** A new event or key format; a matching FynnHub change.
+- **Security implications:** None.
+- **Dependency:** W1, plus a business decision.
+- **Testing requirement:** Reopen one enquiry twice in staging and confirm
+  two repeat submissions in FynnHub.
+- **Priority:** P4.
+- **Status:** Not started. Not needed for go-live.
+
+---
+
+## LMS (FYNN-ON)
+
+Facts from the read-only inspection:
+
+- **No machine API.** `bootstrap/app.php` registers only `web`, `commands`
+  and the `/up` health route. There is no `routes/api.php` and no API token
+  package (no Sanctum or Passport in `composer.json`).
+- **Where leads go.** New leads become "Customer Data" records,
+  `app/Models/AiCustomerRecord.php` (table `ai_customer_records`, created by
+  `database/migrations/2026_08_20_121502_create_ai_customer_records_table.php`):
+  - `schema_id` is required (foreign key to `ai_document_schemas`);
+  - `data` is JSON (`customer_name`, `mobile_number`, ...);
+  - `status` is one of `pending`, `review`, `approved`, `rejected`;
+  - `is_duplicate` and `duplicate_of_id` (mobile-number check in
+    `app/Services/Ocr/AiDocumentMappingService.php`);
+  - there is no column for an outside system's ID.
+- **Work after intake.**
+  - Records are assigned through `app/Models/CustomerAssignment.php`, with
+    transfers and reassignments in `CustomerAssignmentTransfer.php` and
+    `CustomerReassignment.php`.
+  - Follow-ups are in `app/Models/FollowUp.php` (`follow_ups.status`).
+  - A record becomes a customer in
+    `app/Filament/Resources/Customers/Pages/CreateCustomer.php`
+    (`afterCreate` moves the assignment). The record keeps the link in
+    `ai_customer_records.customer_id`.
+  - Loan progress is on `app/Models/Customer.php`: `eligibility_status`,
+    `journey_status`, `underwriting_status`, `disbursal_status`, among
+    others.
+  - `app/Observers/CustomerObserver.php` already runs on customer updates
+    (registered in `app/Providers/AppServiceProvider.php`).
+
+FynnHub's status mapping uses these names for the LMS values it receives:
+
+| Field name | LMS source |
+| --- | --- |
+| `record_status` | `ai_customer_records.status` |
+| `follow_up_status` | `follow_ups.status` |
+| `eligibility_status`, `journey_status`, `underwriting_status`, `disbursal_status` | the `customers` columns of the same names |
+
+The mapping of values to FynnHub milestones is editable in FynnHub under
+**Configuration → LMS status mapping**.
+
+### L1. Machine API foundation and FynnHub authentication
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** Add API routing (an `api:` entry in `withRouting` in
+  `bootstrap/app.php`, or a dedicated route file such as
+  `routes/fynnhub.php` registered there) with the prefix `api/fynnhub/v1`.
+  Add a middleware that authenticates FynnHub:
+  1. `Authorization: Bearer <key>`, compared with `hash_equals` against a
+     configured key (L5);
+  2. `X-FynnEdge-Timestamp` within 300 seconds;
+  3. `X-FynnEdge-Signature` =
+     `sha256=` HMAC-SHA256(secret, `{timestamp}.{raw body}`), or
+     `{timestamp}.{METHOD} {path?query}` for a request without a body,
+     compared with `hash_equals`.
+
+  Answer 401 with JSON on failure. Exclude these routes from CSRF and from
+  the panel's session middleware. Add a rate limiter.
+- **Reason:** FynnHub calls the LMS server-to-server. The LMS today only has
+  browser (Filament) routes.
+- **Exact file/module (verified):** `bootstrap/app.php` (routing,
+  middleware). New middleware and route file (paths not verified).
+- **API/DB impact:** New HTTP surface. No database change.
+- **Security implications:** This is the only new way into the LMS from
+  outside:
+  - keep it to the endpoints in L2–L3;
+  - restrict by IP to FynnHub's server if possible;
+  - never log the key or the request body containing personal data at info
+    level;
+  - use HTTPS only.
+
+  A shared-key-plus-HMAC scheme avoids adding a token package (no dependency
+  change).
+- **Dependency:** L5.
+- **Testing requirement:** LMS feature tests:
+  - valid request;
+  - missing key, wrong key, missing signature, wrong signature, stale
+    timestamp;
+  - a request signed for a different path.
+
+  FynnHub's contract test fixtures (`tests/Fixtures`) and the mock
+  (`app/Http/Controllers/Mock/MockLmsController.php`) show exactly what
+  FynnHub sends.
+- **Priority:** P1.
+- **Status:** Not started. FynnHub's client signs every request; the mock LMS
+  verifies the same scheme (simulation only).
+
+### L2. Create-lead endpoint storing the Central Lead ID
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** `POST /api/fynnhub/v1/leads` (contract
+  `lmsCreateLead` in `docs/api/openapi.yaml`). It must:
+  1. Read the `Idempotency-Key` (`fynnhub:{central_lead_id}:lead.create`).
+     A repeat returns the first answer (200) without creating anything.
+  2. Validate `data.mobile_number` (10-digit Indian mobile) and
+     `data.customer_name`. If invalid, answer 422 with `reason_codes`;
+     FynnHub does not retry a 422.
+  3. Check for an existing record with the same mobile number, reusing the
+     rule in `AiDocumentMappingService`. The business decides the behaviour:
+     either answer **409** with the existing `lms_record_type` and
+     `lms_record_id` (FynnHub then marks the lead "already in LMS"), or
+     create the record flagged `is_duplicate` and answer 201 with a warning.
+     Recommended: 409, so the LMS doesn't fill with duplicates.
+  4. Create an `ai_customer_records` row:
+     - `data` = the request's `data` object, whose field names already match
+       the Customer Data fields: `customer_name`, `mobile_number`, `email`,
+       `current_location`, `salary`, `company_name`, `product_type`;
+     - `status` = `review` (or the value the LMS team chooses);
+     - `schema_id` = a configured schema (see below);
+     - store `central_lead_id`.
+  5. Answer 201
+     `{accepted: true, central_lead_id, lms_record_type: "ai_customer_record", lms_record_id, warnings: []}`.
+
+  The `loan`, `customer`, `source`, `attribution` and `notes` objects are
+  extra context. Storing them, for example in `data` under a `fynnhub` key,
+  is optional.
+- **Reason:** Decision D1, FynnHub delivers into the LMS's Customer Data
+  intake. The Central Lead ID is the only shared identifier: FynnHub keeps
+  its own IDs, the website's reference and the LMS's record ID separately,
+  and joins them through it.
+- **Exact file/module (verified):** `app/Models/AiCustomerRecord.php`,
+  `database/migrations/2026_08_20_121502_create_ai_customer_records_table.php`,
+  `app/Services/Ocr/AiDocumentMappingService.php` (duplicate rule). New
+  controller and migration (paths not verified).
+- **API/DB impact:**
+  - New migration on `ai_customer_records`:
+    - `fynnhub_central_lead_id` (string, 26, nullable, **unique**), which
+      also gives idempotency at the database level;
+    - optionally `source_channel`.
+  - A `schema_id` value for FynnHub leads: either a dedicated "FynnHub lead"
+    row in `ai_document_schemas` or the schema the team already uses for
+    manually entered data (decision for the LMS team).
+  - The LMS screens that list Customer Data may want a "Source: FynnHub"
+    filter.
+- **Security implications:** The request contains personal data (name,
+  mobile, email, income). Store it with the same protection as other
+  Customer Data. Do not echo it in error responses. Do not write it to logs.
+- **Dependency:** L1, L5. A business decision on duplicates and on the
+  schema.
+- **Testing requirement:** LMS feature tests:
+  - creates a record with the central ID;
+  - repeat key → same answer, one record;
+  - same central ID with a new key → no second record;
+  - existing mobile → 409 (or the chosen behaviour);
+  - invalid mobile → 422;
+  - unsigned → 401.
+
+  Then an end-to-end run on staging: switch on
+  `FYNNHUB_LMS_ENABLED=true` with the staging LMS URL, and check that one
+  website test lead arrives in the LMS and FynnHub shows "Delivered".
+- **Priority:** P1.
+- **Status:** Not started.
+  - FynnHub side implemented and tested: payload builder, delivery outbox,
+    retries for 72 h, handling of 409/422/5xx, manual retry and re-queue.
+  - Tested against a mock LMS, which is a simulation: the real `HttpLmsClient`
+    calls `MockLmsController` through the full HTTP stack, with the same
+    authentication.
+  - FynnHub ships with `FYNNHUB_LMS_ENABLED=false`, so eligible leads wait
+    as "Pending" until this exists.
+
+### L3. Lead state, list, event history and health endpoints
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** Under the same API (contracts in `docs/api/openapi.yaml`):
+  - `GET /api/fynnhub/v1/leads/{central_lead_id}`: the lead's current state
+    (`LmsStateSnapshot`):
+    - status fields;
+    - LMS lead/application IDs;
+    - assignee, manager, team leader and caller (name and LMS employee ID);
+    - lender, approved and disbursed amounts, disbursal date;
+    - the last event `sequence`.
+  - `GET /api/fynnhub/v1/leads?updated_since=&cursor=&limit=`: leads that
+    came from FynnHub and changed since a time. Used by the nightly
+    reconciliation.
+  - `GET /api/fynnhub/v1/leads/{central_lead_id}/events?after_sequence=`:
+    events after a sequence. Used to fill a gap when an event is lost.
+  - `GET /api/fynnhub/v1/health`: `{status: "ok"}` when the API and its
+    database are working. FynnHub calls it every 5 minutes.
+- **Reason:** FynnHub must recover from missed events (gap recovery after 10
+  minutes), reconcile daily, and monitor the LMS connection.
+- **Exact file/module (verified):**
+  - The state comes from `AiCustomerRecord` (status,
+    `currentAssignment()`), the linked `Customer` (via
+    `ai_customer_records.customer_id`: status columns, lender and amounts)
+    and `FollowUp` (latest status).
+  - The controller is new (path not verified).
+- **API/DB impact:** Read-only endpoints. The events endpoint needs the
+  stored event log from L4.
+- **Security implications:**
+  - Return only leads that came from FynnHub (those with
+    `fynnhub_central_lead_id` set).
+  - Return staff names and IDs, never their contact details.
+  - Return no customer personal data: FynnHub already has it and does not
+    need it back.
+- **Dependency:** L1, L2; L4 for the events endpoint.
+- **Testing requirement:**
+  - LMS feature tests per endpoint, including pagination, the `after_sequence`
+    filter, and a lead not from FynnHub returning 404.
+  - FynnHub's reconciliation run (**Monitoring → Reconciliation → Run now**)
+    on staging reports no mismatches.
+- **Priority:** P2.
+- **Status:** Not started.
+  - FynnHub side implemented: reconciler, gap recovery, health monitor,
+    alerts.
+  - Tested against the mock LMS (simulation).
+
+### L4. Send lead events to FynnHub
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** When something happens to a lead that came from
+  FynnHub, store an event and send it to FynnHub's
+  `POST /api/v1/lms/events` (signed, single event or batches of up to 100;
+  schema `LmsEvent` in `docs/api/openapi.yaml`). Each event carries:
+  - a unique `event_id`;
+  - `event_type`;
+  - `occurred_at`;
+  - `central_lead_id`;
+  - a per-lead `sequence` starting at 1 with no gaps;
+  - `lms_record_type` and `lms_record_id`;
+  - `data`;
+  - ideally the full `state` snapshot (as in L3).
+
+  Events and where they arise:
+
+  | Event | Raised when | LMS code (verified files) |
+  | --- | --- | --- |
+  | `lead.assigned`, `lead.reassigned` | A record is assigned, transferred or reassigned | `CustomerAssignment`, `CustomerAssignmentTransfer`, `CustomerReassignment` models |
+  | `lead.follow_up_recorded` | A follow-up is saved (`data.follow_up_status`) | `FollowUp` model |
+  | `lead.status_changed` | `ai_customer_records.status` changes (`data.status`) | `AiCustomerRecord` model / review actions |
+  | `lead.converted` | A record becomes a customer | `CreateCustomer::afterCreate` |
+  | `application.stage_changed`, `application.outcome_changed` | `eligibility_status`, `journey_status`, `underwriting_status` or `disbursal_status` changes (`data.field`, `data.value`; `amount` and `lender` when approved) | `CustomerObserver::updated` (already registered) |
+  | `application.disbursed` | Disbursal recorded (`amount`, `disbursed_at`, `lender`) | `CustomerObserver::updated` |
+  | `application.owner_changed` | The customer's owner changes | Assignment models |
+  | `lead.deleted` | The record is deleted | `AiCustomerRecord` model |
+
+  Send from a queued job with retries. Keep unsent events in a table (an
+  outbox) so none are lost if FynnHub is unreachable. A 2xx answer listing
+  the `event_id` under `accepted` or `duplicates` means "done".
+- **Reason:** Status synchronisation. FynnHub, and through it the website,
+  shows who works the lead and how far it has got, without staff entering
+  anything twice.
+- **Exact file/module (verified):**
+  - `app/Observers/CustomerObserver.php`;
+  - `app/Providers/AppServiceProvider.php` (observer registration);
+  - `app/Models/CustomerAssignment.php`, `CustomerAssignmentTransfer.php`,
+    `CustomerReassignment.php`, `FollowUp.php`, `AiCustomerRecord.php`;
+  - `app/Filament/Resources/Customers/Pages/CreateCustomer.php`.
+
+  New job, outbox model and migration (paths not verified).
+- **API/DB impact:**
+  - New table, for example `fynnhub_events`: id, event_id (unique),
+    central_lead_id, sequence, unique(central_lead_id, sequence),
+    event_type, payload JSON, sent_at, attempts, last_error.
+  - It also serves the L3 events endpoint.
+  - Outbound HTTPS to FynnHub.
+- **Security implications:**
+  - Sign every request.
+  - Send staff names and LMS employee IDs, and amounts, but no customer
+    contact details.
+  - Store FynnHub's API key and signing secret in `.env` only.
+- **Dependency:** L2 (to know which records came from FynnHub), L5. FynnHub
+  must issue an API client of kind "LMS" (ability `lms:events`).
+- **Testing requirement:**
+  - LMS feature tests: each trigger stores one event with the next
+    sequence; the job signs and sends; failures are retried; a lead not
+    from FynnHub raises no event.
+  - End to end on staging: assign a FynnHub lead in the LMS and see the
+    assignee on the lead in FynnHub within a minute.
+- **Priority:** P2.
+- **Status:** Not started.
+  - FynnHub side implemented: receiver, deduplication by `event_id`,
+    per-lead ordering, holding gaps for 10 minutes then pulling state, status
+    mapping, history.
+  - Tested with simulated events (`tests/Feature/Http/Controllers/Api/V1/LmsEventControllerTest.php`
+    and `tests/Feature/Filament/Resources/InboundMessageResourceTest.php`
+    for replay).
+  - **No real LMS event has been received.**
+
+### L5. Settings for the FynnHub connection
+
+- **Application:** FYNN-ON LMS.
+- **Required change:** A `fynnhub` entry in `config/services.php` reading:
+  - `FYNNHUB_INBOUND_API_KEY` and `FYNNHUB_INBOUND_SIGNING_SECRET`: what
+    FynnHub must present to the LMS (L1);
+  - `FYNNHUB_URL`, `FYNNHUB_API_KEY` and `FYNNHUB_SIGNING_SECRET`: how the
+    LMS calls FynnHub (L4);
+  - `FYNNHUB_EVENTS_ENABLED`.
+
+  The names are suggestions.
+- **Reason:** Keep credentials out of code and let each environment
+  (staging, production) point at its own FynnHub.
+- **Exact file/module:** `config/services.php` (not verified whether it
+  already has a related block), `.env` and `.env.example`.
+- **API/DB impact:** None.
+- **Security implications:**
+  - Use different secrets per environment.
+  - Rotate them on staff changes. FynnHub supports rotating its client
+    secret with a 7-day overlap.
+- **Dependency:** None.
+- **Testing requirement:** A config test that the API refuses everything
+  when the inbound key is empty.
+- **Priority:** P1.
+- **Status:** Not started.
+
+---
+
+## Meta (Facebook and Instagram Lead Ads)
+
+Meta is not a FynnEdge application, so nothing in its code changes, but the
+integration cannot run without these steps by FynnEdge's Meta business
+administrator.
+
+### M1. Meta app, business verification and App Review
+
+- **Application:** Meta for Developers / Meta Business Suite.
+- **Required change:**
+  1. Create a Meta app (type Business) owned by FynnEdge's Business
+     Manager.
+  2. Complete business verification.
+  3. Request **Advanced Access** through App Review for `leads_retrieval`,
+     `pages_show_list`, `pages_read_engagement` and `pages_manage_metadata`.
+  4. Add the **Webhooks** product, with object "Page", field "leadgen":
+     - callback URL `https://<fynnhub-host>/api/webhooks/meta`;
+     - verify token = FynnHub's `META_WEBHOOK_VERIFY_TOKEN`.
+  5. Give the app's system user (or an admin user) access to each Page and
+     its lead forms. In Leads Access Manager, allow the app (CRM) to read
+     leads.
+  6. Put `META_APP_ID`, `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN`
+     in FynnHub's `.env`.
+  7. In FynnHub, under **Integrations → Meta connections**, add the token,
+     use **Discover pages**, and subscribe each Page.
+- **Reason:** Meta only sends lead notifications to an app subscribed to the
+  Page, and only lets an approved app read lead details.
+- **Exact file/module:** FynnHub only (`config/fynnhub.php` `meta`,
+  `app/Services/Meta/*`).
+- **API/DB impact:** None outside FynnHub.
+- **Security implications:**
+  - Use a system-user token, not a personal one.
+  - The app secret signs webhook calls; FynnHub rejects unsigned ones.
+  - FynnHub stores the token encrypted and warns 10 days before it expires.
+- **Dependency:** FynnHub deployed on a public HTTPS host (Meta does not
+  call localhost). A privacy policy URL on the website for App Review.
+- **Testing requirement:**
+  1. Meta's Lead Ads Testing Tool: create a test lead and check that it
+     appears in FynnHub with source Facebook.
+  2. An Instagram test lead with source Instagram.
+  3. Run **Backfill** on a lead form.
+- **Priority:** P1 for social leads; not needed for website leads.
+- **Status:** Waiting for Meta approval and credentials.
+  - FynnHub side implemented: webhook with signature check, Graph API
+    fetch with `appsecret_proof`, mapping, page discovery and subscription,
+    token checks, backfill.
+  - Tested with simulated webhooks and faked Graph API responses.
+  - **Never run against Meta.**

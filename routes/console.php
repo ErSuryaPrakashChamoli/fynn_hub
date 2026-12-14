@@ -1,0 +1,17 @@
+<?php
+
+use Illuminate\Support\Facades\Schedule;
+
+/*
+| FynnHub's scheduled work. In production run `php artisan schedule:work`
+| (or cron `* * * * * php artisan schedule:run`) next to Horizon.
+*/
+
+Schedule::command('fynnhub:deliveries-relay')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:lms-release-held')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();
+Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:prune')->dailyAt('02:30')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('horizon:snapshot')->everyFiveMinutes();

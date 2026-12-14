@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Services\Monitoring;
+
+use App\Enums\AlertSeverity;
+use App\Enums\AlertStatus;
+use App\Enums\Integration;
+use App\Models\Alert;
+use App\Models\User;
+use App\Notifications\AlertRaised;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+
+/**
+ * Raises and resolves operational alerts. One open alert exists per key:
+ * repeats increase its count. Notifications go out when an alert opens or
+ * escalates, and at most every 30 minutes while it stays open.
+ */
+class AlertManager
+{
+    public function __construct(private AuditLogger $audit) {}
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    public function raise(string $key, AlertSeverity $severity, string $title, ?string $message = null, ?Integration $integration = null, array $context = []): Alert
+    {
+        $alert = Alert::query()
+            ->where('key', $key)
+            ->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])
+            ->latest('id')
+            ->first();
+
+        if ($alert === null) {
+            $alert = Alert::query()->create([
+                'key' => Str::limit($key, 150, ''),
+                'integration' => $integration,
+                'severity' => $severity,
+                'status' => AlertStatus::Open,
+                'title' => Str::limit($title, 250),
+                'message' => $message,
+                'context' => $context === [] ? null : $context,
+                'occurrences' => 1,
+                'first_seen_at' => now(),
+                'last_seen_at' => now(),
+            ]);
+
+            $this->notify($alert);
+
+            return $alert;
+        }
+
+        $escalated = $this->rank($severity) > $this->rank($alert->severity);
+
+        $alert->forceFill([
+            'severity' => $escalated ? $severity : $alert->severity,
+            'title' => Str::limit($title, 250),
+            'message' => $message,
+            'context' => $context === [] ? $alert->context : $context,
+            'occurrences' => $alert->occurrences + 1,
+            'last_seen_at' => now(),
+        ])->save();
+
+        if ($escalated || $alert->notified_at === null || $alert->notified_at->lt(now()->subMinutes(30))) {
+            $this->notify($alert);
+        }
+
+        return $alert;
+    }
+
+    /**
+     * Resolve the open alert with this key, if any.
+     */
+    public function resolve(string $key, ?string $note = null): void
+    {
+        Alert::query()
+            ->where('key', $key)
+            ->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])
+            ->get()
+            ->each(fn (Alert $alert) => $alert->forceFill([
+                'status' => AlertStatus::Resolved,
+                'resolved_at' => now(),
+                'context' => $note === null ? $alert->context : [...$alert->context ?? [], 'resolution' => $note],
+            ])->save());
+    }
+
+    private function notify(Alert $alert): void
+    {
+        $email = config('fynnhub.monitoring.alert_email');
+        $webhook = config('fynnhub.monitoring.alert_webhook_url');
+
+        if (blank($email) && blank($webhook)) {
+            return;
+        }
+
+        $routes = Notification::route('mail', $email);
+
+        if (filled($webhook)) {
+            $routes->route('fynnhub-webhook', $webhook);
+        }
+
+        $routes->notify(new AlertRaised($alert));
+
+        $alert->forceFill(['notified_at' => now()])->save();
+    }
+
+    private function rank(AlertSeverity $severity): int
+    {
+        return array_search($severity, AlertSeverity::cases(), true);
+    }
+
+    public function acknowledge(Alert $alert, User $user): void
+    {
+        $alert->forceFill([
+            'status' => AlertStatus::Acknowledged,
+            'acknowledged_by' => $user->getKey(),
+            'acknowledged_at' => now(),
+        ])->save();
+
+        $this->audit->log('alert.acknowledged', "Alert \"{$alert->title}\" acknowledged", $alert, user: $user);
+    }
+
+    /**
+     * Close an alert by hand. If the problem continues, the next check opens
+     * a new alert for the same key.
+     */
+    public function resolveManually(Alert $alert, User $user, ?string $note = null): void
+    {
+        $alert->forceFill([
+            'status' => AlertStatus::Resolved,
+            'resolved_at' => now(),
+            'context' => $note === null ? $alert->context : [...$alert->context ?? [], 'resolution' => $note],
+        ])->save();
+
+        $this->audit->log('alert.resolved', "Alert \"{$alert->title}\" resolved", $alert, ['note' => $note], $user);
+    }
+}

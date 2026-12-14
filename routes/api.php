@@ -1,0 +1,44 @@
+<?php
+
+use App\Http\Controllers\Api\V1\LeadController;
+use App\Http\Controllers\Api\V1\LmsEventController;
+use App\Http\Controllers\Api\V1\PartnerLeadController;
+use App\Http\Controllers\Api\V1\PingController;
+use App\Http\Controllers\Api\V1\WebsiteLeadController;
+use App\Http\Controllers\Webhooks\MetaWebhookController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| FynnHub machine-to-machine API, v1. Contract: docs/api/openapi.yaml.
+| Every v1 route needs a Bearer API key and, unless the client is exempt,
+| an X-FynnEdge HMAC signature.
+*/
+
+Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::get('ping', PingController::class)
+        ->middleware(['fynnhub.client', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('ping');
+
+    Route::post('website/leads', WebsiteLeadController::class)
+        ->middleware(['fynnhub.client:website:leads', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('website.leads.store');
+
+    Route::post('leads', PartnerLeadController::class)
+        ->middleware(['fynnhub.client:leads:create', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('leads.store');
+
+    Route::middleware(['fynnhub.client:leads:read', 'fynnhub.signature', 'throttle:fynnhub-api'])->group(function (): void {
+        Route::get('leads/changes', [LeadController::class, 'changes'])->name('leads.changes');
+        Route::get('leads/lookup', [LeadController::class, 'lookup'])->name('leads.lookup');
+        Route::get('leads/{id}', [LeadController::class, 'show'])->name('leads.show');
+    });
+
+    Route::post('lms/events', LmsEventController::class)
+        ->middleware(['fynnhub.client:lms:events', 'fynnhub.signature', 'throttle:fynnhub-api'])
+        ->name('lms.events.store');
+});
+
+Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:meta-webhook')->group(function (): void {
+    Route::get('/', [MetaWebhookController::class, 'verify'])->name('verify');
+    Route::post('/', [MetaWebhookController::class, 'receive'])->name('receive');
+});

@@ -1,0 +1,20 @@
+{
+    "external_id": "DSA-2026-000042",
+    "event": "lead.created",
+    "submitted_at": "2026-12-04T09:00:00+05:30",
+    "customer": {
+        "name": "Vikram Singh",
+        "mobile": "9812345678",
+        "email": "vikram.singh@example.com",
+        "city": "Jaipur",
+        "state": "Rajasthan",
+        "pincode": "302001",
+        "employment_type": "salaried",
+        "monthly_income": 85000,
+        "company_name": "Example Infotech"
+    },
+    "loan": {"product": "home_loan", "amount": 4500000},
+    "attribution": {"utm_source": "dsa-portal", "utm_campaign": "partner-q4"},
+    "consent": {"given": true, "text": "I agree to be contacted about loan offers.", "captured_at": "2026-12-04T08:59:00+05:30"},
+    "notes": "Prefers a call in the morning."
+}

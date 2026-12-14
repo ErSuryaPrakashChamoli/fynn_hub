@@ -1,0 +1,60 @@
+<?php
+
+use App\Enums\ApiClientKind;
+use App\Models\Lead;
+use App\Models\LeadSource;
+use Database\Seeders\LeadSourceSeeder;
+use Database\Seeders\LoanProductSeeder;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+
+uses(LazilyRefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed([LeadSourceSeeder::class, LoanProductSeeder::class]);
+    $this->dsa = LeadSource::findByCode('dsa');
+    $this->dsa->update(['is_active' => true]);
+    $this->partner = issueApiClient(ApiClientKind::Partner, $this->dsa);
+});
+
+it('creates a lead in the canonical partner format, attributed to the key\'s source', function () {
+    $response = signedRequest($this->partner, 'POST', '/api/v1/leads', jsonFixture('partner/lead'), ['Idempotency-Key' => 'DSA-2026-000042']);
+
+    $response->assertCreated()->assertJson(['success' => true, 'duplicate' => false, 'distribution_status' => 'pending']);
+
+    expect(Lead::query()->sole())
+        ->lead_source_id->toBe($this->dsa->id)
+        ->customer_name->toBe('Vikram Singh')
+        ->pincode->toBe('302001')
+        ->extra->toMatchArray(['consent_given' => true])
+        ->and(Lead::query()->sole()->product->code)->toBe('home_loan');
+});
+
+it('answers the same external ID sent again with the existing lead', function () {
+    $first = signedRequest($this->partner, 'POST', '/api/v1/leads', jsonFixture('partner/lead'), ['Idempotency-Key' => 'a']);
+    $again = signedRequest($this->partner, 'POST', '/api/v1/leads', jsonFixture('partner/lead'), ['Idempotency-Key' => 'b']);
+
+    $again->assertOk()->assertJson(['duplicate' => true, 'reference' => $first->json('reference')]);
+    expect(Lead::query()->count())->toBe(1)
+        ->and(Lead::query()->sole()->submissions_count)->toBe(1);
+});
+
+it('rejects partner leads without a valid Indian mobile number', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['customer']['mobile'] = '5551234';
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['customer.mobile']);
+});
+
+it('refuses a partner key that is not linked to a source', function () {
+    $unlinked = issueApiClient(ApiClientKind::Partner);
+
+    signedRequest($unlinked, 'POST', '/api/v1/leads', jsonFixture('partner/lead'))->assertForbidden();
+});
+
+it('refuses a website key on the partner endpoint', function () {
+    $website = issueApiClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website));
+
+    signedRequest($website, 'POST', '/api/v1/leads', jsonFixture('partner/lead'))->assertForbidden();
+});

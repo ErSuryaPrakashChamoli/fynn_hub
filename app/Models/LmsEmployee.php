@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * A read-only directory of LMS employees seen in assignment events. FynnHub
+ * never assigns leads; it only shows who the LMS assigned.
+ */
+#[Fillable(['lms_employee_id', 'name', 'designation', 'last_seen_at'])]
+class LmsEmployee extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'last_seen_at' => 'datetime',
+        ];
+    }
+}

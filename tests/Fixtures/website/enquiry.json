@@ -1,0 +1,39 @@
+{
+    "schema_version": "1",
+    "event": "lead.created",
+    "reference": "fynnedge:enquiry:01JF4Q8Z3K7M2N5P6R8S9T0V1W",
+    "source": "enquiry",
+    "source_label": "Contact enquiry",
+    "submitted_at": "2026-12-04T10:15:00+05:30",
+    "sent_at": "2026-12-04T10:15:03+05:30",
+    "contact": {
+        "name": "Asha Verma",
+        "mobile": "+91 98765 43210",
+        "email": "Asha.Verma@example.com",
+        "mobile_verified": false,
+        "mobile_verified_at": null
+    },
+    "loan": {
+        "product": "Personal Loan",
+        "product_slug": "personal-loan",
+        "amount": 500000
+    },
+    "form": {
+        "type": "loan_enquiry",
+        "placement": "Personal loan page",
+        "channel": "website",
+        "message": "Please call after 5 pm."
+    },
+    "attribution": {
+        "page_url": "https://www.fynnedge.com/personal-loan?utm_source=google",
+        "page_path": "/personal-loan",
+        "referrer": "https://www.google.com/",
+        "utm_source": "google",
+        "utm_medium": "cpc",
+        "utm_campaign": "pl-diwali",
+        "utm_term": null,
+        "utm_content": null
+    },
+    "status": "new",
+    "repeat_submissions": 1
+}

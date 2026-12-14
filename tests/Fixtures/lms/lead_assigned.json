@@ -1,0 +1,17 @@
+{
+    "event_id": "evt_01JF5A0000000000000000001",
+    "event_type": "lead.assigned",
+    "event_version": 1,
+    "occurred_at": "2026-12-04T11:00:00+05:30",
+    "central_lead_id": "CENTRAL_LEAD_ID",
+    "lms_record_type": "ai_customer_record",
+    "lms_record_id": "4512",
+    "sequence": 1,
+    "data": {
+        "lms_lead_id": "LD-88123",
+        "assignee": {"lms_employee_id": "E-104", "name": "Priya Sharma", "designation": "Caller"},
+        "manager": {"lms_employee_id": "E-010", "name": "Anil Kapoor", "designation": "Manager"},
+        "team_leader": {"lms_employee_id": "E-032", "name": "Neha Gupta", "designation": "Team Leader"},
+        "caller": {"lms_employee_id": "E-104", "name": "Priya Sharma", "designation": "Caller"}
+    }
+}

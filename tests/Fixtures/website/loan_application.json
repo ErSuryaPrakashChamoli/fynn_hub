@@ -1,0 +1,21 @@
+{
+    "schema_version": "1",
+    "event": "lead.created",
+    "reference": "fynnedge:loan_application:01JF4QC9X8W7V6U5T4S3R2Q1P0",
+    "source": "loan_application",
+    "source_label": "Loan application",
+    "submitted_at": "2026-12-04T12:30:00+05:30",
+    "sent_at": "2026-12-04T12:31:00+05:30",
+    "contact": {
+        "name": "Meera Iyer",
+        "mobile": "8899776655",
+        "email": "meera.iyer@example.com",
+        "mobile_verified": true,
+        "mobile_verified_at": "2026-12-04T12:20:00+05:30"
+    },
+    "loan": {"product": "Loan Against Property", "product_slug": "loan-against-property", "amount": null, "lender": "Example Bank"},
+    "form": {"type": "loan_application", "placement": "Loan application", "channel": "website", "message": null},
+    "attribution": {"page_url": "https://www.fynnedge.com/apply/lap", "page_path": "/apply/lap", "referrer": null, "utm_source": "facebook", "utm_medium": "social", "utm_campaign": "lap-q4", "utm_term": null, "utm_content": null},
+    "status": "submitted",
+    "submitted_at_application": "2026-12-04T12:29:40+05:30"
+}

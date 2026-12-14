@@ -1,0 +1,104 @@
+<?php
+
+use App\Enums\Permission;
+use App\Enums\UserRole;
+use App\Models\Alert;
+use App\Models\ApiClient;
+use App\Models\AuditLog;
+use App\Models\InboundMessage;
+use App\Models\Lead;
+use App\Models\LeadSource;
+use App\Models\LoanProduct;
+use App\Models\MetaConnection;
+use App\Models\MetaLeadForm;
+use App\Models\OutboundDelivery;
+use App\Models\ReconciliationRun;
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+
+uses(LazilyRefreshDatabase::class);
+
+dataset('panel pages', [
+    'leads' => ['filament.admin.resources.leads.index', Permission::ViewLeads],
+    'deliveries' => ['filament.admin.resources.outbound-deliveries.index', Permission::ViewDeliveries],
+    'inbox' => ['filament.admin.resources.inbound-messages.index', Permission::ViewInboundMessages],
+    'api clients' => ['filament.admin.resources.api-clients.index', Permission::ManageApiClients],
+    'meta connections' => ['filament.admin.resources.meta-connections.index', Permission::ManageIntegrations],
+    'meta lead forms' => ['filament.admin.resources.meta-lead-forms.index', Permission::ManageIntegrations],
+    'alerts' => ['filament.admin.resources.alerts.index', Permission::ViewMonitoring],
+    'reconciliation' => ['filament.admin.resources.reconciliation-runs.index', Permission::ViewMonitoring],
+    'lead sources' => ['filament.admin.resources.lead-sources.index', Permission::ManageSources],
+    'loan products' => ['filament.admin.resources.loan-products.index', Permission::ManageProducts],
+    'lms status mappings' => ['filament.admin.resources.lms-status-mappings.index', Permission::ManageStatusMappings],
+    'users' => ['filament.admin.resources.users.index', Permission::ManageUsers],
+    'audit log' => ['filament.admin.resources.audit-logs.index', Permission::ViewAuditLog],
+    'integration monitoring' => ['filament.admin.pages.integration-monitoring', Permission::ViewMonitoring],
+    'reports' => ['filament.admin.pages.reports', Permission::ViewReports],
+]);
+
+it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {
+    $roles = array_filter(UserRole::cases(), fn (UserRole $role): bool => $role->canAccessPanel());
+
+    foreach ($roles as $role) {
+        $user = User::factory()->role($role)->create();
+
+        $this->actingAs($user)
+            ->get(route($route))
+            ->assertStatus($role->grants($permission) ? 200 : 403);
+    }
+})->with('panel pages');
+
+it('denies every page to a deactivated Super Admin', function () {
+    $user = User::factory()->admin()->inactive()->create();
+
+    $this->actingAs($user)->get(route('filament.admin.resources.leads.index'))->assertForbidden();
+});
+
+it('renders every record page for a Super Admin', function () {
+    $admin = User::factory()->admin()->create();
+    $lead = Lead::factory()->create();
+    $delivery = OutboundDelivery::factory()->for($lead)->create();
+    $source = LeadSource::factory()->create();
+    $form = MetaLeadForm::factory()->create();
+
+    $urls = [
+        route('filament.admin.pages.dashboard'),
+        route('filament.admin.resources.leads.view', $lead),
+        route('filament.admin.resources.outbound-deliveries.view', $delivery),
+        route('filament.admin.resources.inbound-messages.view', InboundMessage::factory()->create()),
+        route('filament.admin.resources.alerts.view', Alert::factory()->create()),
+        route('filament.admin.resources.api-clients.view', ApiClient::factory()->create()),
+        route('filament.admin.resources.api-clients.edit', ApiClient::factory()->create()),
+        route('filament.admin.resources.meta-connections.view', MetaConnection::factory()->create()),
+        route('filament.admin.resources.meta-connections.edit', MetaConnection::factory()->create()),
+        route('filament.admin.resources.meta-connections.create'),
+        route('filament.admin.resources.meta-lead-forms.view', $form),
+        route('filament.admin.resources.meta-lead-forms.edit', $form),
+        route('filament.admin.resources.reconciliation-runs.view', ReconciliationRun::query()->create(['status' => 'completed', 'started_at' => now()])),
+        route('filament.admin.resources.audit-logs.view', AuditLog::factory()->create()),
+        route('filament.admin.resources.users.view', $admin),
+        route('filament.admin.resources.users.edit', $admin),
+        route('filament.admin.resources.users.create'),
+        route('filament.admin.resources.lead-sources.view', $source),
+        route('filament.admin.resources.lead-sources.edit', $source),
+        route('filament.admin.resources.loan-products.edit', LoanProduct::factory()->create()),
+    ];
+
+    foreach ($urls as $url) {
+        $this->actingAs($admin)->get($url)->assertOk();
+    }
+});
+
+it('offers no create, edit or delete pages for records that only integrations change', function () {
+    $admin = User::factory()->admin()->create();
+    $lead = Lead::factory()->create();
+
+    expect(Route::has('filament.admin.resources.leads.create'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.leads.edit'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.audit-logs.edit'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.inbound-messages.edit'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.outbound-deliveries.edit'))->toBeFalse()
+        ->and($admin->can('delete', $lead))->toBeFalse()
+        ->and($admin->can('update', AuditLog::factory()->create()))->toBeFalse()
+        ->and($admin->can('delete', $admin))->toBeFalse();
+});

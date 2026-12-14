@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\DistributionStatus;
+use App\Enums\LeadChannel;
+use App\Enums\LmsMilestone;
+use App\Enums\LmsOutcome;
+use Database\Factories\LeadFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+/**
+ * A lead in the Central Lead Repository. `central_lead_id` (ULID) is the
+ * identifier shared with the website and the LMS; `reference` (FH-YY-NNNNNN)
+ * is the human-readable one. Source and LMS identifiers are kept separately.
+ */
+#[Fillable([
+    'reference', 'contact_id', 'lead_source_id', 'loan_product_id', 'channel', 'customer_name', 'product_name',
+    'requested_amount', 'city', 'state', 'pincode', 'employment_type', 'monthly_income', 'company_name',
+    'business_name', 'extra', 'external_source_id', 'website_lead_id', 'meta_lead_id', 'lms_record_type',
+    'lms_record_id', 'distribution_status', 'distribution_reason', 'lms_accepted_at', 'lms_milestone',
+    'lms_outcome', 'lms_status_label', 'lms_synced_at', 'submissions_count', 'source_created_at',
+    'received_at', 'last_submission_at',
+])]
+class Lead extends Model
+{
+    /** @use HasFactory<LeadFactory> */
+    use HasFactory, HasUlids;
+
+    /**
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['central_lead_id'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'channel' => LeadChannel::class,
+            'requested_amount' => 'decimal:2',
+            'monthly_income' => 'decimal:2',
+            'extra' => 'array',
+            'distribution_status' => DistributionStatus::class,
+            'lms_milestone' => LmsMilestone::class,
+            'lms_outcome' => LmsOutcome::class,
+            'lms_accepted_at' => 'datetime',
+            'lms_synced_at' => 'datetime',
+            'submissions_count' => 'integer',
+            'source_created_at' => 'datetime',
+            'received_at' => 'datetime',
+            'last_submission_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Add an entry to the changes feed the website polls.
+     */
+    public function recordUpdate(string $type): void
+    {
+        $this->updates()->create(['type' => $type]);
+    }
+
+    /**
+     * @return BelongsTo<Contact, $this>
+     */
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
+    }
+
+    /**
+     * @return BelongsTo<LeadSource, $this>
+     */
+    public function source(): BelongsTo
+    {
+        return $this->belongsTo(LeadSource::class, 'lead_source_id');
+    }
+
+    /**
+     * @return BelongsTo<LoanProduct, $this>
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(LoanProduct::class, 'loan_product_id');
+    }
+
+    /**
+     * @return HasMany<LeadSubmission, $this>
+     */
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(LeadSubmission::class);
+    }
+
+    /**
+     * @return HasMany<LeadAttribution, $this>
+     */
+    public function attributions(): HasMany
+    {
+        return $this->hasMany(LeadAttribution::class);
+    }
+
+    /**
+     * The attribution of the submission that created the lead.
+     *
+     * @return HasOne<LeadAttribution, $this>
+     */
+    public function firstAttribution(): HasOne
+    {
+        return $this->hasOne(LeadAttribution::class)->oldestOfMany();
+    }
+
+    /**
+     * @return HasMany<LeadStatusChange, $this>
+     */
+    public function statusChanges(): HasMany
+    {
+        return $this->hasMany(LeadStatusChange::class);
+    }
+
+    /**
+     * @return HasMany<OutboundDelivery, $this>
+     */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(OutboundDelivery::class);
+    }
+
+    /**
+     * @return HasOne<LeadLmsState, $this>
+     */
+    public function lmsState(): HasOne
+    {
+        return $this->hasOne(LeadLmsState::class);
+    }
+
+    /**
+     * @return HasMany<LeadUpdate, $this>
+     */
+    public function updates(): HasMany
+    {
+        return $this->hasMany(LeadUpdate::class);
+    }
+
+    /**
+     * @return HasMany<InboundMessage, $this>
+     */
+    public function inboundMessages(): HasMany
+    {
+        return $this->hasMany(InboundMessage::class);
+    }
+}

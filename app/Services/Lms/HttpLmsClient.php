@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Services\Lms;
+
+use App\Enums\Integration;
+use App\Services\Monitoring\HttpCallLogger;
+use App\Services\Outbound\RemoteResponse;
+use App\Services\Security\RequestSigner;
+use Carbon\CarbonInterface;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+/**
+ * Calls the FYNN-ON LMS over HTTPS with a Bearer key, an Idempotency-Key on
+ * writes and a FynnEdge HMAC signature on every request.
+ */
+class HttpLmsClient implements LmsClient
+{
+    public function __construct(private HttpCallLogger $logger) {}
+
+    public function isConfigured(): bool
+    {
+        return filled(config('fynnhub.lms.base_url'))
+            && filled(config('fynnhub.lms.api_key'))
+            && filled(config('fynnhub.lms.signing_secret'));
+    }
+
+    public function createLead(array $payload, string $idempotencyKey): RemoteResponse
+    {
+        return $this->send('POST', $this->path('create_lead'), 'create_lead', $payload, [
+            'Idempotency-Key' => $idempotencyKey,
+            'X-FynnEdge-Event' => 'lead.create',
+        ]);
+    }
+
+    public function showLead(string $centralLeadId): RemoteResponse
+    {
+        return $this->send('GET', $this->path('show_lead', ['central_lead_id' => $centralLeadId]), 'show_lead');
+    }
+
+    public function listLeads(?CarbonInterface $updatedSince = null, ?string $cursor = null, int $limit = 100): RemoteResponse
+    {
+        $query = array_filter([
+            'updated_since' => $updatedSince?->toIso8601ZuluString(),
+            'cursor' => $cursor,
+            'limit' => $limit,
+        ], fn (mixed $value): bool => $value !== null);
+
+        return $this->send('GET', $this->path('list_leads').'?'.http_build_query($query), 'list_leads');
+    }
+
+    public function leadEvents(string $centralLeadId, int $afterSequence = 0): RemoteResponse
+    {
+        return $this->send('GET', $this->path('lead_events', ['central_lead_id' => $centralLeadId]).'?after_sequence='.$afterSequence, 'lead_events');
+    }
+
+    public function health(): RemoteResponse
+    {
+        return $this->send('GET', $this->path('health'), 'health');
+    }
+
+    /**
+     * @param  array<string, string>  $replacements
+     */
+    private function path(string $name, array $replacements = []): string
+    {
+        $path = (string) config("fynnhub.lms.paths.{$name}");
+
+        foreach ($replacements as $key => $value) {
+            $path = str_replace('{'.$key.'}', rawurlencode($value), $path);
+        }
+
+        return $path;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $payload
+     * @param  array<string, string>  $headers
+     */
+    private function send(string $method, string $pathWithQuery, string $operation, ?array $payload = null, array $headers = []): RemoteResponse
+    {
+        if (! $this->isConfigured()) {
+            return new RemoteResponse(null, error: 'The LMS integration is not configured (FYNNHUB_LMS_URL, FYNNHUB_LMS_API_KEY, FYNNHUB_LMS_SIGNING_SECRET).');
+        }
+
+        $baseUrl = rtrim((string) config('fynnhub.lms.base_url'), '/');
+        $basePath = (string) parse_url($baseUrl, PHP_URL_PATH);
+        $url = $baseUrl.$pathWithQuery;
+        $body = $payload === null ? '' : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+
+        $headers += RequestSigner::headers((string) config('fynnhub.lms.signing_secret'), $method, $basePath.$pathWithQuery, $body);
+
+        $started = hrtime(true);
+
+        try {
+            $request = Http::withToken((string) config('fynnhub.lms.api_key'))
+                ->withHeaders($headers)
+                ->withUserAgent('FynnHub/1.0')
+                ->acceptJson()
+                ->timeout((int) config('fynnhub.lms.timeout'))
+                ->connectTimeout((int) config('fynnhub.lms.connect_timeout'));
+
+            $response = $body === ''
+                ? $request->send($method, $url)
+                : $request->withBody($body, 'application/json')->send($method, $url);
+
+            $json = $response->json();
+            $result = new RemoteResponse(
+                $response->status(),
+                is_array($json) ? $json : null,
+                $this->elapsed($started),
+                $response->successful() ? null : $this->describe($response->status(), is_array($json) ? $json : null, $response->body()),
+            );
+        } catch (ConnectionException $exception) {
+            $result = new RemoteResponse(null, null, $this->elapsed($started), 'Could not reach the LMS: '.Str::limit($exception->getMessage(), 300));
+        }
+
+        $this->logger->record(Integration::Lms, $operation, $method, $url, $result->status, $result->durationMs, $result->successful(), $result->error);
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $json
+     */
+    private function describe(int $status, ?array $json, string $body): string
+    {
+        $message = $json['message'] ?? $json['error'] ?? null;
+
+        return 'LMS answered '.$status.(is_string($message) && $message !== '' ? ': '.Str::limit(strip_tags($message), 300) : ($json === null ? ' (not JSON): '.Str::limit(strip_tags($body), 200) : '.'));
+    }
+
+    private function elapsed(int $started): int
+    {
+        return (int) round((hrtime(true) - $started) / 1_000_000);
+    }
+}

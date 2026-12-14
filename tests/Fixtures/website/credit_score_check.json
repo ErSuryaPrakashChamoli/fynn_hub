@@ -1,0 +1,21 @@
+{
+    "schema_version": "1",
+    "event": "lead.created",
+    "reference": "fynnedge:credit_score_check:01JF4QA1B2C3D4E5F6G7H8J9K0",
+    "source": "credit_score_check",
+    "source_label": "Credit score check",
+    "submitted_at": "2026-12-04T11:00:00+05:30",
+    "sent_at": "2026-12-04T11:00:02+05:30",
+    "contact": {
+        "name": "Rahul Nair",
+        "mobile": "9123456780",
+        "email": null,
+        "mobile_verified": true,
+        "mobile_verified_at": "2026-12-04T10:59:30+05:30"
+    },
+    "loan": {"product": null, "product_slug": null, "amount": null},
+    "form": {"type": "credit_score_check", "placement": "CIBIL credit score check", "channel": "website", "message": null},
+    "attribution": {"page_url": null, "page_path": null, "referrer": null, "utm_source": null, "utm_medium": null, "utm_campaign": null, "utm_term": null, "utm_content": null},
+    "status": "completed",
+    "bureau": "cibil"
+}

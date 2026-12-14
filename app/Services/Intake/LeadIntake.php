@@ -1,0 +1,250 @@
+<?php
+
+namespace App\Services\Intake;
+
+use App\Enums\DistributionStatus;
+use App\Enums\StatusHistoryKind;
+use App\Models\Contact;
+use App\Models\InboundMessage;
+use App\Models\Lead;
+use App\Models\LeadSubmission;
+use App\Models\LoanProduct;
+use App\Services\Distribution\DistributionPolicy;
+use App\Services\Distribution\LeadDistributor;
+use App\Services\Leads\LeadTimeline;
+use App\Services\Leads\ProductResolver;
+use App\Services\Leads\ReferenceGenerator;
+use App\Services\Outbound\OutboundDispatcher;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The central intake pipeline every source goes through:
+ *
+ * 1. A source record + event already received is answered with its lead.
+ * 2. The person is found or created (by mobile, then email).
+ * 3. A repeat of an open lead (same person and product inside the duplicate
+ *    window, or a website "reopened" event) becomes a submission on it.
+ * 4. Otherwise a new lead is created with its Central Lead ID and reference,
+ *    and the distribution policy decides whether it goes to the LMS.
+ *
+ * Everything happens in one transaction; deliveries start after commit.
+ */
+class LeadIntake
+{
+    public function __construct(
+        private ContactResolver $contacts,
+        private ProductResolver $products,
+        private ReferenceGenerator $references,
+        private DistributionPolicy $policy,
+        private LeadDistributor $distributor,
+        private LeadTimeline $timeline,
+        private OutboundDispatcher $dispatcher,
+    ) {}
+
+    public function ingest(IncomingLead $incoming, ?InboundMessage $message = null): IntakeResult
+    {
+        $result = DB::transaction(fn (): IntakeResult => $this->process($incoming, $message), attempts: 3);
+
+        foreach ($result->deliveries as $delivery) {
+            $this->dispatcher->dispatch($delivery);
+        }
+
+        return $result;
+    }
+
+    private function process(IncomingLead $incoming, ?InboundMessage $message): IntakeResult
+    {
+        if ($incoming->externalId !== null) {
+            $previous = LeadSubmission::query()
+                ->where('lead_source_id', $incoming->source->getKey())
+                ->where('external_id', $incoming->externalId)
+                ->where('event', $incoming->event)
+                ->with('lead')
+                ->first();
+
+            if ($previous !== null) {
+                $message?->forceFill(['lead_id' => $previous->lead_id])->save();
+
+                return new IntakeResult($previous->lead, $previous, created: false, alreadyReceived: true);
+            }
+        }
+
+        $contact = $this->contacts->resolve($incoming);
+        $product = $this->products->resolve($incoming->product) ?? $this->products->resolve($incoming->productName) ?? $this->products->resolve('unspecified');
+
+        $existing = $this->findOpenLead($incoming, $contact, $product);
+
+        $result = $existing !== null
+            ? $this->attachRepeat($existing, $incoming, $message, $product)
+            : $this->createLead($incoming, $message, $contact, $product);
+
+        $message?->forceFill(['lead_id' => $result->lead->getKey()])->save();
+        $incoming->source->forceFill(['last_lead_at' => now()])->saveQuietly();
+
+        return $result;
+    }
+
+    private function findOpenLead(IncomingLead $incoming, Contact $contact, ?LoanProduct $product): ?Lead
+    {
+        if ($incoming->isRepeatEvent() && $incoming->externalId !== null) {
+            $lead = Lead::query()
+                ->where('lead_source_id', $incoming->source->getKey())
+                ->where('external_source_id', $incoming->externalId)
+                ->first();
+
+            if ($lead !== null) {
+                return $lead;
+            }
+        }
+
+        if ($contact->mobile_hash === null && $contact->email_hash === null) {
+            return null;
+        }
+
+        return Lead::query()
+            ->where('contact_id', $contact->getKey())
+            ->where('loan_product_id', $product?->getKey())
+            ->where('received_at', '>=', now()->subHours((int) config('fynnhub.intake.duplicate_window_hours')))
+            ->latest('received_at')
+            ->first();
+    }
+
+    private function createLead(IncomingLead $incoming, ?InboundMessage $message, Contact $contact, ?LoanProduct $product): IntakeResult
+    {
+        $source = $incoming->source;
+
+        $lead = Lead::query()->create([
+            'reference' => $this->references->next(),
+            'contact_id' => $contact->getKey(),
+            'lead_source_id' => $source->getKey(),
+            'loan_product_id' => $product?->getKey(),
+            'channel' => $incoming->channel ?? $source->channel,
+            'customer_name' => $incoming->name,
+            'product_name' => $incoming->productName ?? $product?->name,
+            'requested_amount' => $incoming->amount,
+            'city' => $incoming->city,
+            'state' => $incoming->state,
+            'pincode' => $incoming->pincode,
+            'employment_type' => $incoming->employmentType,
+            'monthly_income' => $incoming->monthlyIncome,
+            'company_name' => $incoming->companyName,
+            'business_name' => $incoming->businessName,
+            'extra' => $incoming->extra === [] ? null : $incoming->extra,
+            'external_source_id' => $incoming->externalId,
+            'website_lead_id' => $incoming->websiteLeadId,
+            'meta_lead_id' => $incoming->metaLeadId,
+            'distribution_status' => DistributionStatus::Pending,
+            'submissions_count' => 1,
+            'source_created_at' => $incoming->submittedAt,
+            'received_at' => now(),
+            'last_submission_at' => now(),
+        ]);
+
+        $lead->setRelation('contact', $contact);
+
+        $submission = $this->createSubmission($lead, $incoming, $message, isDuplicate: false);
+
+        $this->timeline->record($lead, StatusHistoryKind::Intake, 'Lead received from '.$source->name, null, 'received');
+
+        $decision = $this->policy->evaluate($lead, $source, $incoming->formType);
+
+        if (! $decision->eligible) {
+            $this->distributor->markNotDistributable($lead, (string) $decision->reason);
+
+            return new IntakeResult($lead, $submission, created: true);
+        }
+
+        return new IntakeResult($lead, $submission, created: true, deliveries: [$this->distributor->queue($lead)]);
+    }
+
+    private function attachRepeat(Lead $lead, IncomingLead $incoming, ?InboundMessage $message, ?LoanProduct $product): IntakeResult
+    {
+        $submission = $this->createSubmission($lead, $incoming, $message, isDuplicate: true);
+        $filled = $this->fillGaps($lead, $incoming, $product);
+
+        $lead->forceFill([
+            'submissions_count' => $lead->submissions_count + 1,
+            'last_submission_at' => now(),
+        ])->save();
+
+        $this->timeline->record(
+            $lead,
+            StatusHistoryKind::Intake,
+            'Repeat submission from '.$incoming->source->name,
+            null,
+            'repeat_submission',
+            $filled === [] ? null : 'Details added: '.implode(', ', $filled),
+        );
+
+        $deliveries = [];
+
+        if ($lead->distribution_status === DistributionStatus::NotDistributable
+            && $this->policy->evaluate($lead->load('contact'), $incoming->source, $incoming->formType)->eligible) {
+            $deliveries[] = $this->distributor->queue($lead);
+        }
+
+        return new IntakeResult($lead, $submission, created: false, deliveries: $deliveries);
+    }
+
+    private function createSubmission(Lead $lead, IncomingLead $incoming, ?InboundMessage $message, bool $isDuplicate): LeadSubmission
+    {
+        $submission = $lead->submissions()->create([
+            'lead_source_id' => $incoming->source->getKey(),
+            'inbound_message_id' => $message?->getKey(),
+            'external_id' => $incoming->externalId,
+            'event' => $incoming->event,
+            'form_type' => $incoming->formType,
+            'form_name' => $incoming->formName,
+            'is_duplicate' => $isDuplicate,
+            'payload' => $incoming->snapshot,
+            'submitted_at' => $incoming->submittedAt,
+            'received_at' => now(),
+        ]);
+
+        $attribution = array_filter($incoming->attribution, fn (mixed $value): bool => $value !== null && $value !== '');
+
+        if ($attribution !== []) {
+            $submission->attribution()->create(['lead_id' => $lead->getKey(), ...$attribution]);
+        }
+
+        return $submission;
+    }
+
+    /**
+     * Copy details the lead is missing from a repeat submission.
+     *
+     * @return list<string> the attributes that were filled
+     */
+    private function fillGaps(Lead $lead, IncomingLead $incoming, ?LoanProduct $product): array
+    {
+        $candidates = [
+            'customer_name' => $incoming->name,
+            'requested_amount' => $incoming->amount,
+            'city' => $incoming->city,
+            'state' => $incoming->state,
+            'pincode' => $incoming->pincode,
+            'employment_type' => $incoming->employmentType,
+            'monthly_income' => $incoming->monthlyIncome,
+            'company_name' => $incoming->companyName,
+            'business_name' => $incoming->businessName,
+            'website_lead_id' => $incoming->websiteLeadId,
+            'meta_lead_id' => $incoming->metaLeadId,
+        ];
+
+        $filled = [];
+
+        foreach ($candidates as $attribute => $value) {
+            if (($value !== null && $value !== '') && blank($lead->getAttribute($attribute))) {
+                $lead->setAttribute($attribute, $value);
+                $filled[] = $attribute;
+            }
+        }
+
+        if ($lead->loan_product_id === null && $product !== null) {
+            $lead->loan_product_id = $product->getKey();
+            $filled[] = 'loan_product_id';
+        }
+
+        return $filled;
+    }
+}

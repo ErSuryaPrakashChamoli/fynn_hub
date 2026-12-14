@@ -1,0 +1,21 @@
+{
+    "id": "LEADGEN_ID",
+    "created_time": "2026-12-04T05:09:50+0000",
+    "ad_id": "120210000000000001",
+    "ad_name": "PL - Salaried - Video",
+    "adset_id": "120210000000000002",
+    "adset_name": "Salaried 25-45 Metro",
+    "campaign_id": "120210000000000003",
+    "campaign_name": "Personal Loan - Diwali",
+    "form_id": "FORM_ID",
+    "is_organic": false,
+    "platform": "ig",
+    "field_data": [
+        {"name": "full_name", "values": ["Karan Mehta"]},
+        {"name": "phone_number", "values": ["+919876501234"]},
+        {"name": "email", "values": ["karan.mehta@example.com"]},
+        {"name": "city", "values": ["Pune"]},
+        {"name": "monthly_net_salary", "values": ["75,000"]},
+        {"name": "loan_amount", "values": ["5 lakh"]}
+    ]
+}

@@ -1,0 +1,944 @@
+openapi: 3.1.0
+info:
+  title: FynnHub API
+  version: 1.0.0
+  summary: Central lead intake, status and integration API of FynnHub.
+  description: |
+    FynnHub receives leads from the FynnEdge website, partners and Meta Lead
+    Ads, delivers them to the FYNN-ON LMS and keeps their LMS status.
+
+    This document has three parts:
+
+    1. **FynnHub API** (paths under `/api/v1` and `/api/webhooks`): implemented
+       and covered by automated tests.
+    2. **LMS API required from FYNN-ON** (tag `LMS API (required from FYNN-ON)`):
+       the API FynnHub calls. **FYNN-ON does not implement it yet.** FynnHub's
+       side is built and tested against a local mock only. See
+       `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md`, items L1–L6.
+    3. **Website status endpoint (required from the website)** (tag
+       `Website (required from the website)`): where FynnHub pushes status
+       changes. **The website does not implement it yet** (item W2).
+
+    ## Authentication and signing (all `/api/v1` routes)
+
+    * `Authorization: Bearer <api key>`. Keys are issued in the FynnHub admin
+      panel (Integrations → API clients) and shown once.
+    * `X-FynnEdge-Timestamp: <unix seconds>`; must be within 300 s of
+      FynnHub's clock (`FYNNHUB_SIGNATURE_TOLERANCE`).
+    * `X-FynnEdge-Signature: sha256=<hex HMAC-SHA256(signing secret, signing string)>`
+      where the signing string is `<timestamp>.<raw body>` when there is a
+      body, or `<timestamp>.<METHOD> <path?query>` when there is none
+      (for example `1764830100.GET /api/v1/leads/changes?after=10`).
+      An administrator can let a client send unsigned requests (the
+      website's module signs only when a secret is configured); this is not
+      recommended. A signature that is sent must always be valid. Signature
+      failures return 401.
+    * During a secret rotation, both the old and the new secret are accepted
+      for 7 days.
+    * An optional IP allow-list (addresses or CIDR ranges) applies per client.
+
+    FynnHub signs its own outgoing calls (to the LMS and the website) with the
+    same scheme, using the secret configured for that system.
+
+    ## Idempotency
+
+    Send `Idempotency-Key` on every POST. FynnHub records every request
+    before processing it. Repeating a key returns the stored response with
+    `replayed: true` and the header `Idempotent-Replayed: true`. Reusing a key
+    with a different body returns 409. A request still in progress with the
+    same key (for up to 2 minutes) returns 429 with `Retry-After: 10`. A
+    request that failed or was held earlier is processed again under the
+    same key. Independently of the key, a lead
+    is never created twice for the same source, external ID and event.
+servers:
+  - url: https://fynnhub.example.com
+    description: Production (replace with the real host, see docs/DEPLOYMENT.md)
+  - url: http://localhost:8000
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Intake
+    description: Lead submission into FynnHub.
+  - name: Status
+    description: Lead status for the source that sent the lead.
+  - name: LMS events
+    description: Events FYNN-ON sends to FynnHub (receiver implemented; sender pending in FYNN-ON).
+  - name: Meta
+    description: Meta Lead Ads webhook.
+  - name: Utility
+  - name: LMS API (required from FYNN-ON)
+    description: NOT IMPLEMENTED IN FYNN-ON YET. The contract FynnHub's LMS client uses.
+  - name: Website (required from the website)
+    description: NOT IMPLEMENTED IN THE WEBSITE YET. The status push FynnHub sends when enabled.
+
+paths:
+  /api/v1/ping:
+    get:
+      tags: [Utility]
+      summary: Check credentials and signing.
+      operationId: ping
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: Credentials and signature are valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, const: true }
+                  client: { type: string, description: The API client's name. }
+                  kind: { type: string, enum: [website, partner, lms] }
+                  signature: { type: string, enum: [valid, not sent] }
+                  server_time: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/website/leads:
+    post:
+      tags: [Intake]
+      summary: Submit a website lead (FynnOn module format, schema version 1).
+      description: |
+        The request format of the website's existing `app/Modules/FynnOn`
+        push module, unchanged, so the website only needs configuration
+        (item W1). Requires ability `website:leads` (API client kind
+        `website`).
+
+        `reference` is the website's own lead ID (`fynnedge:{source}:{id}`) and
+        becomes the lead's `website_lead_id`. `source` is the website form type;
+        only the form types configured on the Website lead source are sent to the
+        LMS (by default `enquiry`, `credit_score_check`, `online_application`,
+        `loan_application`). Others are stored but not distributed.
+
+        A repeat from the same person for the same product within 30 days is
+        linked to the existing lead (`duplicate: true`, status 200).
+      operationId: submitWebsiteLead
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+        - name: X-FynnEdge-Event
+          in: header
+          required: false
+          schema: { type: string, example: lead.created }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebsiteLead' }
+            example:
+              schema_version: '1'
+              event: lead.created
+              reference: 'fynnedge:enquiry:01JF4Q8Z3K7M2N5P6R8S9T0V1W'
+              source: enquiry
+              source_label: Contact enquiry
+              submitted_at: '2026-12-04T10:15:00+05:30'
+              contact: { name: Asha Verma, mobile: '+91 98765 43210', email: asha.verma@example.com, mobile_verified: false }
+              loan: { product: Personal Loan, product_slug: personal-loan, amount: 500000 }
+              form: { type: loan_enquiry, placement: Personal loan page, channel: website, message: Please call after 5 pm. }
+              attribution: { page_path: /personal-loan, utm_source: google, utm_medium: cpc, utm_campaign: pl-diwali }
+              status: new
+              repeat_submissions: 1
+      responses:
+        '201':
+          description: New lead created.
+          headers:
+            Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntakeResult' }
+        '200':
+          description: Linked to an existing lead (repeat submission or replay).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntakeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: The Website lead source is paused. The request is kept (status Held); retry after `Retry-After` seconds.
+          headers:
+            Retry-After: { schema: { type: integer, example: 300 } }
+        '500':
+          description: Unexpected error. The request is recorded and can be replayed by FynnHub staff; retry later with the same Idempotency-Key.
+
+  /api/v1/leads:
+    post:
+      tags: [Intake]
+      summary: Submit a lead in FynnHub's canonical format (partners, DSAs, other sources).
+      description: Requires ability `leads:create` (API client kind `partner`, linked to a lead source).
+      operationId: submitPartnerLead
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PartnerLead' }
+      responses:
+        '201':
+          description: New lead created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntakeResult' }
+        '200':
+          description: Linked to an existing lead.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntakeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { description: The client's lead source is paused. Retry later. }
+
+  /api/v1/leads/{id}:
+    get:
+      tags: [Status]
+      summary: Get a lead's status by Central Lead ID or FynnHub reference.
+      description: Requires ability `leads:read`. Only leads submitted by the client's own lead source are visible.
+      operationId: showLead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, examples: ['01jf4q9x2y3z4a5b6c7d8e9f0g', 'FH-26-000123'] }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The lead.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LeadStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/leads/lookup:
+    get:
+      tags: [Status]
+      summary: Get a lead's status by the source's own ID.
+      description: For the website, `external_id` is its `reference` (`fynnedge:{source}:{id}`).
+      operationId: lookupLead
+      parameters:
+        - name: external_id
+          in: query
+          required: true
+          schema: { type: string, maxLength: 191 }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The lead.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LeadStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/leads/changes:
+    get:
+      tags: [Status]
+      summary: Feed of lead changes since a cursor (polling alternative to the status push).
+      description: |
+        Start with `after=0`, store `next_cursor`, and call again with it.
+        While `has_more` is true, call again immediately. A lead can appear
+        more than once; always keep the latest `lead` object.
+      operationId: leadChanges
+      parameters:
+        - name: after
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: A page of changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor, has_more]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cursor: { type: integer }
+                        type: { type: string, enum: [intake, distribution, lms] }
+                        changed_at: { type: string, format: date-time }
+                        lead: { $ref: '#/components/schemas/LeadStatusWithoutHistory' }
+                  next_cursor: { type: integer }
+                  has_more: { type: boolean }
+
+  /api/v1/lms/events:
+    post:
+      tags: [LMS events]
+      summary: Receive one LMS event or a batch of up to 100.
+      description: |
+        Requires ability `lms:events` (API client kind `lms`). Each event is
+        stored before it is processed (asynchronously) and deduplicated by
+        `event_id`. Events are applied per lead in `sequence` order: an older
+        or repeated sequence is ignored; a gap is held for 10 minutes, then
+        FynnHub pulls the lead's state from the LMS (`GET /api/fynnhub/v1/leads/{id}`)
+        and applies the waiting events.
+
+        **Sender pending:** FYNN-ON does not send these events yet (item L4).
+      operationId: receiveLmsEvents
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/LmsEvent'
+                - type: object
+                  required: [events]
+                  properties:
+                    events:
+                      type: array
+                      minItems: 1
+                      maxItems: 100
+                      items: { $ref: '#/components/schemas/LmsEvent' }
+      responses:
+        '202':
+          description: At least one event accepted or already known.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  accepted: { type: array, items: { type: string } }
+                  duplicates: { type: array, items: { type: string } }
+                  rejected:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        index: { type: integer }
+                        event_id: { type: [string, 'null'] }
+                        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        '422': { description: No event in the request was valid. }
+
+  /api/webhooks/meta:
+    get:
+      tags: [Meta]
+      summary: Meta webhook verification.
+      security: []
+      operationId: verifyMetaWebhook
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, const: subscribe } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'The challenge, as plain text, when the verify token matches META_WEBHOOK_VERIFY_TOKEN.' }
+        '403': { description: Wrong verify token. }
+    post:
+      tags: [Meta]
+      summary: Meta leadgen notifications.
+      description: |
+        Checks `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the
+        Meta app secret), records the notification, queues one retrieval
+        per `leadgen_id` and answers immediately. Lead details are then
+        fetched from the Graph API (`GET /{leadgen_id}` with
+        `appsecret_proof`), mapped and ingested. A repeated `leadgen_id` is
+        ignored.
+      security: []
+      operationId: receiveMetaWebhook
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema: { type: string, example: 'sha256=4f0c...' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              object: page
+              entry:
+                - id: '1234567890'
+                  time: 1764830000
+                  changes:
+                    - field: leadgen
+                      value: { leadgen_id: '9876543210123', page_id: '1234567890', form_id: '5550001112223', ad_id: '120200000000000', created_time: 1764830000 }
+      responses:
+        '200': { description: '`EVENT_RECEIVED`' }
+        '403': { description: Missing or invalid signature. }
+
+  # ---------------------------------------------------------------------------
+  # NOT IMPLEMENTED IN FYNN-ON: the API FynnHub calls. Base URL = FYNNHUB_LMS_URL.
+  # ---------------------------------------------------------------------------
+  /api/fynnhub/v1/leads:
+    post:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Create a lead from FynnHub.'
+      description: |
+        FynnHub sends each eligible lead once, signed with the FynnEdge
+        scheme and an `Idempotency-Key` of `fynnhub:{central_lead_id}:lead.create`.
+        The LMS must store `central_lead_id` and return the same answer for a
+        repeated key. `data` uses the field names of the LMS's Customer Data
+        (`ai_customer_records`) table (decision D1).
+
+        FynnHub treats: 2xx with `accepted: true` and `lms_record_id` as
+        delivered; 409 as "already in the LMS" (record ID kept); 422 as
+        rejected (not retried); 401/403/408/425/429/5xx and timeouts as
+        retryable (1 min, 5 min, 15 min, 1 h, then every 6 h for up to 72 h).
+      operationId: lmsCreateLead
+      servers:
+        - url: '{lmsBaseUrl}'
+          variables:
+            lmsBaseUrl: { default: 'https://lms.example.com' }
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LmsLeadCreate' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LmsLeadCreated' }
+        '200':
+          description: Replay of an earlier request with the same key.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LmsLeadCreated' }
+        '409':
+          description: The customer already exists in the LMS.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: boolean, const: false }
+                  duplicate: { type: boolean, const: true }
+                  lms_record_type: { type: string }
+                  lms_record_id: { type: string }
+        '422':
+          description: Rejected; FynnHub does not retry.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted: { type: boolean, const: false }
+                  reason_codes: { type: array, items: { type: string }, example: [invalid_mobile] }
+                  message: { type: string }
+    get:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] List FynnHub leads changed since a time (reconciliation).'
+      operationId: lmsListLeads
+      parameters:
+        - { name: updated_since, in: query, schema: { type: string, format: date-time } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, maximum: 100 } }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: A page of leads that came from FynnHub.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        central_lead_id: { type: string }
+                        lms_record_type: { type: string }
+                        lms_record_id: { type: string }
+                        sequence: { type: integer, description: Last event sequence for this lead. }
+                        state: { $ref: '#/components/schemas/LmsStateSnapshot' }
+                  next_cursor: { type: [string, 'null'] }
+
+  /api/fynnhub/v1/leads/{central_lead_id}:
+    get:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Current state of one lead.'
+      operationId: lmsShowLead
+      parameters:
+        - { name: central_lead_id, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: The lead's state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    properties:
+                      central_lead_id: { type: string }
+                      lms_record_type: { type: string }
+                      lms_record_id: { type: string }
+                      sequence: { type: integer }
+                  - $ref: '#/components/schemas/LmsStateSnapshot'
+        '404': { description: Unknown central_lead_id. }
+
+  /api/fynnhub/v1/leads/{central_lead_id}/events:
+    get:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Events of one lead after a sequence (gap recovery).'
+      operationId: lmsLeadEvents
+      parameters:
+        - { name: central_lead_id, in: path, required: true, schema: { type: string } }
+        - { name: after_sequence, in: query, schema: { type: integer, minimum: 0 } }
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: Events in sequence order.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/LmsEvent' } }
+
+  /api/fynnhub/v1/health:
+    get:
+      tags: [LMS API (required from FYNN-ON)]
+      summary: '[FYNN-ON, pending] Health check used by FynnHub monitoring every 5 minutes.'
+      operationId: lmsHealth
+      parameters:
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        '200':
+          description: Healthy.
+          content:
+            application/json:
+              schema: { type: object, properties: { status: { type: string, example: ok } } }
+
+  # ---------------------------------------------------------------------------
+  # NOT IMPLEMENTED IN THE WEBSITE: where FynnHub pushes status changes.
+  # ---------------------------------------------------------------------------
+  /website-status-endpoint:
+    post:
+      tags: [Website (required from the website)]
+      summary: '[Website, pending] Receive a lead status change from FynnHub.'
+      description: |
+        The real URL is configured in FynnHub as FYNNHUB_WEBSITE_STATUS_URL.
+        Sent for leads that came from the website, once per status change,
+        signed with the FynnEdge scheme, with `Idempotency-Key`
+        `fynnhub:{central_lead_id}:status:{change id}`. The website should
+        store the `lead` object against `website_lead_id`, ignore a
+        `sequence` lower than the last one stored for that lead, and answer
+        2xx. Non-2xx answers are retried for up to 72 h.
+      operationId: websiteReceiveStatus
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Signature'
+        - { name: X-FynnEdge-Event, in: header, schema: { type: string, const: lead.status_changed } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebsiteStatusPush' }
+      responses:
+        '200': { description: Stored. }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: FynnHub API key (prefix `fh_`). Every request must also carry the X-FynnEdge signature headers.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 191 }
+      description: Unique per logical request. Strongly recommended on every POST.
+    Timestamp:
+      name: X-FynnEdge-Timestamp
+      in: header
+      required: true
+      schema: { type: string, pattern: '^\d+$', example: '1764830100' }
+    Signature:
+      name: X-FynnEdge-Signature
+      in: header
+      required: true
+      schema: { type: string, pattern: '^sha256=[0-9a-f]{64}$' }
+
+  headers:
+    IdempotentReplayed:
+      description: Present (`true`) when the response is the stored answer to an earlier request with the same Idempotency-Key.
+      schema: { type: string, const: 'true' }
+
+  responses:
+    Unauthorized:
+      description: Missing, unknown, revoked or disabled API key; missing, stale or invalid signature.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The client lacks the ability for this route, or its IP address is not allowed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Not found (or not visible to this client).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    IdempotencyConflict:
+      description: The Idempotency-Key was already used for a different, successful request.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, const: false }
+              message: { type: string }
+              duplicate: { type: boolean, const: true }
+              reference: { type: [string, 'null'], description: Central Lead ID of the original request. }
+              lead_id: { type: [string, 'null'] }
+    TooManyRequests:
+      description: Rate limit reached (120/min per client by default), or a request with the same Idempotency-Key is still in progress.
+      headers:
+        Retry-After: { schema: { type: integer } }
+    ValidationError:
+      description: The body is invalid. Not retried by well-behaved clients.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, const: false }
+              message: { type: string }
+              errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string }
+
+    WebsiteLead:
+      type: object
+      required: [schema_version, event, reference, source, contact]
+      properties:
+        schema_version: { type: string, enum: ['1'] }
+        event: { type: string, enum: [lead.created, lead.reopened, lead.updated] }
+        reference: { type: string, maxLength: 191, description: 'Website lead ID, `fynnedge:{source}:{id}`.' }
+        source: { type: string, pattern: '^[a-z0-9_]+$', maxLength: 60, description: Website form type. }
+        source_label: { type: [string, 'null'], maxLength: 150 }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        sent_at: { type: [string, 'null'], format: date-time, description: Ignored for idempotency comparison. }
+        contact:
+          type: object
+          description: At least one of mobile and email is required. Mobile numbers are normalised to 10 digits; an invalid one is stored as such and the lead is not sent to the LMS.
+          properties:
+            name: { type: [string, 'null'], maxLength: 150 }
+            mobile: { type: [string, 'null'], maxLength: 30 }
+            email: { type: [string, 'null'], maxLength: 191 }
+            mobile_verified: { type: [boolean, 'null'] }
+        loan:
+          type: [object, 'null']
+          properties:
+            product: { type: [string, 'null'], maxLength: 150 }
+            product_slug: { type: [string, 'null'], maxLength: 150 }
+            amount: { type: [number, 'null'], minimum: 0 }
+            lender: { type: [string, 'null'], maxLength: 150 }
+        form:
+          type: [object, 'null']
+          properties:
+            type: { type: [string, 'null'] }
+            placement: { type: [string, 'null'] }
+            channel: { type: [string, 'null'] }
+            message: { type: [string, 'null'], maxLength: 5000 }
+        attribution:
+          type: [object, 'null']
+          description: page_url, page_path, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content.
+          additionalProperties: { type: [string, 'null'], maxLength: 2048 }
+        status: { type: [string, 'null'] }
+        repeat_submissions: { type: [integer, 'null'], minimum: 0 }
+
+    PartnerLead:
+      type: object
+      required: [external_id, customer]
+      properties:
+        external_id: { type: string, maxLength: 191, description: The partner's own lead ID. }
+        event: { type: string, enum: [lead.created, lead.updated], default: lead.created }
+        submitted_at: { type: string, format: date-time }
+        form_type: { type: string, maxLength: 100 }
+        customer:
+          type: object
+          required: [name]
+          description: At least one of mobile and email is required. A mobile must be a valid Indian mobile number.
+          properties:
+            name: { type: string, maxLength: 150 }
+            mobile: { type: string, maxLength: 30, example: '9876543210' }
+            email: { type: string, format: email }
+            city: { type: string, maxLength: 100 }
+            state: { type: string, maxLength: 100 }
+            pincode: { type: string, pattern: '^\d{6}$' }
+            employment_type: { type: string, maxLength: 40 }
+            monthly_income: { type: number, minimum: 0 }
+            company_name: { type: string, maxLength: 191 }
+            business_name: { type: string, maxLength: 191 }
+        loan:
+          type: object
+          properties:
+            product: { type: string, maxLength: 150, description: 'Product code, name or alias (for example personal_loan or "PL").' }
+            amount: { type: number, minimum: 0 }
+        attribution:
+          type: object
+          additionalProperties: { type: string, maxLength: 2048 }
+        consent:
+          type: object
+          properties:
+            given: { type: boolean }
+            text: { type: string, maxLength: 2000 }
+            captured_at: { type: string, format: date-time }
+        notes: { type: string, maxLength: 5000 }
+
+    IntakeResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        reference: { type: string, description: "The Central Lead ID. The website's FynnOn module stores `reference` / `lead_id` from a 2xx reply as its delivery proof." }
+        lead_id: { type: string, description: The Central Lead ID (same as central_lead_id). }
+        central_lead_id: { type: string, example: 01jf4q9x2y3z4a5b6c7d8e9f0g }
+        fynnhub_reference: { type: string, example: FH-26-000123 }
+        duplicate: { type: boolean }
+        distribution_status: { type: string, enum: [pending, not_distributable, delivered, duplicate_in_lms, rejected_by_lms, failed] }
+        replayed: { type: boolean }
+
+    LeadStatusWithoutHistory:
+      type: object
+      description: |
+        The safe projection shared with lead sources: no customer contact
+        details, no LMS employee IDs. Employee names only.
+      properties:
+        central_lead_id: { type: string }
+        fynnhub_reference: { type: string }
+        website_lead_id: { type: [string, 'null'] }
+        external_source_id: { type: [string, 'null'] }
+        source: { type: string }
+        channel: { type: string }
+        product: { type: [object, 'null'], properties: { code: { type: string }, name: { type: string } } }
+        received_at: { type: string, format: date-time }
+        submissions: { type: integer }
+        distribution:
+          type: object
+          properties:
+            status: { type: string }
+            label: { type: string }
+            reason: { type: [string, 'null'] }
+            lms_accepted_at: { type: [string, 'null'], format: date-time }
+        lms:
+          type: object
+          properties:
+            record_type: { type: [string, 'null'] }
+            record_id: { type: [string, 'null'] }
+            lead_id: { type: [string, 'null'] }
+            application_id: { type: [string, 'null'] }
+            milestone: { type: [string, 'null'], enum: [lms_accepted, assigned, contacted, qualified, application, in_process, approved, disbursed, null] }
+            milestone_label: { type: [string, 'null'] }
+            outcome: { type: [string, 'null'], enum: [not_interested, not_eligible, not_approved, rejected_by_lms, dropped, carry_forward, on_hold, deleted_in_lms, null] }
+            outcome_label: { type: [string, 'null'] }
+            status_label: { type: [string, 'null'] }
+            assigned_to: { type: [string, 'null'] }
+            manager: { type: [string, 'null'] }
+            team_leader: { type: [string, 'null'] }
+            caller: { type: [string, 'null'] }
+            lender: { type: [string, 'null'] }
+            approved_amount: { type: [number, 'null'] }
+            approved_at: { type: [string, 'null'], format: date-time }
+            disbursed_amount: { type: [number, 'null'] }
+            disbursed_at: { type: [string, 'null'], format: date-time }
+            last_synced_at: { type: [string, 'null'], format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    LeadStatus:
+      allOf:
+        - $ref: '#/components/schemas/LeadStatusWithoutHistory'
+        - type: object
+          properties:
+            history:
+              type: array
+              items:
+                type: object
+                properties:
+                  kind: { type: string, enum: [intake, distribution, lms] }
+                  status: { type: [string, 'null'] }
+                  label: { type: string }
+                  occurred_at: { type: string, format: date-time }
+
+    LmsEvent:
+      type: object
+      required: [event_id, event_type, occurred_at, central_lead_id, sequence]
+      properties:
+        event_id: { type: string, maxLength: 100, description: Unique per event; repeats are ignored. }
+        event_type:
+          type: string
+          pattern: '^[a-z_]+\.[a-z_]+$'
+          maxLength: 60
+          description: |
+            Understood types: lead.assigned, lead.reassigned,
+            application.owner_changed (data: assignee, manager, team_leader,
+            caller, each {lms_employee_id, name, designation}),
+            lead.follow_up_recorded (data.follow_up_status),
+            lead.status_changed (data.status), lead.converted,
+            application.stage_changed and application.outcome_changed
+            (data.field one of record_status, follow_up_status,
+            eligibility_status, journey_status, underwriting_status,
+            disbursal_status; data.value; for approved/sanctioned also
+            data.amount, data.lender), application.disbursed (data.amount,
+            data.disbursed_at, data.lender), application.documents_completed,
+            lead.deleted. Other types are recorded on the timeline only.
+            Values are mapped to milestones and outcomes by the LMS status
+            mappings configured in FynnHub.
+        event_version: { type: [integer, string, 'null'] }
+        occurred_at: { type: string, format: date-time }
+        central_lead_id: { type: string, minLength: 26, maxLength: 26 }
+        sequence: { type: integer, minimum: 1, description: 'Per lead, starting at 1, with no gaps.' }
+        lms_record_type: { type: [string, 'null'], maxLength: 50, example: ai_customer_record }
+        lms_record_id: { type: [string, integer, 'null'] }
+        data: { type: [object, 'null'], additionalProperties: true }
+        state: { $ref: '#/components/schemas/LmsStateSnapshot' }
+      example:
+        event_id: evt_01JF5A0000000000000000001
+        event_type: lead.assigned
+        event_version: 1
+        occurred_at: '2026-12-04T11:00:00+05:30'
+        central_lead_id: 01jf4q9x2y3z4a5b6c7d8e9f0g
+        lms_record_type: ai_customer_record
+        lms_record_id: '4512'
+        sequence: 1
+        data:
+          lms_lead_id: LD-88123
+          assignee: { lms_employee_id: E-104, name: Priya Sharma, designation: Caller }
+          manager: { lms_employee_id: E-010, name: Anil Kapoor, designation: Manager }
+          team_leader: { lms_employee_id: E-032, name: Neha Gupta, designation: Team Leader }
+
+    LmsStateSnapshot:
+      type: [object, 'null']
+      description: Optional full state; overlays the event's effect. Also the body of GET /api/fynnhub/v1/leads/{id}.
+      properties:
+        record_status: { type: [string, 'null'] }
+        follow_up_status: { type: [string, 'null'] }
+        eligibility_status: { type: [string, 'null'] }
+        journey_status: { type: [string, 'null'] }
+        underwriting_status: { type: [string, 'null'] }
+        disbursal_status: { type: [string, 'null'] }
+        lms_lead_id: { type: [string, 'null'] }
+        lms_application_id: { type: [string, 'null'] }
+        lender: { type: [string, 'null'] }
+        assignee: { type: [object, 'null'], properties: { lms_employee_id: { type: string }, name: { type: string } } }
+        manager: { type: [object, 'null'], properties: { name: { type: string } } }
+        team_leader: { type: [object, 'null'], properties: { name: { type: string } } }
+        caller: { type: [object, 'null'], properties: { name: { type: string } } }
+        approved_amount: { type: [number, 'null'] }
+        disbursed_amount: { type: [number, 'null'] }
+        disbursed_at: { type: [string, 'null'], format: date-time }
+
+    LmsLeadCreate:
+      type: object
+      required: [schema_version, central_lead_id, fynnhub_reference, source, data]
+      properties:
+        schema_version: { type: string, const: '1' }
+        central_lead_id: { type: string }
+        fynnhub_reference: { type: string }
+        source:
+          type: object
+          properties:
+            code: { type: string, example: website }
+            name: { type: string }
+            channel: { type: string }
+            form_type: { type: [string, 'null'] }
+            form_name: { type: [string, 'null'] }
+            external_id: { type: [string, 'null'] }
+        data:
+          type: object
+          description: Field names of the LMS Customer Data record.
+          properties:
+            customer_name: { type: [string, 'null'] }
+            mobile_number: { type: string, pattern: '^[6-9]\d{9}$' }
+            email: { type: [string, 'null'] }
+            current_location: { type: [string, 'null'] }
+            salary: { type: [number, 'null'] }
+            company_name: { type: [string, 'null'] }
+            product_type: { type: [string, 'null'], description: "The product's LMS code, set per product in FynnHub (Configuration → Loan products). Seeded values: personal_loan, home_loan, car_loan, lap, business_loan, credit_card, gold_loan, education_loan, overdraft, other." }
+        loan:
+          type: object
+          properties:
+            product_code: { type: [string, 'null'] }
+            product_name: { type: [string, 'null'], description: The product as the customer chose it, else the FynnHub product name. }
+            loan_applied: { type: [string, 'null'], description: Same LMS product code as data.product_type. }
+            requested_amount: { type: [number, 'null'] }
+        customer:
+          type: object
+          properties:
+            city: { type: [string, 'null'] }
+            state: { type: [string, 'null'] }
+            pincode: { type: [string, 'null'] }
+            employment_type: { type: [string, 'null'] }
+            business_name: { type: [string, 'null'] }
+            mobile_verified: { type: boolean }
+        attribution: { type: object, additionalProperties: true }
+        notes: { type: [string, 'null'], description: The customer's message from the first submission. }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        received_at: { type: string, format: date-time }
+
+    LmsLeadCreated:
+      type: object
+      required: [accepted, lms_record_id]
+      properties:
+        accepted: { type: boolean, const: true }
+        central_lead_id: { type: string }
+        lms_record_type: { type: string, example: ai_customer_record }
+        lms_record_id: { type: string }
+        warnings: { type: array, items: { type: string } }
+
+    WebsiteStatusPush:
+      type: object
+      properties:
+        event: { type: string, const: lead.status_changed }
+        event_id: { type: string }
+        schema_version: { type: string, const: '1' }
+        occurred_at: { type: string, format: date-time }
+        sequence: { type: integer, description: Increases with every change; keep the highest per lead. }
+        website_lead_id: { type: string }
+        change:
+          type: object
+          properties:
+            kind: { type: string, enum: [intake, distribution, lms] }
+            status: { type: [string, 'null'] }
+            label: { type: string }
+        lead: { $ref: '#/components/schemas/LeadStatusWithoutHistory' }

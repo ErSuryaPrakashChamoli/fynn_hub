@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Services\Monitoring;
+
+use App\Enums\AlertSeverity;
+use App\Enums\DeliveryStatus;
+use App\Enums\DeliveryTarget;
+use App\Enums\HealthStatus;
+use App\Enums\InboundChannel;
+use App\Enums\InboundStatus;
+use App\Enums\Integration;
+use App\Enums\MetaConnectionStatus;
+use App\Models\InboundMessage;
+use App\Models\IntegrationHealthCheck;
+use App\Models\LeadSource;
+use App\Models\MetaConnection;
+use App\Models\OutboundDelivery;
+use App\Services\Lms\LmsClient;
+use App\Services\Meta\MetaGraphClient;
+use Illuminate\Support\Facades\DB;
+use Laravel\Horizon\Contracts\MasterSupervisorRepository;
+use Throwable;
+
+/**
+ * Checks every integration, records its health and raises or resolves the
+ * matching alerts. Run every five minutes by `fynnhub:monitor`.
+ */
+class IntegrationMonitor
+{
+    public function __construct(
+        private LmsClient $lms,
+        private MetaGraphClient $meta,
+        private AlertManager $alerts,
+    ) {}
+
+    /**
+     * @return array<string, IntegrationHealthCheck>
+     */
+    public function run(): array
+    {
+        return [
+            Integration::Lms->value => $this->checkLms(),
+            Integration::Website->value => $this->checkWebsite(),
+            Integration::Meta->value => $this->checkMeta(),
+            Integration::Queue->value => $this->checkQueue(),
+        ];
+    }
+
+    private function checkLms(): IntegrationHealthCheck
+    {
+        $waiting = OutboundDelivery::query()->where('target', DeliveryTarget::Lms)->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])->count();
+        $failed = OutboundDelivery::query()->where('target', DeliveryTarget::Lms)->where('status', DeliveryStatus::Failed)->where('completed_at', '>=', now()->subDay())->count();
+        $heldEvents = InboundMessage::query()->where('channel', InboundChannel::LmsEvent)->where('status', InboundStatus::Held)->where('available_at', '<', now()->subMinutes(5))->count();
+        $details = ['waiting_deliveries' => $waiting, 'failed_deliveries_24h' => $failed, 'overdue_held_events' => $heldEvents];
+
+        if (! config('fynnhub.lms.enabled') || ! $this->lms->isConfigured()) {
+            $waiting > 0
+                ? $this->alerts->raise('lms.not_enabled', AlertSeverity::Info, 'Leads are waiting for the LMS integration', $waiting.' lead(s) are queued for FYNN-ON. The LMS API is not switched on yet (see docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md).', Integration::Lms)
+                : $this->alerts->resolve('lms.not_enabled');
+
+            return $this->record(Integration::Lms, HealthStatus::NotConfigured, null, 'The LMS integration is off. '.$waiting.' delivery(ies) waiting.', $details);
+        }
+
+        $this->alerts->resolve('lms.not_enabled');
+
+        $health = $this->lms->health();
+
+        if (! $health->successful()) {
+            $this->alerts->raise('lms.down', AlertSeverity::Critical, 'The FYNN-ON LMS API is not responding', $health->error, Integration::Lms);
+
+            return $this->record(Integration::Lms, HealthStatus::Down, $health->durationMs, $health->error, $details);
+        }
+
+        $this->alerts->resolve('lms.down', 'LMS health check passed.');
+
+        $backlog = OutboundDelivery::query()
+            ->where('target', DeliveryTarget::Lms)
+            ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])
+            ->where('created_at', '<', now()->subMinutes((int) config('fynnhub.monitoring.pending_delivery_minutes')))
+            ->count();
+
+        $backlog > 0
+            ? $this->alerts->raise('lms.backlog', AlertSeverity::Warning, 'Leads are waiting too long for the LMS', $backlog.' delivery(ies) older than '.config('fynnhub.monitoring.pending_delivery_minutes').' minutes.', Integration::Lms)
+            : $this->alerts->resolve('lms.backlog');
+
+        $heldEvents > 0
+            ? $this->alerts->raise('lms.held_events', AlertSeverity::Warning, 'LMS events are waiting for missing sequences', $heldEvents.' held event(s) past the gap wait.', Integration::Lms)
+            : $this->alerts->resolve('lms.held_events');
+
+        $status = $backlog > 0 || $failed > 0 || $heldEvents > 0 ? HealthStatus::Degraded : HealthStatus::Up;
+
+        return $this->record(Integration::Lms, $status, $health->durationMs, $status === HealthStatus::Up ? 'LMS API healthy.' : 'LMS reachable, with a backlog or failures.', $details);
+    }
+
+    private function checkWebsite(): IntegrationHealthCheck
+    {
+        $source = LeadSource::findByCode(LeadSource::Website);
+        $failures = InboundMessage::query()->where('channel', InboundChannel::Website)->where('status', InboundStatus::Failed)->where('received_at', '>=', now()->subHour())->count();
+        $details = ['last_lead_at' => $source?->last_lead_at?->toIso8601String(), 'failed_requests_1h' => $failures];
+
+        if ($source?->last_lead_at === null) {
+            return $this->record(Integration::Website, HealthStatus::NotConfigured, null, 'No website lead received yet.', $details);
+        }
+
+        $failures > 0
+            ? $this->alerts->raise('website.intake_failures', AlertSeverity::Warning, 'Website lead requests are failing in FynnHub', $failures.' failed request(s) in the last hour. The website will retry them.', Integration::Website)
+            : $this->alerts->resolve('website.intake_failures');
+
+        $silent = $this->isBusinessHours() && $source->last_lead_at->lt(now()->subHours((int) config('fynnhub.monitoring.website_silence_hours')));
+
+        $silent
+            ? $this->alerts->raise('website.silent', AlertSeverity::Warning, 'No website leads received recently', 'Last website lead '.$source->last_lead_at->diffForHumans().'. Check the website\'s push queue.', Integration::Website)
+            : $this->alerts->resolve('website.silent');
+
+        return $this->record(
+            Integration::Website,
+            $failures > 0 || $silent ? HealthStatus::Degraded : HealthStatus::Up,
+            null,
+            'Last website lead '.$source->last_lead_at->diffForHumans().'.',
+            $details,
+        );
+    }
+
+    private function checkMeta(): IntegrationHealthCheck
+    {
+        $connections = MetaConnection::query()->where('is_active', true)->get();
+
+        if (! $this->meta->isConfigured() || $connections->isEmpty()) {
+            return $this->record(Integration::Meta, HealthStatus::NotConfigured, null, 'No active Meta app or connection.', []);
+        }
+
+        $failures = InboundMessage::query()->where('channel', InboundChannel::MetaLead)->where('status', InboundStatus::Failed)->where('updated_at', '>=', now()->subDay())->count();
+        $invalid = $connections->where('status', MetaConnectionStatus::Invalid)->count();
+        $expiring = $connections->where('status', MetaConnectionStatus::Expiring)->count();
+
+        $status = match (true) {
+            $invalid > 0 => HealthStatus::Down,
+            $expiring > 0 || $failures > 0 => HealthStatus::Degraded,
+            default => HealthStatus::Up,
+        };
+
+        return $this->record(Integration::Meta, $status, null, $connections->count().' connection(s); '.$invalid.' invalid, '.$expiring.' expiring; '.$failures.' failed lead fetch(es) in 24 h.', [
+            'connections' => $connections->count(),
+            'invalid' => $invalid,
+            'expiring' => $expiring,
+            'failed_fetches_24h' => $failures,
+        ]);
+    }
+
+    private function checkQueue(): IntegrationHealthCheck
+    {
+        $failedJobs = DB::table('failed_jobs')->count();
+        $details = ['failed_jobs' => $failedJobs, 'driver' => config('queue.default')];
+
+        $failedJobs >= (int) config('fynnhub.monitoring.failed_jobs_threshold')
+            ? $this->alerts->raise('queue.failed_jobs', AlertSeverity::Warning, 'Background jobs have failed', $failedJobs.' failed job(s). Review them in Horizon.', Integration::Queue)
+            : $this->alerts->resolve('queue.failed_jobs');
+
+        $status = $failedJobs > 0 ? HealthStatus::Degraded : HealthStatus::Up;
+        $message = 'Queue driver '.config('queue.default').'.';
+
+        if (config('queue.default') === 'redis') {
+            try {
+                $masters = app(MasterSupervisorRepository::class)->all();
+                $details['horizon_supervisors'] = count($masters);
+
+                if ($masters === []) {
+                    $status = HealthStatus::Down;
+                    $message = 'Horizon is not running.';
+                }
+            } catch (Throwable $exception) {
+                $status = HealthStatus::Down;
+                $message = 'Redis is not reachable: '.$exception->getMessage();
+            }
+        } elseif (config('queue.default') === 'database') {
+            $oldest = DB::table('jobs')->min('available_at');
+            $details['pending_jobs'] = DB::table('jobs')->count();
+
+            if ($oldest !== null && (int) $oldest < now()->subMinutes(10)->getTimestamp()) {
+                $status = HealthStatus::Degraded;
+                $message = 'Jobs have waited more than 10 minutes: is a queue worker running?';
+            }
+        }
+
+        $status === HealthStatus::Down
+            ? $this->alerts->raise('queue.down', AlertSeverity::Critical, 'Background job processing is down', $message, Integration::Queue)
+            : $this->alerts->resolve('queue.down');
+
+        return $this->record(Integration::Queue, $status, null, $message, $details);
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    private function record(Integration $integration, HealthStatus $status, ?int $latency, ?string $message, array $details): IntegrationHealthCheck
+    {
+        return IntegrationHealthCheck::query()->create([
+            'integration' => $integration,
+            'status' => $status,
+            'latency_ms' => $latency,
+            'message' => $message,
+            'details' => $details,
+            'checked_at' => now(),
+        ]);
+    }
+
+    private function isBusinessHours(): bool
+    {
+        $hours = (array) config('fynnhub.monitoring.business_hours');
+        $now = now()->setTimezone((string) config('fynnhub.monitoring.timezone'));
+
+        return in_array($now->dayOfWeekIso, (array) $hours['days'], true)
+            && $now->format('H:i') >= $hours['start']
+            && $now->format('H:i') < $hours['end'];
+    }
+}
