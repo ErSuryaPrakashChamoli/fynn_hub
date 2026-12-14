@@ -6,15 +6,19 @@ use App\Enums\DeliveryStatus;
 use App\Enums\HealthStatus;
 use App\Enums\InboundStatus;
 use App\Enums\Integration;
+use App\Enums\IntegrationType;
 use App\Enums\Permission;
 use App\Models\HttpCallLog;
 use App\Models\InboundMessage;
+use App\Models\IntegrationConnection;
 use App\Models\IntegrationHealthCheck;
 use App\Models\MetaConnection;
 use App\Models\OutboundDelivery;
+use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Monitoring\IntegrationMonitor;
 use App\Services\Monitoring\QueueStats;
+use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use DateTimeInterface;
 use Filament\Actions\Action;
@@ -22,6 +26,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
@@ -76,15 +81,17 @@ class IntegrationMonitoring extends Page
     {
         $since = now()->subDay();
         $queues = app(QueueStats::class);
+        $showsPlatformQueues = Auth::user() instanceof User && Auth::user()->isPlatformAdmin();
 
         return [
+            'showsPlatformQueues' => $showsPlatformQueues,
             'checks' => $this->checks(),
             'settings' => $this->settings(),
             'calls' => $this->calls($since),
             'recentErrors' => HttpCallLog::query()->where('successful', false)->latest('created_at')->limit(10)->get(),
-            'queueSizes' => $queues->sizes(),
-            'failedJobs' => $queues->failed(),
-            'failedJobsToday' => $queues->failed(24),
+            'queueSizes' => $showsPlatformQueues ? $queues->sizes() : null,
+            'failedJobs' => $showsPlatformQueues ? $queues->failed() : 0,
+            'failedJobsToday' => $showsPlatformQueues ? $queues->failed(24) : 0,
             'backlog' => [
                 'Deliveries waiting' => OutboundDelivery::query()->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])->count(),
                 'Deliveries waiting over '.config('fynnhub.monitoring.pending_delivery_minutes').' min' => OutboundDelivery::query()
@@ -121,22 +128,43 @@ class IntegrationMonitoring extends Page
     }
 
     /**
-     * Whether each integration is switched on, without revealing any secret.
+     * Whether each of this organization's integrations is switched on,
+     * without revealing any secret.
      *
      * @return array<string, string>
      */
     private function settings(): array
     {
+        $organization = TenantContext::organization();
+
         return [
-            'LMS delivery' => config('fynnhub.lms.enabled')
-                ? 'On ('.config('fynnhub.lms.driver').' driver'.(filled(config('fynnhub.lms.base_url')) ? ', '.parse_url((string) config('fynnhub.lms.base_url'), PHP_URL_HOST) : '').')'
-                : 'Off: eligible leads wait as pending',
-            'Website status push' => config('fynnhub.website.status_push.enabled') ? 'On' : 'Off: the website polls the status API',
-            'Meta app' => filled(config('fynnhub.meta.app_id')) && filled(config('fynnhub.meta.app_secret')) ? 'Configured (Graph '.config('fynnhub.meta.graph_version').')' : 'Not configured',
-            'Meta webhook verify token' => filled(config('fynnhub.meta.webhook_verify_token')) ? 'Set' : 'Not set',
-            'Queue driver' => (string) config('queue.default'),
-            'Alert email' => filled(config('fynnhub.monitoring.alert_email')) ? 'Set' : 'Not set',
+            'LMS delivery' => $this->connectionSummary(IntegrationType::Lms, 'Off: eligible leads wait as pending'),
+            'Website status push' => $this->connectionSummary(IntegrationType::Website, 'Off: the website polls the status API'),
+            'Meta app (platform)' => filled(config('fynnhub.meta.app_id')) && filled(config('fynnhub.meta.app_secret')) ? 'Configured (Graph '.config('fynnhub.meta.graph_version').')' : 'Not configured',
+            'Meta webhook verify token (platform)' => filled(config('fynnhub.meta.webhook_verify_token')) ? 'Set' : 'Not set',
+            'Alert email' => filled($organization?->settings['alert_email'] ?? null) ? 'Set' : 'Not set: alerts go to the owners',
         ];
+    }
+
+    private function connectionSummary(IntegrationType $type, string $offLabel): string
+    {
+        $connection = IntegrationConnection::forCurrentTenant($type);
+
+        if ($connection === null) {
+            return 'Not connected';
+        }
+
+        if (! $connection->is_enabled) {
+            return $offLabel;
+        }
+
+        if (! $connection->isUsable()) {
+            return $connection->isComplete() ? 'Unavailable: simulated providers do not run in production' : 'Incomplete: add the URL and credentials';
+        }
+
+        $host = filled($connection->base_url) ? ', '.parse_url((string) $connection->base_url, PHP_URL_HOST) : '';
+
+        return 'On ('.$connection->provider?->getLabel().$host.')';
     }
 
     /**

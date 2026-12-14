@@ -3,17 +3,23 @@
 namespace App\Services\Lms;
 
 use App\Enums\Integration;
+use App\Enums\IntegrationProvider;
+use App\Enums\IntegrationType;
+use App\Models\IntegrationConnection;
 use App\Services\Monitoring\HttpCallLogger;
 use App\Services\Outbound\RemoteResponse;
 use App\Services\Security\RequestSigner;
+use App\Support\Security\OutboundUrlGuard;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * Calls the FYNN-ON LMS over HTTPS with a Bearer key, an Idempotency-Key on
- * writes and a FynnEdge HMAC signature on every request.
+ * Calls an organization's FYNN-ON LMS over HTTPS with a Bearer key, an
+ * Idempotency-Key on writes and a FynnEdge HMAC signature on every request.
+ * The connection (URL and credentials) is read from the current tenant's
+ * LMS connection at call time, never from global settings.
  */
 class HttpLmsClient implements LmsClient
 {
@@ -21,9 +27,17 @@ class HttpLmsClient implements LmsClient
 
     public function isConfigured(): bool
     {
-        return filled(config('fynnhub.lms.base_url'))
-            && filled(config('fynnhub.lms.api_key'))
-            && filled(config('fynnhub.lms.signing_secret'));
+        return $this->connection() !== null;
+    }
+
+    /**
+     * The current organization's usable FYNN-ON connection, if any.
+     */
+    private function connection(): ?IntegrationConnection
+    {
+        $connection = IntegrationConnection::forCurrentTenant(IntegrationType::Lms);
+
+        return $connection?->provider === IntegrationProvider::FynnOn && $connection->isUsable() ? $connection : null;
     }
 
     public function createLead(array $payload, string $idempotencyKey): RemoteResponse
@@ -80,25 +94,36 @@ class HttpLmsClient implements LmsClient
      */
     private function send(string $method, string $pathWithQuery, string $operation, ?array $payload = null, array $headers = []): RemoteResponse
     {
-        if (! $this->isConfigured()) {
-            return new RemoteResponse(null, error: 'The LMS integration is not configured (FYNNHUB_LMS_URL, FYNNHUB_LMS_API_KEY, FYNNHUB_LMS_SIGNING_SECRET).');
+        $connection = $this->connection();
+
+        if ($connection === null) {
+            return new RemoteResponse(null, error: 'This organization has no enabled, complete LMS connection.');
         }
 
-        $baseUrl = rtrim((string) config('fynnhub.lms.base_url'), '/');
+        $baseUrl = rtrim((string) $connection->base_url, '/');
         $basePath = (string) parse_url($baseUrl, PHP_URL_PATH);
         $url = $baseUrl.$pathWithQuery;
+
+        if (($problem = OutboundUrlGuard::problem($url)) !== null) {
+            $result = new RemoteResponse(null, error: 'Blocked LMS URL: '.$problem);
+            $this->logger->record(Integration::Lms, $operation, $method, $url, null, 0, false, $result->error);
+
+            return $result;
+        }
+
         $body = $payload === null ? '' : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 
-        $headers += RequestSigner::headers((string) config('fynnhub.lms.signing_secret'), $method, $basePath.$pathWithQuery, $body);
+        $headers += RequestSigner::headers((string) $connection->credential('signing_secret'), $method, $basePath.$pathWithQuery, $body);
 
         $started = hrtime(true);
 
         try {
-            $request = Http::withToken((string) config('fynnhub.lms.api_key'))
+            $request = Http::withToken((string) $connection->credential('api_key'))
                 ->withHeaders($headers)
                 ->withUserAgent('FynnHub/1.0')
+                ->withoutRedirecting()
                 ->acceptJson()
-                ->timeout((int) config('fynnhub.lms.timeout'))
+                ->timeout((int) $connection->setting('timeout', config('fynnhub.lms.timeout')))
                 ->connectTimeout((int) config('fynnhub.lms.connect_timeout'));
 
             $response = $body === ''

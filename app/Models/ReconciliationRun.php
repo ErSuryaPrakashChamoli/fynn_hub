@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['status', 'started_at', 'finished_at', 'checked', 'mismatches', 'updated', 'error', 'triggered_by'])]
 class ReconciliationRun extends Model
 {
+    use BelongsToOrganization;
+
     /**
      * @return array<string, string>
      */

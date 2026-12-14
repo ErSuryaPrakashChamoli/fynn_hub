@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\ApiClientKind;
 use App\Models\Lead;
 use App\Services\Simulation\LocalApiSimulator;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -58,7 +59,7 @@ class SimulateLmsEvents extends Command
             ];
         }
 
-        $result = $simulator->asTemporaryClient(ApiClientKind::Lms, null, fn ($credentials) => $simulator->send($credentials, 'POST', '/api/v1/lms/events', ['events' => $events]));
+        $result = TenantContext::run($lead->organization_id, fn (): array => $simulator->asTemporaryClient(ApiClientKind::Lms, null, fn ($credentials) => $simulator->send($credentials, 'POST', '/api/v1/lms/events', ['events' => $events])));
 
         $this->components->warn('SIMULATION: these events did not come from FYNN-ON.');
         $this->line('HTTP '.$result['status']);

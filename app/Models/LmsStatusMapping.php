@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['field', 'lms_value', 'label', 'milestone', 'outcome', 'is_active'])]
 class LmsStatusMapping extends Model
 {
-    use RecordsAuditTrail;
+    use BelongsToOrganization, RecordsAuditTrail;
 
     /**
      * The LMS status fields FynnHub maps.

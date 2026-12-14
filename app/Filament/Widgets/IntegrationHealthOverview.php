@@ -13,9 +13,11 @@ use App\Models\HttpCallLog;
 use App\Models\InboundMessage;
 use App\Models\IntegrationHealthCheck;
 use App\Models\Lead;
+use App\Models\User;
 use App\Services\Monitoring\QueueStats;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -45,14 +47,15 @@ class IntegrationHealthOverview extends StatsOverviewWidget
     {
         $since = now()->subDay();
         $queues = app(QueueStats::class);
-        $pending = $queues->pending();
+        $showsPlatformQueues = Auth::user() instanceof User && Auth::user()->isPlatformAdmin();
+        $pending = $showsPlatformQueues ? $queues->pending() : null;
         $failedCalls = HttpCallLog::query()->where('created_at', '>=', $since)->where('successful', false)->count();
         $failedWebhooks = InboundMessage::query()
             ->where('received_at', '>=', $since)
             ->whereIn('channel', [InboundChannel::LmsEvent, InboundChannel::MetaWebhook, InboundChannel::MetaLead])
             ->whereIn('status', [InboundStatus::Failed, InboundStatus::Rejected])
             ->count();
-        $failedJobs = $queues->failed();
+        $failedJobs = $showsPlatformQueues ? $queues->failed() : 0;
         $openAlerts = Alert::query()->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])->count();
         $lastSync = Lead::query()->max('lms_synced_at');
         $unhealthy = collect(Integration::cases())
@@ -71,11 +74,14 @@ class IntegrationHealthOverview extends StatsOverviewWidget
             Stat::make('Failed webhooks', number_format($failedWebhooks))
                 ->description('LMS and Meta, last 24 hours')
                 ->color($failedWebhooks > 0 ? 'danger' : 'gray'),
-            Stat::make('Pending jobs', $pending === null ? 'Unavailable' : number_format($pending))
-                ->description($pending === null ? 'Queue backend unreachable' : 'Waiting in the queues')
-                ->color($pending === null ? 'danger' : 'gray'),
-            Stat::make('Failed jobs', number_format($failedJobs))
-                ->color($failedJobs > 0 ? 'danger' : 'gray'),
+            ...($showsPlatformQueues ? [
+                Stat::make('Pending jobs', $pending === null ? 'Unavailable' : number_format($pending))
+                    ->description($pending === null ? 'Queue backend unreachable' : 'Waiting in the queues, all organizations')
+                    ->color($pending === null ? 'danger' : 'gray'),
+                Stat::make('Failed jobs', number_format($failedJobs))
+                    ->description('All organizations')
+                    ->color($failedJobs > 0 ? 'danger' : 'gray'),
+            ] : []),
             Stat::make('Last LMS update', $lastSync === null ? 'Never' : now()->parse($lastSync)->diffForHumans())
                 ->description(number_format($openAlerts).' open alert(s)')
                 ->color($openAlerts > 0 ? 'warning' : 'gray'),

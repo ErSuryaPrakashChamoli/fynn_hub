@@ -4,6 +4,7 @@ namespace App\Services\Leads;
 
 use App\Models\LoanProduct;
 use App\Models\ProductAlias;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 
 /**
@@ -31,7 +32,7 @@ class ProductResolver
             return null;
         }
 
-        return $this->resolved[$key] ??= LoanProduct::query()->where('code', $key)->first()
+        return $this->resolved[TenantContext::id().'|'.$key] ??= LoanProduct::query()->where('code', $key)->first()
             ?? ProductAlias::query()->where('alias', $key)->first()?->product
             ?? LoanProduct::query()->get()->first(fn (LoanProduct $product): bool => self::normalise($product->name) === $key);
     }

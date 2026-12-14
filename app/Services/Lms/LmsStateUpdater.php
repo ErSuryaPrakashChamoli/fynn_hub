@@ -51,7 +51,7 @@ class LmsStateUpdater
         $this->timeline->record(
             $lead,
             StatusHistoryKind::Distribution,
-            'Accepted by FYNN-ON LMS',
+            'Accepted by the LMS',
             $previous,
             DistributionStatus::Delivered->value,
             $warnings === [] ? 'LMS record '.$recordId : 'LMS record '.$recordId.'. Warnings: '.implode('; ', $warnings),
@@ -81,7 +81,7 @@ class LmsStateUpdater
             'lms_synced_at' => now(),
         ])->save();
 
-        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Already in FYNN-ON LMS', $previous, DistributionStatus::DuplicateInLms->value, $recordId === null ? null : 'Existing LMS record '.$recordId);
+        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Already in the LMS', $previous, DistributionStatus::DuplicateInLms->value, $recordId === null ? null : 'Existing LMS record '.$recordId);
     }
 
     /**
@@ -94,7 +94,7 @@ class LmsStateUpdater
 
         $lead->forceFill(['distribution_status' => DistributionStatus::RejectedByLms, 'distribution_reason' => mb_substr($reason, 0, 250)])->save();
 
-        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Rejected by FYNN-ON LMS', $previous, DistributionStatus::RejectedByLms->value, $message ?? $reason);
+        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Rejected by the LMS', $previous, DistributionStatus::RejectedByLms->value, $message ?? $reason);
     }
 
     public function markFailed(Lead $lead, string $reason): void
@@ -103,7 +103,7 @@ class LmsStateUpdater
 
         $lead->forceFill(['distribution_status' => DistributionStatus::Failed, 'distribution_reason' => mb_substr($reason, 0, 250)])->save();
 
-        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Delivery to FYNN-ON LMS failed', $previous, DistributionStatus::Failed->value, $reason);
+        $this->timeline->record($lead, StatusHistoryKind::Distribution, 'Delivery to the LMS failed', $previous, DistributionStatus::Failed->value, $reason);
     }
 
     /**

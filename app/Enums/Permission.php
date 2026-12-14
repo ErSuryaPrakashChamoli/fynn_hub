@@ -5,8 +5,10 @@ namespace App\Enums;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * Everything a FynnHub user can be allowed to do. Roles grant permissions
- * (UserRole::permissions()); policies and Filament screens check them.
+ * Everything a member can be allowed to do inside an organization. Roles
+ * grant permissions (UserRole::permissions()); policies and Filament screens
+ * check them through User::hasPermission(), which reads the member's role in
+ * the current organization.
  */
 enum Permission: string implements HasLabel
 {
@@ -27,11 +29,15 @@ enum Permission: string implements HasLabel
     case ViewReports = 'reports.view';
     case ExportReports = 'reports.export';
     case ManageUsers = 'users.manage';
+    case ManageWorkspaces = 'workspaces.manage';
+    case ManageOrganization = 'organization.manage';
     case ViewAuditLog = 'audit.view';
-    case ViewHorizon = 'horizon.view';
 
     public function getLabel(): string
     {
-        return str($this->name)->headline()->toString();
+        return match ($this) {
+            self::ManageUsers => 'Manage members',
+            default => str($this->name)->headline()->toString(),
+        };
     }
 }

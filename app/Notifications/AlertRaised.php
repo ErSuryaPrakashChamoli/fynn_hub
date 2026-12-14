@@ -53,10 +53,10 @@ class AlertRaised extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('[FynnHub '.$this->alert->severity->getLabel().'] '.$this->alert->title)
+            ->subject('['.config('app.name').' '.$this->alert->severity->getLabel().'] '.$this->alert->title)
             ->line($this->alert->message ?? $this->alert->title)
             ->line('Seen '.$this->alert->occurrences.' time(s), first at '.$this->alert->first_seen_at->toDayDateTimeString().'.')
-            ->action('Open FynnHub alerts', url('/admin/alerts'));
+            ->action('Open alerts', $this->alertsUrl());
     }
 
     /**
@@ -71,8 +71,18 @@ class AlertRaised extends Notification implements ShouldQueue
                 $this->alert->title,
                 $this->alert->message === null ? '' : ': '.$this->alert->message,
                 $this->alert->occurrences,
-                url('/admin/alerts'),
+                $this->alertsUrl(),
             ),
         ];
+    }
+
+    /**
+     * The organization's alert list, or the panel for platform alerts.
+     */
+    private function alertsUrl(): string
+    {
+        $slug = $this->alert->organization?->slug;
+
+        return $slug === null ? url('/admin') : url('/admin/'.$slug.'/alerts');
     }
 }

@@ -75,6 +75,7 @@ class MetaLeadMapper
 
         return new IncomingLead(
             source: $source,
+            workspaceId: $page->workspace_id,
             name: $name === '' ? null : Str::limit($name, 150, ''),
             mobile: PhoneNumber::normalise($rawMobile),
             rawMobile: $rawMobile,

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use Database\Factories\LoanProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class LoanProduct extends Model
 {
     /** @use HasFactory<LoanProductFactory> */
-    use HasFactory, RecordsAuditTrail;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     /**
      * The FYNN-ON `loan_applied` codes the LMS accepts.

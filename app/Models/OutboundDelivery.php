@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
 use Database\Factories\OutboundDeliveryFactory;
@@ -27,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class OutboundDelivery extends Model
 {
     /** @use HasFactory<OutboundDeliveryFactory> */
-    use HasFactory, HasUlids;
+    use BelongsToOrganization, HasFactory, HasUlids;
 
     /**
      * @return list<string>

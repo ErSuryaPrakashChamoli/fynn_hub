@@ -14,9 +14,11 @@ use App\Models\InboundMessage;
 use App\Models\IntegrationHealthCheck;
 use App\Models\LeadSource;
 use App\Models\MetaConnection;
+use App\Models\Organization;
 use App\Models\OutboundDelivery;
 use App\Services\Lms\LmsClient;
 use App\Services\Meta\MetaGraphClient;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Throwable;
@@ -34,15 +36,43 @@ class IntegrationMonitor
     ) {}
 
     /**
+     * Run the checks. Inside an organization: its LMS, website and Meta
+     * checks plus the shared queue check. As the system (scheduler): every
+     * active organization's checks, keyed "slug:integration", plus the
+     * queue check once.
+     *
      * @return array<string, IntegrationHealthCheck>
      */
     public function run(): array
+    {
+        if (TenantContext::has()) {
+            return [...$this->runForCurrentTenant(), Integration::Queue->value => TenantContext::run(null, fn (): IntegrationHealthCheck => $this->checkQueue())];
+        }
+
+        $checks = [];
+
+        TenantContext::each(function (Organization $organization) use (&$checks): void {
+            foreach ($this->runForCurrentTenant() as $integration => $check) {
+                $checks[$organization->slug.':'.$integration] = $check;
+            }
+        });
+
+        $checks[Integration::Queue->value] = $this->checkQueue();
+
+        return $checks;
+    }
+
+    /**
+     * The current organization's own integrations.
+     *
+     * @return array<string, IntegrationHealthCheck>
+     */
+    public function runForCurrentTenant(): array
     {
         return [
             Integration::Lms->value => $this->checkLms(),
             Integration::Website->value => $this->checkWebsite(),
             Integration::Meta->value => $this->checkMeta(),
-            Integration::Queue->value => $this->checkQueue(),
         ];
     }
 
@@ -53,12 +83,12 @@ class IntegrationMonitor
         $heldEvents = InboundMessage::query()->where('channel', InboundChannel::LmsEvent)->where('status', InboundStatus::Held)->where('available_at', '<', now()->subMinutes(5))->count();
         $details = ['waiting_deliveries' => $waiting, 'failed_deliveries_24h' => $failed, 'overdue_held_events' => $heldEvents];
 
-        if (! config('fynnhub.lms.enabled') || ! $this->lms->isConfigured()) {
+        if (! $this->lms->isConfigured()) {
             $waiting > 0
-                ? $this->alerts->raise('lms.not_enabled', AlertSeverity::Info, 'Leads are waiting for the LMS integration', $waiting.' lead(s) are queued for FYNN-ON. The LMS API is not switched on yet (see docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md).', Integration::Lms)
+                ? $this->alerts->raise('lms.not_enabled', AlertSeverity::Info, 'Leads are waiting for the LMS integration', $waiting.' lead(s) are queued for the LMS, but this organization has no enabled LMS connection (Configuration → Integrations).', Integration::Lms)
                 : $this->alerts->resolve('lms.not_enabled');
 
-            return $this->record(Integration::Lms, HealthStatus::NotConfigured, null, 'The LMS integration is off. '.$waiting.' delivery(ies) waiting.', $details);
+            return $this->record(Integration::Lms, HealthStatus::NotConfigured, null, 'No enabled LMS connection. '.$waiting.' delivery(ies) waiting.', $details);
         }
 
         $this->alerts->resolve('lms.not_enabled');
@@ -66,7 +96,7 @@ class IntegrationMonitor
         $health = $this->lms->health();
 
         if (! $health->successful()) {
-            $this->alerts->raise('lms.down', AlertSeverity::Critical, 'The FYNN-ON LMS API is not responding', $health->error, Integration::Lms);
+            $this->alerts->raise('lms.down', AlertSeverity::Critical, 'The LMS API is not responding', $health->error, Integration::Lms);
 
             return $this->record(Integration::Lms, HealthStatus::Down, $health->durationMs, $health->error, $details);
         }
@@ -103,7 +133,7 @@ class IntegrationMonitor
         }
 
         $failures > 0
-            ? $this->alerts->raise('website.intake_failures', AlertSeverity::Warning, 'Website lead requests are failing in FynnHub', $failures.' failed request(s) in the last hour. The website will retry them.', Integration::Website)
+            ? $this->alerts->raise('website.intake_failures', AlertSeverity::Warning, 'Website lead requests are failing', $failures.' failed request(s) in the last hour. The website will retry them.', Integration::Website)
             : $this->alerts->resolve('website.intake_failures');
 
         $silent = $this->isBusinessHours() && $source->last_lead_at->lt(now()->subHours((int) config('fynnhub.monitoring.website_silence_hours')));
@@ -207,7 +237,7 @@ class IntegrationMonitor
     private function isBusinessHours(): bool
     {
         $hours = (array) config('fynnhub.monitoring.business_hours');
-        $now = now()->setTimezone((string) config('fynnhub.monitoring.timezone'));
+        $now = now()->setTimezone(TenantContext::organization()?->timezone ?? (string) config('fynnhub.monitoring.timezone'));
 
         return in_array($now->dayOfWeekIso, (array) $hours['days'], true)
             && $now->format('H:i') >= $hours['start']

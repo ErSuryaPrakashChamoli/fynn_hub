@@ -19,10 +19,11 @@ uses(LazilyRefreshDatabase::class);
 
 beforeEach(function () {
     config([
-        'fynnhub.lms.base_url' => 'http://localhost/mock/lms',
-        'fynnhub.lms.api_key' => 'mock-lms-key',
-        'fynnhub.lms.signing_secret' => 'mock-lms-secret',
+        'fynnhub.mocks.lms_api_key' => 'mock-lms-key',
+        'fynnhub.mocks.lms_signing_secret' => 'mock-lms-secret',
     ]);
+
+    connectLms(attributes: ['base_url' => 'http://localhost/mock/lms', 'api_key' => 'mock-lms-key', 'signing_secret' => 'mock-lms-secret']);
 
     Route::middleware('api')->prefix('mock/lms')->name('mock.lms.')->group(base_path('routes/mock.php'));
     Route::getRoutes()->refreshNameLookups();

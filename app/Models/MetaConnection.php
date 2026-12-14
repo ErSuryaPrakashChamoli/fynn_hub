@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\MetaConnectionStatus;
 use Database\Factories\MetaConnectionFactory;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class MetaConnection extends Model
 {
     /** @use HasFactory<MetaConnectionFactory> */
-    use HasFactory, RecordsAuditTrail;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     /**
      * @return array<string, string>

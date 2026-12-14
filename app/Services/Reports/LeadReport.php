@@ -10,6 +10,7 @@ use App\Models\LeadLmsState;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
 use App\Models\OutboundDelivery;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -128,6 +129,7 @@ class LeadReport
 
         return OutboundDelivery::query()
             ->whereBetween('created_at', [$filters->from, $filters->until])
+            ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
             ->selectRaw('target, COUNT(*) as total')
             ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as delivered', $done)
             ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as waiting', $waiting)

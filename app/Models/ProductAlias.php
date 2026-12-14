@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['loan_product_id', 'alias'])]
 class ProductAlias extends Model
 {
-    use RecordsAuditTrail;
+    use BelongsToOrganization, RecordsAuditTrail;
 
     /**
      * @return BelongsTo<LoanProduct, $this>

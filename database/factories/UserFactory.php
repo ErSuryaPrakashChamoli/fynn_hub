@@ -3,7 +3,11 @@
 namespace Database\Factories;
 
 use App\Enums\UserRole;
+use App\Enums\WorkspaceAccess;
+use App\Models\Membership;
+use App\Models\Organization;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -31,7 +35,6 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
-            'role' => UserRole::Employee,
         ];
     }
 
@@ -46,22 +49,42 @@ class UserFactory extends Factory
     }
 
     /**
-     * Indicate that the user is an administrator.
+     * Make the user an owner of the current organization (all permissions).
      */
     public function admin(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => UserRole::Admin,
-        ]);
+        return $this->role(UserRole::Owner);
     }
 
     /**
-     * Give the user the given FynnHub role.
+     * Give the user this role in an organization: the given one, else the
+     * current tenant, else a new organization.
      */
-    public function role(UserRole $role): static
+    public function role(UserRole $role, ?Organization $organization = null, WorkspaceAccess $access = WorkspaceAccess::All): static
+    {
+        return $this->afterCreating(function (User $user) use ($role, $organization, $access): void {
+            $organization ??= TenantContext::organization() ?? Organization::factory()->create();
+
+            Membership::query()->create([
+                'organization_id' => $organization->getKey(),
+                'user_id' => $user->getKey(),
+                'role' => $role,
+                'workspace_access' => $access,
+                'is_active' => true,
+                'joined_at' => now(),
+            ]);
+
+            $user->forgetResolvedMemberships();
+        });
+    }
+
+    /**
+     * Make the user an FLI platform administrator.
+     */
+    public function platformAdmin(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => $role,
+            'is_platform_admin' => true,
         ]);
     }
 

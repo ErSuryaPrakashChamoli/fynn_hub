@@ -1,10 +1,14 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\IntegrationProvider;
+use App\Enums\IntegrationType;
+use App\Models\IntegrationConnection;
 use App\Models\LeadSource;
 use App\Services\Security\ApiClientIssuer;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Security\RequestSigner;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -23,6 +27,18 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
  // ->use(RefreshDatabase::class)
     ->in('Feature');
+
+/*
+| Panel tests run inside the test organization, as a member would after
+| choosing it in the admin panel.
+*/
+pest()->beforeEach(function (): void {
+    if ($this->organization !== null) {
+        Filament::setCurrentPanel('admin');
+        Filament::setTenant($this->organization, isQuiet: true);
+        Filament::bootCurrentPanel();
+    }
+})->in('Feature/Filament');
 
 /*
 |--------------------------------------------------------------------------
@@ -91,4 +107,41 @@ function signedRequest(IssuedCredentials $credentials, string $method, string $u
     }
 
     return test()->call($method, $uri, [], [], [], $server, $body);
+}
+
+/**
+ * Connect the current organization's LMS. The simulated provider needs no
+ * URL or credentials.
+ *
+ * @param  array{base_url?: string, api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
+ */
+function connectLms(IntegrationProvider $provider = IntegrationProvider::FynnOn, array $attributes = []): IntegrationConnection
+{
+    return IntegrationConnection::query()->create([
+        'type' => IntegrationType::Lms,
+        'provider' => $provider,
+        'name' => 'Test LMS',
+        'base_url' => $attributes['base_url'] ?? ($provider === IntegrationProvider::FynnOn ? 'https://lms.example.test' : null),
+        'credentials' => $provider === IntegrationProvider::FynnOn
+            ? ['api_key' => $attributes['api_key'] ?? 'lms-test-key', 'signing_secret' => $attributes['signing_secret'] ?? 'lms-test-secret']
+            : null,
+        'is_enabled' => $attributes['is_enabled'] ?? true,
+    ]);
+}
+
+/**
+ * Connect the current organization's website status push.
+ *
+ * @param  array{api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
+ */
+function connectWebsite(string $url, array $attributes = []): IntegrationConnection
+{
+    return IntegrationConnection::query()->create([
+        'type' => IntegrationType::Website,
+        'provider' => IntegrationProvider::FynnEdgeWebsite,
+        'name' => 'Test website',
+        'base_url' => $url,
+        'credentials' => ['api_key' => $attributes['api_key'] ?? 'website-key', 'signing_secret' => $attributes['signing_secret'] ?? 'website-secret'],
+        'is_enabled' => $attributes['is_enabled'] ?? true,
+    ]);
 }

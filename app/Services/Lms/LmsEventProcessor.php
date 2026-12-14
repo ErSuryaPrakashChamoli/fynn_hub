@@ -17,6 +17,7 @@ use App\Models\LmsEmployee;
 use App\Models\LmsStatusMapping;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -375,7 +376,7 @@ class LmsEventProcessor
             return null;
         }
 
-        $key = $field.'|'.$value;
+        $key = TenantContext::id().'|'.$field.'|'.$value;
 
         if (! array_key_exists($key, $this->mappings)) {
             $this->mappings[$key] = LmsStatusMapping::query()

@@ -65,8 +65,8 @@ class MockLmsController extends Controller
 
     private function authenticate(Request $request): ?JsonResponse
     {
-        $key = (string) config('fynnhub.lms.api_key');
-        $secret = (string) config('fynnhub.lms.signing_secret');
+        $key = (string) config('fynnhub.mocks.lms_api_key');
+        $secret = (string) config('fynnhub.mocks.lms_signing_secret');
         $timestamp = $request->header(RequestSigner::TimestampHeader);
 
         if ($key === '' || ! hash_equals($key, (string) $request->bearerToken())) {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\ApiAbility;
 use App\Enums\ApiClientKind;
@@ -19,12 +20,12 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * A machine client (the website, the LMS, a partner) with a hashed API key
  * and one or two HMAC signing secrets.
  */
-#[Fillable(['name', 'kind', 'lead_source_id', 'key_prefix', 'key_hash', 'require_signature', 'allowed_ips', 'is_active', 'last_used_at', 'last_used_ip', 'revoked_at', 'created_by'])]
+#[Fillable(['workspace_id', 'name', 'kind', 'lead_source_id', 'key_prefix', 'key_hash', 'require_signature', 'allowed_ips', 'is_active', 'last_used_at', 'last_used_ip', 'revoked_at', 'created_by'])]
 #[Hidden(['key_hash'])]
 class ApiClient extends Model
 {
     /** @use HasFactory<ApiClientFactory> */
-    use HasFactory, RecordsAuditTrail;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     /**
      * @return array<string, string>

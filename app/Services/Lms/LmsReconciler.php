@@ -32,8 +32,8 @@ class LmsReconciler
     {
         $run = ReconciliationRun::query()->create(['status' => 'running', 'started_at' => now(), 'triggered_by' => $triggeredBy?->getKey()]);
 
-        if (! config('fynnhub.lms.enabled') || ! $this->lms->isConfigured()) {
-            $run->forceFill(['status' => 'skipped', 'finished_at' => now(), 'error' => 'The LMS integration is off.'])->save();
+        if (! $this->lms->isConfigured()) {
+            $run->forceFill(['status' => 'skipped', 'finished_at' => now(), 'error' => 'This organization has no enabled LMS connection.'])->save();
 
             return $run;
         }

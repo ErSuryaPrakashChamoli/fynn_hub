@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\MetaPage;
 use App\Services\Meta\MetaConnectionManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -22,7 +23,7 @@ class SubscribeMetaPage extends Command
             return self::FAILURE;
         }
 
-        $manager->subscribe($page);
+        TenantContext::run($page->organization_id, fn () => $manager->subscribe($page));
 
         $this->components->info("Subscribed to leadgen events for \"{$page->name}\".");
 

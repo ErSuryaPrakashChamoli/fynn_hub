@@ -59,19 +59,23 @@
                     <dt class="text-gray-500 dark:text-gray-400">{{ $label }}</dt>
                     <dd @class(['text-end tabular-nums', 'text-danger-600 dark:text-danger-400 font-semibold' => $count > 0 && ! str_starts_with($label, 'Deliveries waiting')])>{{ number_format($count) }}</dd>
                 @endforeach
-                <dt class="text-gray-500 dark:text-gray-400">Failed jobs (24 h / all)</dt>
-                <dd @class(['text-end tabular-nums', 'text-danger-600 dark:text-danger-400 font-semibold' => $failedJobs > 0])>{{ number_format($failedJobsToday) }} / {{ number_format($failedJobs) }}</dd>
+                @if ($showsPlatformQueues)
+                    <dt class="text-gray-500 dark:text-gray-400">Failed jobs, all organizations (24 h / all)</dt>
+                    <dd @class(['text-end tabular-nums', 'text-danger-600 dark:text-danger-400 font-semibold' => $failedJobs > 0])>{{ number_format($failedJobsToday) }} / {{ number_format($failedJobs) }}</dd>
+                @endif
             </dl>
 
-            <h3 class="mt-4 mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">Jobs per queue</h3>
-            @if ($queueSizes === null)
-                <p class="text-sm text-danger-600 dark:text-danger-400">The queue backend cannot be reached.</p>
-            @else
-                <div class="flex flex-wrap gap-2">
-                    @foreach ($queueSizes as $queue => $size)
-                        <x-filament::badge :color="$size > 0 ? 'warning' : 'gray'">{{ $queue }}: {{ number_format($size) }}</x-filament::badge>
-                    @endforeach
-                </div>
+            @if ($showsPlatformQueues)
+                <h3 class="mt-4 mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">Jobs per queue</h3>
+                @if ($queueSizes === null)
+                    <p class="text-sm text-danger-600 dark:text-danger-400">The queue backend cannot be reached.</p>
+                @else
+                    <div class="flex flex-wrap gap-2">
+                        @foreach ($queueSizes as $queue => $size)
+                            <x-filament::badge :color="$size > 0 ? 'warning' : 'gray'">{{ $queue }}: {{ number_format($size) }}</x-filament::badge>
+                        @endforeach
+                    </div>
+                @endif
             @endif
         </x-filament::section>
     </div>

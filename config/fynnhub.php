@@ -15,6 +15,25 @@ return [
     'reference_prefix' => env('FYNNHUB_REFERENCE_PREFIX', 'FH'),
 
     /*
+    |--------------------------------------------------------------------------
+    | Tenancy
+    |--------------------------------------------------------------------------
+    |
+    | The organization that existing single-tenant data is moved into, and that
+    | `db:seed` provisions on a fresh install.
+    |
+    */
+
+    'default_organization' => [
+        'name' => env('FLI_DEFAULT_ORGANIZATION_NAME', 'FynnEdge'),
+        'slug' => env('FLI_DEFAULT_ORGANIZATION_SLUG', 'fynnedge'),
+    ],
+
+    'invitations' => [
+        'expire_after_days' => (int) env('FLI_INVITATION_EXPIRY_DAYS', 7),
+    ],
+
+    /*
     | Key for the HMAC "blind indexes" that let encrypted mobile numbers and
     | email addresses be searched and deduplicated. Falls back to APP_KEY.
     | Changing it after go-live requires re-indexing every contact.
@@ -51,22 +70,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | FYNN-ON LMS
+    | LMS / CRM API contract
     |--------------------------------------------------------------------------
     |
-    | The LMS does not expose this API yet (see
-    | docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md). Until it does, keep
-    | `enabled` false: eligible leads wait as "pending delivery" and nothing
-    | is sent. The `fake` driver simulates the LMS for local testing only.
+    | Each organization connects its own LMS (URL, API key, signing secret)
+    | under Integrations > Connections; nothing here is shared between
+    | organizations. These are the contract's paths and defaults. FYNN-ON
+    | does not expose this API yet (docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md):
+    | until it does, leave the connection off and leads wait as pending.
     |
     */
 
     'lms' => [
-        'enabled' => (bool) env('FYNNHUB_LMS_ENABLED', false),
-        'driver' => env('FYNNHUB_LMS_DRIVER', 'http'),
-        'base_url' => env('FYNNHUB_LMS_URL'),
-        'api_key' => env('FYNNHUB_LMS_API_KEY'),
-        'signing_secret' => env('FYNNHUB_LMS_SIGNING_SECRET'),
         'timeout' => (int) env('FYNNHUB_LMS_TIMEOUT', 15),
         'connect_timeout' => (int) env('FYNNHUB_LMS_CONNECT_TIMEOUT', 5),
         'paths' => [
@@ -79,26 +94,6 @@ return [
         // Held LMS events wait this long for a missing sequence before FynnHub
         // pulls the lead's state instead.
         'event_gap_wait_minutes' => (int) env('FYNNHUB_LMS_EVENT_GAP_WAIT', 10),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | FynnEdge website
-    |--------------------------------------------------------------------------
-    |
-    | Status push to the website (decision D17) needs a website endpoint that
-    | does not exist yet (W2). Keep `enabled` false until it does.
-    |
-    */
-
-    'website' => [
-        'status_push' => [
-            'enabled' => (bool) env('FYNNHUB_WEBSITE_STATUS_PUSH_ENABLED', false),
-            'url' => env('FYNNHUB_WEBSITE_STATUS_URL'),
-            'api_key' => env('FYNNHUB_WEBSITE_API_KEY'),
-            'signing_secret' => env('FYNNHUB_WEBSITE_SIGNING_SECRET'),
-            'timeout' => (int) env('FYNNHUB_WEBSITE_TIMEOUT', 10),
-        ],
     ],
 
     /*
@@ -133,6 +128,21 @@ return [
         'schedule' => [60, 300, 900, 3600, 21600],
         'max_age_hours' => (int) env('FYNNHUB_RETRY_MAX_AGE_HOURS', 72),
         'relay_batch_size' => 100,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Organization integrations
+    |--------------------------------------------------------------------------
+    |
+    | Each organization enters its own LMS and website URLs. Outside local
+    | development they must be public HTTPS addresses, so a tenant cannot
+    | make FynnHub call internal services.
+    |
+    */
+
+    'integrations' => [
+        'allow_private_hosts' => (bool) env('FLI_ALLOW_PRIVATE_INTEGRATION_HOSTS', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
     ],
 
     /*
@@ -187,6 +197,10 @@ return [
 
     'mocks' => [
         'enabled' => (bool) env('FYNNHUB_MOCKS_ENABLED', false),
+        // The mock LMS accepts requests signed with these; enter the same
+        // values in the organization's LMS connection.
+        'lms_api_key' => env('FYNNHUB_MOCK_LMS_API_KEY'),
+        'lms_signing_secret' => env('FYNNHUB_MOCK_LMS_SIGNING_SECRET'),
     ],
 
 ];

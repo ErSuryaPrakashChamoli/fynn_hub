@@ -1,0 +1,164 @@
+<?php
+
+use App\Enums\ApiClientKind;
+use App\Enums\UserRole;
+use App\Enums\WorkspaceAccess;
+use App\Jobs\SendOutboundDelivery;
+use App\Models\Contact;
+use App\Models\Lead;
+use App\Models\LeadSource;
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Distribution\LeadDistributor;
+use App\Services\Outbound\DeliveryProcessor;
+use App\Services\Reports\LeadReport;
+use App\Services\Reports\ReportFilters;
+use App\Services\Security\IssuedCredentials;
+use App\Support\Tenancy\TenantContext;
+use App\Support\Tenancy\TenantOwnershipException;
+use Database\Seeders\LeadSourceSeeder;
+use Database\Seeders\LoanProductSeeder;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+
+uses(LazilyRefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed([LeadSourceSeeder::class, LoanProductSeeder::class]);
+    $this->other = Organization::factory()->create(['name' => 'Other Lending Co']);
+    TenantContext::run($this->other, fn () => $this->seed([LeadSourceSeeder::class, LoanProductSeeder::class]));
+});
+
+function partnerClientOf(Organization $organization): IssuedCredentials
+{
+    return TenantContext::run($organization, function (): IssuedCredentials {
+        $source = LeadSource::findByCode('dsa');
+        $source->update(['is_active' => true]);
+
+        return issueApiClient(ApiClientKind::Partner, $source);
+    });
+}
+
+it('keeps the same customer as separate contacts and leads in each organization', function () {
+    signedRequest(partnerClientOf($this->organization), 'POST', '/api/v1/leads', jsonFixture('partner/lead'), ['Idempotency-Key' => 'DSA-1'])->assertCreated();
+    signedRequest(partnerClientOf($this->other), 'POST', '/api/v1/leads', jsonFixture('partner/lead'), ['Idempotency-Key' => 'DSA-1'])
+        ->assertCreated()
+        ->assertJson(['duplicate' => false]);
+
+    foreach ([$this->organization, $this->other] as $organization) {
+        TenantContext::run($organization, function () use ($organization): void {
+            expect(Lead::query()->sole()->organization_id)->toBe($organization->id)
+                ->and(Contact::query()->sole()->organization_id)->toBe($organization->id)
+                ->and(Lead::query()->sole()->source->organization_id)->toBe($organization->id);
+        });
+    }
+});
+
+it('does not let an API client read another organization\'s lead', function () {
+    $website = issueApiClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website));
+    signedRequest($website, 'POST', '/api/v1/website/leads', jsonFixture('website/enquiry'))->assertCreated();
+    $lead = TenantContext::run($this->organization, fn (): Lead => Lead::query()->sole());
+
+    $otherWebsite = TenantContext::run($this->other, fn (): IssuedCredentials => issueApiClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website)));
+
+    signedRequest($otherWebsite, 'GET', '/api/v1/leads/'.$lead->central_lead_id)->assertNotFound();
+    signedRequest($otherWebsite, 'GET', '/api/v1/leads/lookup?external_id='.urlencode('fynnedge:enquiry:01JF4Q8Z3K7M2N5P6R8S9T0V1W'))->assertNotFound();
+    signedRequest($website, 'GET', '/api/v1/leads/'.$lead->central_lead_id)->assertOk();
+});
+
+it('treats API keys of a suspended organization as invalid', function () {
+    $client = partnerClientOf($this->other);
+    $this->other->update(['status' => 'suspended']);
+
+    signedRequest($client, 'POST', '/api/v1/leads', jsonFixture('partner/lead'))->assertUnauthorized();
+    expect(TenantContext::run($this->other, fn (): int => Lead::query()->count()))->toBe(0);
+});
+
+it('does not open another organization in the admin panel, even by URL', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreignLead = TenantContext::run($this->other, fn (): Lead => Lead::factory()->create());
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.leads.index', ['tenant' => $this->other]))
+        ->assertNotFound();
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.leads.view', ['tenant' => $this->organization, 'record' => $foreignLead]))
+        ->assertNotFound();
+});
+
+it('lists only the current organization\'s leads in the admin panel', function () {
+    $member = User::factory()->role(UserRole::Operations, $this->organization)->create();
+    $mine = Lead::factory()->create(['customer_name' => 'Mine Customer']);
+    TenantContext::run($this->other, fn (): Lead => Lead::factory()->create(['customer_name' => 'Foreign Customer']));
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.leads.index', ['tenant' => $this->organization]))
+        ->assertOk()
+        ->assertSee($mine->customer_name)
+        ->assertDontSee('Foreign Customer');
+});
+
+it('limits a member with selected workspaces to those workspaces', function () {
+    $clientWorkspace = Workspace::factory()->create(['name' => 'Acme Loans']);
+    $member = User::factory()->role(UserRole::Operations, $this->organization, WorkspaceAccess::Selected)->create();
+    Membership::query()->where('user_id', $member->id)->sole()->workspaces()->sync([$clientWorkspace->id]);
+
+    Lead::factory()->create(['customer_name' => 'Visible Customer', 'workspace_id' => $clientWorkspace->id]);
+    Lead::factory()->create(['customer_name' => 'Hidden Customer']);
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.leads.index', ['tenant' => $this->organization]))
+        ->assertOk()
+        ->assertSee('Visible Customer')
+        ->assertDontSee('Hidden Customer');
+});
+
+it('refuses to create a record for another organization while a tenant is set', function () {
+    expect(fn () => Lead::factory()->create(['organization_id' => $this->other->id]))
+        ->toThrow(TenantOwnershipException::class);
+});
+
+it('delivers each organization\'s leads to its own LMS only', function () {
+    connectLms(attributes: ['base_url' => 'https://lms-mine.example.test']);
+    TenantContext::run($this->other, fn () => connectLms(attributes: ['base_url' => 'https://lms-other.example.test', 'api_key' => 'other-key']));
+
+    $delivery = TenantContext::run($this->other, fn () => app(LeadDistributor::class)->queue(Lead::factory()->create()));
+
+    Http::fake(['*' => Http::response(['accepted' => true, 'lms_record_type' => 'ai_customer_record', 'lms_record_id' => '1', 'warnings' => []], 201)]);
+
+    TenantContext::set($this->organization);
+    (new SendOutboundDelivery($delivery->id))->handle(app(DeliveryProcessor::class));
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://lms-other.example.test/')
+        && $request->hasHeader('Authorization', 'Bearer other-key'));
+    expect(TenantContext::id())->toBe($this->organization->id);
+});
+
+it('leaves a lead pending when its organization has no LMS connection, whatever other tenants have', function () {
+    TenantContext::run($this->other, fn () => connectLms());
+    Http::fake();
+
+    $delivery = app(LeadDistributor::class)->queue(Lead::factory()->create());
+    app(DeliveryProcessor::class)->process($delivery->id);
+
+    Http::assertNothingSent();
+});
+
+it('limits report figures to a restricted member\'s workspaces', function () {
+    $clientWorkspace = Workspace::factory()->create();
+    app(LeadDistributor::class)->queue(Lead::factory()->create(['workspace_id' => $clientWorkspace->id]));
+    app(LeadDistributor::class)->queue(Lead::factory()->create());
+    $filters = new ReportFilters(now()->subDay()->toImmutable(), now()->addDay()->toImmutable());
+
+    expect(app(LeadReport::class)->deliveryPerformance($filters)->sum('total'))->toBe(2);
+
+    TenantContext::restrictToWorkspaces([$clientWorkspace->id]);
+
+    expect(app(LeadReport::class)->deliveryPerformance($filters)->sum('total'))->toBe(1)
+        ->and(app(LeadReport::class)->totals($filters)['received'])->toBe(1);
+});

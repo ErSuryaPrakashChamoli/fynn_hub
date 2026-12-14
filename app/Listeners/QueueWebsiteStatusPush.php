@@ -8,6 +8,8 @@ use App\Events\LeadStatusChanged;
 use App\Models\OutboundDelivery;
 use App\Services\Leads\LeadStatusPresenter;
 use App\Services\Outbound\OutboundDispatcher;
+use App\Services\Website\WebsiteStatusClient;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -28,7 +30,18 @@ class QueueWebsiteStatusPush
     {
         $lead = $event->lead;
 
-        if (! config('fynnhub.website.status_push.enabled') || blank($lead->website_lead_id)) {
+        if (blank($lead->website_lead_id)) {
+            return;
+        }
+
+        TenantContext::run($lead->organization_id, fn () => $this->queue($event));
+    }
+
+    private function queue(LeadStatusChanged $event): void
+    {
+        $lead = $event->lead;
+
+        if (WebsiteStatusClient::connection() === null) {
             return;
         }
 

@@ -8,6 +8,7 @@ use App\Enums\Integration;
 use App\Models\InboundMessage;
 use App\Services\Lms\LmsEventProcessor;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -38,26 +39,37 @@ class ProcessLmsEvent implements ShouldQueue
 
     public function handle(LmsEventProcessor $processor): void
     {
-        $message = InboundMessage::query()->find($this->inboundMessageId);
+        $message = InboundMessage::query()->withoutGlobalScopes()->find($this->inboundMessageId);
 
         if ($message === null || ! in_array($message->status, [InboundStatus::Received, InboundStatus::Processing, InboundStatus::Held, InboundStatus::Failed], true)) {
             return;
         }
 
-        $message->forceFill(['status' => InboundStatus::Processing, 'attempts' => $message->attempts + 1])->save();
+        // An LMS event is only ever applied inside the organization whose LMS sent it.
+        if ($message->organization_id === null) {
+            $message->forceFill(['status' => InboundStatus::Rejected, 'status_reason' => 'The event has no organization.', 'processed_at' => now()])->save();
 
-        $processor->process($message, $this->acceptGap);
+            return;
+        }
+
+        TenantContext::run($message->organization_id, function () use ($message, $processor): void {
+            $message->forceFill(['status' => InboundStatus::Processing, 'attempts' => $message->attempts + 1])->save();
+
+            $processor->process($message, $this->acceptGap);
+        });
     }
 
     public function failed(?Throwable $exception): void
     {
-        InboundMessage::query()->whereKey($this->inboundMessageId)->update([
+        InboundMessage::query()->withoutGlobalScopes()->whereKey($this->inboundMessageId)->update([
             'status' => InboundStatus::Failed,
             'status_reason' => Str::limit('Processing failed: '.$exception?->getMessage(), 1000),
             'updated_at' => now(),
         ]);
 
-        app(AlertManager::class)->raise('lms.event_processing_failed', AlertSeverity::Warning, 'LMS events could not be processed', $exception?->getMessage(), Integration::Lms);
+        $organizationId = InboundMessage::query()->withoutGlobalScopes()->whereKey($this->inboundMessageId)->value('organization_id');
+
+        TenantContext::run($organizationId, fn () => app(AlertManager::class)->raise('lms.event_processing_failed', AlertSeverity::Warning, 'LMS events could not be processed', $exception?->getMessage(), Integration::Lms));
     }
 
     /**

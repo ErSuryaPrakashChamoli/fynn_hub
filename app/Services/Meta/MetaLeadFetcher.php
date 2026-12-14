@@ -11,6 +11,7 @@ use App\Models\MetaLeadForm;
 use App\Models\MetaPage;
 use App\Services\Intake\LeadIntake;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -32,18 +33,36 @@ class MetaLeadFetcher
         private AlertManager $alerts,
     ) {}
 
+    /**
+     * Fetch and ingest one lead. The Page decides the organization: the
+     * work runs inside the Page's tenant, and a message already owned by a
+     * different organization than the Page's is refused.
+     */
     public function fetch(InboundMessage $message): void
     {
         $notification = $message->decodedBody() ?? [];
-        $leadgenId = (string) ($notification['leadgen_id'] ?? $message->external_id);
-        $page = MetaPage::query()->with('connection')->where('page_id', (string) ($notification['page_id'] ?? ''))->first();
+        $page = MetaPage::query()->withoutGlobalScopes()->with('connection')->where('page_id', (string) ($notification['page_id'] ?? ''))->first();
 
-        if ($page === null || ! $page->is_active) {
-            $this->reject($message, 'Page '.($notification['page_id'] ?? '?').' is not connected or not active in FynnHub.');
-            $this->alerts->raise('meta.page_not_connected', AlertSeverity::Warning, 'Meta sent leads for a Page FynnHub does not manage', 'Page '.($notification['page_id'] ?? '?'), Integration::Meta);
+        if ($page === null || ! $page->is_active || ($message->organization_id !== null && $message->organization_id !== $page->organization_id)) {
+            $this->reject($message, 'Page '.($notification['page_id'] ?? '?').' is not connected or not active in FLI.');
+            TenantContext::run(null, fn () => $this->alerts->raise('meta.page_not_connected', AlertSeverity::Warning, 'Meta sent leads for a Page no organization manages', 'Page '.($notification['page_id'] ?? '?'), Integration::Meta));
 
             return;
         }
+
+        if ($message->organization_id === null) {
+            $message->forceFill(['organization_id' => $page->organization_id])->save();
+        }
+
+        TenantContext::run($page->organization_id, fn () => $this->fetchForPage($message, $page, $notification));
+    }
+
+    /**
+     * @param  array<string, mixed>  $notification
+     */
+    private function fetchForPage(InboundMessage $message, MetaPage $page, array $notification): void
+    {
+        $leadgenId = (string) ($notification['leadgen_id'] ?? $message->external_id);
 
         $token = $page->graphToken();
 

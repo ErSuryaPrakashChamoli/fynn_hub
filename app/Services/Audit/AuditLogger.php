@@ -3,7 +3,9 @@
 namespace App\Services\Audit;
 
 use App\Models\AuditLog;
+use App\Models\Organization;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -35,6 +37,7 @@ class AuditLogger
         $request = app()->runningInConsole() ? null : request();
 
         return AuditLog::query()->create([
+            'organization_id' => $this->organizationFor($subject, $properties),
             'user_id' => $user?->getKey(),
             'actor_type' => $user !== null ? 'user' : 'system',
             'actor_label' => $user?->email ?? (app()->runningInConsole() ? 'console' : 'system'),
@@ -73,6 +76,25 @@ class AuditLogger
             $model,
             $event === 'updated' ? ['changes' => $changes] : $changes,
         );
+    }
+
+    /**
+     * The organization an entry belongs to: the current tenant, else the
+     * subject's own organization (so work done outside a tenant, such as
+     * accepting an invitation, still lands in that organization's trail).
+     *
+     * @param  array<string, mixed>  $properties
+     */
+    private function organizationFor(?Model $subject, array $properties): ?int
+    {
+        if (TenantContext::id() !== null) {
+            return TenantContext::id();
+        }
+
+        $owner = $subject instanceof Organization ? $subject->getKey() : $subject?->getAttribute('organization_id');
+        $owner ??= $properties['organization_id'] ?? null;
+
+        return is_numeric($owner) ? (int) $owner : null;
     }
 
     /**

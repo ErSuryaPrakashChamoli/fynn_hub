@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['lead_source_id', 'meta_lead_form_id', 'external_field', 'target_field', 'transform'])]
 class SourceFieldMapping extends Model
 {
-    use RecordsAuditTrail;
+    use BelongsToOrganization, RecordsAuditTrail;
 
     /**
      * The canonical fields a mapping may target.

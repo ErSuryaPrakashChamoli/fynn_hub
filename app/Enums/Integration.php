@@ -14,8 +14,8 @@ enum Integration: string implements HasLabel
     public function getLabel(): string
     {
         return match ($this) {
-            self::Lms => 'FYNN-ON LMS',
-            self::Website => 'FynnEdge website',
+            self::Lms => 'LMS / CRM',
+            self::Website => 'Website',
             self::Meta => 'Meta Lead Ads',
             self::Queue => 'Background jobs',
         };

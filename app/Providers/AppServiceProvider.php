@@ -5,11 +5,9 @@ namespace App\Providers;
 use App\Enums\Permission;
 use App\Models\ApiClient;
 use App\Models\User;
-use App\Services\Lms\FakeLmsClient;
-use App\Services\Lms\HttpLmsClient;
 use App\Services\Lms\LmsClient;
+use App\Services\Lms\TenantLmsClient;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,13 +22,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(LmsClient::class, function (Application $app): LmsClient {
-            if (config('fynnhub.lms.driver') === 'fake' && ! $app->isProduction()) {
-                return $app->make(FakeLmsClient::class);
-            }
-
-            return $app->make(HttpLmsClient::class);
-        });
+        $this->app->singleton(LmsClient::class, TenantLmsClient::class);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use Database\Factories\MetaPageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -11,12 +12,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['meta_connection_id', 'page_id', 'name', 'page_access_token', 'instagram_account_id', 'instagram_username', 'is_active', 'subscribed_at', 'last_lead_at'])]
+#[Fillable(['workspace_id', 'meta_connection_id', 'page_id', 'name', 'page_access_token', 'instagram_account_id', 'instagram_username', 'is_active', 'subscribed_at', 'last_lead_at'])]
 #[Hidden(['page_access_token'])]
 class MetaPage extends Model
 {
     /** @use HasFactory<MetaPageFactory> */
-    use HasFactory, RecordsAuditTrail;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     /**
      * @return array<string, string>

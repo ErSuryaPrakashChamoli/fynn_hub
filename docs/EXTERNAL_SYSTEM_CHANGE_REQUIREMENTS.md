@@ -147,9 +147,9 @@ Relevant files (read-only):
     - store the status;
     - answer 2xx.
 
-    Then set in FynnHub: `FYNNHUB_WEBSITE_STATUS_PUSH_ENABLED=true`,
-    `FYNNHUB_WEBSITE_STATUS_URL`, `FYNNHUB_WEBSITE_API_KEY`,
-    `FYNNHUB_WEBSITE_SIGNING_SECRET`.
+    Then, in FynnHub's admin panel, add the organization's "Website status
+    push" connection (Integrations > Connections) with the endpoint URL,
+    API key and signing secret.
   - **Option B, polling.** A scheduled command on the website that calls
     FynnHub's `GET /api/v1/leads/changes?after={cursor}` with the website's
     API client (it needs the `leads:read` ability) and stores each lead's
@@ -179,7 +179,7 @@ Relevant files (read-only):
     see it on the website.
 - **Priority:** P3.
 - **Status:** Not started. FynnHub side implemented and tested, but switched
-  off (`FYNNHUB_WEBSITE_STATUS_PUSH_ENABLED=false`): the outbox, signing,
+  off (no enabled website connection): the outbox, signing,
   retries for 72 h, the changes feed API
   (`tests/Feature/Listeners/QueueWebsiteStatusPushTest.php`,
   `tests/Feature/Services/Outbound/DeliveryProcessorTest.php`,
@@ -361,8 +361,8 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   - invalid mobile → 422;
   - unsigned → 401.
 
-  Then an end-to-end run on staging: switch on
-  `FYNNHUB_LMS_ENABLED=true` with the staging LMS URL, and check that one
+  Then an end-to-end run on staging: add an enabled FYNN-ON LMS
+  connection with the staging LMS URL and keys, and check that one
   website test lead arrives in the LMS and FynnHub shows "Delivered".
 - **Priority:** P1.
 - **Status:** Not started.
@@ -371,7 +371,7 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   - Tested against a mock LMS, which is a simulation: the real `HttpLmsClient`
     calls `MockLmsController` through the full HTTP stack, with the same
     authentication.
-  - FynnHub ships with `FYNNHUB_LMS_ENABLED=false`, so eligible leads wait
+  - Organizations start with no LMS connection, so eligible leads wait
     as "Pending" until this exists.
 
 ### L3. Lead state, list, event history and health endpoints

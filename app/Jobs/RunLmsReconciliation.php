@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\User;
 use App\Services\Lms\LmsReconciler;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -22,14 +23,29 @@ class RunLmsReconciliation implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 900;
 
-    public function __construct(public ?int $triggeredById = null)
+    public ?int $organizationId;
+
+    /**
+     * Reconciles the organization it is dispatched in (or the one given).
+     */
+    public function __construct(public ?int $triggeredById = null, ?int $organizationId = null)
     {
+        $this->organizationId = $organizationId ?? TenantContext::id();
         $this->onQueue('sync');
+    }
+
+    public function uniqueId(): string
+    {
+        return 'organization:'.($this->organizationId ?? 'none');
     }
 
     public function handle(LmsReconciler $reconciler): void
     {
-        $reconciler->run($this->triggeredById === null ? null : User::query()->find($this->triggeredById));
+        if ($this->organizationId === null) {
+            return;
+        }
+
+        TenantContext::run($this->organizationId, fn () => $reconciler->run($this->triggeredById === null ? null : User::query()->find($this->triggeredById)));
     }
 
     /**
@@ -37,6 +53,6 @@ class RunLmsReconciliation implements ShouldBeUnique, ShouldQueue
      */
     public function tags(): array
     {
-        return ['lms', 'reconciliation'];
+        return ['lms', 'reconciliation', 'organization:'.$this->organizationId];
     }
 }

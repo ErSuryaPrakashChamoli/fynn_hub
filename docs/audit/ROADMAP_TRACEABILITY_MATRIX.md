@@ -6,33 +6,33 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 1 (SaaS foundation), 2026-12-14.
 
 ## Domain 1 — SaaS platform foundation
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P1-01 | Tenant (organisation) management | None | Missing | No tenant model | `organizations` table, model, admin screens | — |
-| P1-02 | Agency and direct-business operating modes | None | Missing | — | `operating_mode` on organisation, mode-aware UI labels | — |
-| P1-03 | Client workspace hierarchy | None | Missing | — | `workspaces` under organisation; workspace ownership on sources, API clients, Meta connections, leads | — |
-| P1-04 | Tenant ownership of all tenant data | None; global unique keys | Missing | Contacts would merge across customers | `organization_id` on all tenant tables, backfill, tenant-scoped unique keys | — |
-| P1-05 | Tenant isolation in panel, API, jobs and commands | None | Missing | — | Filament tenancy, model global scope, tenant context carried into queued jobs, API client → tenant | — |
+| P1-01 | Tenant (organisation) management | `Organization` model, `OrganizationProvisioner`, Filament tenancy with register/profile pages, statuses (active/suspended) | Complete and verified | Self-service signup and billing not built (Phase 15 / C1) | Keep | `TenantIsolationTest`, `AdminPanelProviderTest` |
+| P1-02 | Agency and direct-business operating modes | `operating_mode` (`OperatingMode`), workspace label Client/Brand | Partially complete | Mode only changes labels and plans so far | Mode-specific modules arrive with domains 2–5 | — |
+| P1-03 | Client workspace hierarchy | `Workspace` per organisation (default + extra within plan); ownership on leads, sources, API clients, Meta pages; Workspaces screen (create, archive) | Complete and verified | — | Keep | `WorkspaceResourceTest`, `TenantIsolationTest` |
+| P1-04 | Tenant ownership of all tenant data | `organization_id` on 24 tables with backfill into the default organisation; tenant-scoped unique keys; `BelongsToOrganization` refuses cross-tenant writes | Complete and verified | — | Keep | `TenantIsolationTest`; migration forward/rollback/forward verified on a MySQL copy of the local database with sample leads, contacts and deliveries |
+| P1-05 | Tenant isolation in panel, API, jobs and commands | Filament tenancy + `SetTenantContext`; global `OrganizationScope`; tenant carried in hidden Context into queued jobs; API key → organisation (+ workspace); commands run per organisation | Complete and verified | — | Keep | `TenantIsolationTest` (panel URLs, API reads, separate contacts, own LMS per organisation, suspended organisation) |
 | P1-06 | Authentication | Filament login, MFA (TOTP + recovery) | Complete and verified | — | Keep | `PanelAuthorizationTest` |
-| P1-07 | Role management | 6 fixed global roles (`UserRole`) | Partially complete | Not per organisation; no client role | Membership roles per organisation; add Client and Member roles | `PanelAuthorizationTest` |
-| P1-08 | Permission management (module/action) | `Permission` enum + 17 policies + gates | Partially complete | Not tenant-aware | Resolve permissions from the current organisation's membership | `PanelAuthorizationTest`, resource tests |
-| P1-09 | Data-scope permission (client workspace) | None | Missing | — | Workspace-restricted memberships | — |
+| P1-07 | Role management | Per-organisation membership roles: Owner, Administrator, Integration admin, Operations, Analyst, Employee, Client | Complete and verified | Custom roles not supported | Keep | `MembershipManagerTest`, `PanelAuthorizationTest` |
+| P1-08 | Permission management (module/action) | `Permission` enum + policies + gates resolved from the current organisation's membership | Complete and verified | — | Keep | `PanelAuthorizationTest`, resource tests |
+| P1-09 | Data-scope permission (client workspace) | Memberships with selected workspaces; `WorkspaceScope` on leads; reports limited to visible workspaces | Complete and verified | — | Extend the scope to new workspace-owned models | `TenantIsolationTest` |
 | P1-10 | Field-level permission | Contact reveal permission (masked mobile/email) | Partially complete | Only contacts | Extend as new sensitive fields appear | `LeadResourceTest` |
-| P1-11 | User invitations | None (admin sets passwords) | Missing | — | Signed invitation links with expiry and acceptance | — |
-| P1-12 | Team management | User resource (global) | Partially complete | Not per organisation | Members screen per organisation | `UserResourceTest` |
-| P1-13 | Subscription architecture | None | Missing | — | Plans with features and limits; organisation plan | — |
-| P1-14 | Feature entitlements | None | Missing | — | Entitlement checks in panel navigation and services | — |
-| P1-15 | Usage metering | None | Missing | — | Monthly lead, seat and workspace counters against plan limits | — |
-| P1-16 | Audit logs | `audit_logs`, `AuditLogger`, `RecordsAuditTrail` | Partially complete | No tenant owner | Add organisation; scope the viewer | `PanelAuthorizationTest` |
-| P1-17 | Application settings | `config/fynnhub.php` (env) | Partially complete | Global only | Per-organisation settings (timezone, integrations) | — |
-| P1-18 | Notification infrastructure | Alert manager (mail + webhook), `Notifications/Channels` | Partially complete | Global recipients | Per-organisation alert recipients | `AlertResourceTest` |
+| P1-11 | User invitations | Hashed single-use tokens with expiry, emailed link, acceptance page (new account or sign-in first, so MFA applies), revoke | Complete and verified | Mail delivery needs SMTP (H1) | Keep | `MembershipManagerTest`, `AcceptInvitationTest` |
+| P1-12 | Team management | Members screen per organisation; owner protection; identity editable only for members of this organisation alone | Complete and verified | — | Keep | `UserResourceTest`, `MembershipManagerTest` |
+| P1-13 | Subscription architecture | `Plan` enum (Trial, Business, Agency, Enterprise) on the organisation, changeable by platform admins | Partially complete | No payment provider or self-service plan change (C1) | Billing integration after a provider is chosen | — |
+| P1-14 | Feature entitlements | `Entitlements` checks in services and screens (integrations, client role, workspaces, seats) | Complete and verified | — | Apply to each new module | `IntegrationConnectionResourceTest`, `MembershipManagerTest`, `WorkspaceResourceTest` |
+| P1-15 | Usage metering | `UsageMeter` (atomic monthly counters); seats include pending invitations; leads over allowance still accepted, alert raised | Complete and verified | — | Add metrics with new modules | `LeadAllowanceTest`, `MembershipManagerTest` |
+| P1-16 | Audit logs | `audit_logs` with organisation owner, tenant-scoped viewer, secrets redacted | Complete and verified | — | Keep | `PanelAuthorizationTest`, `IntegrationConnectionResourceTest` |
+| P1-17 | Application settings | Per-organisation timezone, alert email, integrations; platform settings in env | Partially complete | More settings as modules arrive | Keep | — |
+| P1-18 | Notification infrastructure | Alert manager: organisation alerts go to the organisation's alert email or owners; platform alerts to the platform address | Complete and verified | Channels beyond mail and webhook arrive with Domain 9 | Keep | `AlertRoutingTest`, `AlertResourceTest` |
 | P1-19 | File storage | Local disk config only | Missing | No uploads exist | Object storage (S3-compatible) configuration with private visibility | — |
-| P1-20 | API management | API clients with abilities, IP allow-list, rotating secrets | Partially complete | Not tenant-owned | API client belongs to an organisation and optionally a workspace | `ApiClientResourceTest` |
-| P1-21 | Integration registry | Meta connections; LMS and website in env | Partially complete | LMS and website are global | Per-organisation integration connections (encrypted credentials) | — |
+| P1-20 | API management | API clients owned by an organisation and optionally a workspace; abilities, IP allow-list, rotating secrets | Complete and verified | — | Keep | `ApiClientResourceTest`, `TenantIsolationTest` |
+| P1-21 | Integration registry | Per-organisation `IntegrationConnection` (LMS, website) with encrypted write-only secrets, plan entitlement, connection test, SSRF guard; Meta connections per organisation | Complete and verified | Real provider endpoints external (L1–L5, W3) | Keep | `IntegrationConnectionResourceTest`, `OutboundUrlGuardTest`, `TenantIsolationTest` |
 
 ## Domain 2 — Agency and client management
 
@@ -101,14 +101,14 @@ Baseline: commit `ddc3a9a`, 2026-12-14.
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P12-01 | Provider-independent intake architecture | `LeadIntake`, `IncomingLead`, source adapters, `InboundRecorder` | Complete and verified | Single tenant | Add tenant ownership | `WebsiteLeadControllerTest`, `PartnerLeadControllerTest` |
+| P12-01 | Provider-independent intake architecture | `LeadIntake`, `IncomingLead`, source adapters, `InboundRecorder`; tenant- and workspace-owned | Complete and verified | — | Keep | `WebsiteLeadControllerTest`, `PartnerLeadControllerTest`, `TenantIsolationTest` |
 | P12-02 | Website intake | Signed API with idempotency | Complete and verified | Website side not switched on (W1–W3) | Keep; external | `WebsiteLeadControllerTest` |
 | P12-03 | Meta Lead Ads intake | Webhook + Graph fetch + mapping | Implemented but unverified | Needs Meta App Review (M1); verified with fixtures only | Live verification after M1 | `MetaWebhookControllerTest`, `MetaLeadFetcherTest` |
 | P12-04 | Partner / third-party API intake | `POST /api/v1/leads` | Complete and verified | — | Keep | `PartnerLeadControllerTest` |
 | P12-05 | Google lead forms, WhatsApp, phone, email, referrals, events | Source drivers enum only | Missing | — | Adapters per source | — |
 | P12-06 | CSV/Excel import | None | Missing | — | Filament import with validation and per-row results | — |
 | P12-07 | Source normalisation, validation | Field mappings, phone normalisation, product aliases | Complete and verified | — | Keep | API tests |
-| P12-08 | Identity resolution and duplicate detection | Contact blind index; duplicate window per product | Complete and verified (single tenant) | Contacts merge across tenants once multi-tenant | Tenant-scoped contact identity | `WebsiteLeadControllerTest` |
+| P12-08 | Identity resolution and duplicate detection | Contact blind index scoped per organisation; duplicate window per product | Complete and verified | — | Keep | `WebsiteLeadControllerTest`, `TenantIsolationTest` |
 | P12-09 | Submission history preserved on duplicates | `lead_submissions` kept, `is_duplicate` | Complete and verified | — | Keep | `WebsiteLeadControllerTest` |
 | P12-10 | Manual review queue | None | Missing | — | Review status and queue | — |
 | P12-11 | Consent records | Meta disclaimer responses only | Partially complete | — | Consent model (Domain 9) | — |
@@ -134,7 +134,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14.
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P14-01 | Generic CRM/LMS contract with provider adapters | `LmsClient` interface, `HttpLmsClient`, `FakeLmsClient` | Partially complete | One global connection | Per-organisation connections; provider adapters | `DeliveryProcessorTest` |
+| P14-01 | Generic CRM/LMS contract with provider adapters | `LmsClient` interface; `TenantLmsClient` routes to each organisation's connection (FYNN-ON HTTP adapter or simulated) | Complete and verified (FLI side) | Real FYNN-ON endpoints (L1–L5) | Keep | `DeliveryProcessorTest`, `TenantIsolationTest` |
 | P14-02 | Lead transfer with idempotency | Outbox with per-lead key | Complete and verified (FLI side) | LMS API missing (L1–L2) | External | `DeliveryProcessorTest` |
 | P14-03 | Events: acceptance, assignment, status, approval, disbursement | Inbox, ordering, gap hold, state mirror | Complete and verified (FLI side) | LMS must send them (L4) | External | `LmsEventControllerTest` |
 | P14-04 | Reconciliation | `LmsReconciler`, runs and items | Implemented but unverified | Needs LMS L3 | External | — |
@@ -144,7 +144,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14.
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P15-01 | Lead dashboards (intake, delivery, LMS progress) | 6 widgets, filters | Complete and verified | Single tenant | Tenant scope | `DashboardWidgetsTest` |
+| P15-01 | Lead dashboards (intake, delivery, LMS progress) | 6 widgets, filters, tenant- and workspace-scoped; queue figures for platform admins only | Complete and verified | — | Keep | `DashboardWidgetsTest`, `TenantIsolationTest` |
 | P15-02 | Reports with filters and CSV export | Reports page, `LeadReport`, `CsvExport` | Complete and verified | No PDF/Excel/scheduled | Add formats and schedules | `ReportsTest` |
 | P15-03 | Agency, client marketing, campaign and distribution dashboards | None | Missing | Depends on domains 2–6, 13 | Build with those domains | — |
 | P15-04 | Metric definitions and provenance | None | Missing | — | Metric registry | — |
@@ -161,6 +161,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14.
 | P18-03 | Secret and token encryption | Encrypted casts for tokens and PII | Complete and verified | — | Keep | — |
 | P18-04 | Dependency vulnerabilities | 7 advisories at baseline | Complete and verified | — | Patched to Laravel 13.46 / Guzzle 8.7 | `composer audit` clean |
 | P18-05 | Test safety (never touch a real database) | None | Complete and verified | — | Guard in `tests/TestCase.php` | Guard verified manually against a file database |
+| P18-07 | Tenant-supplied URLs cannot reach internal hosts (SSRF) | `OutboundUrlGuard` at save and at call time, no redirects followed | Complete and verified | — | Keep | `OutboundUrlGuardTest`, `IntegrationConnectionResourceTest` |
 | P18-06 | Data export / deletion workflows | Retention pruning command | Partially complete | No subject export/erasure | Build per tenant | — |
 | P19-01 | CI pipeline | None | Missing | — | Test + Pint workflow | — |
 | P19-02 | Production hosting, domain, TLS, workers, scheduler, backups, monitoring | None | Blocked by external dependency | No server, domain or credentials provided | Deployment kit + runbook; execute when hosting exists | — |

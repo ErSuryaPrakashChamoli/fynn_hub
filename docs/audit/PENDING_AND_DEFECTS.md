@@ -8,12 +8,14 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 |---|---|---|---|---|
 | DEF-01 | Critical | A cached config makes the test suite run `migrate:fresh` on the local MySQL database | Wiped the local database on 2026-12-14 | **Fixed**: `tests/TestCase.php` guard (commit `38ff8e8`) |
 | DEF-02 | High | 6 `laravel/framework` advisories (open redirect, operator injection in `whereRelation`, forwarded-prefix URL injection, validation memory exhaustion) and 1 Guzzle advisory | Exploitable in production | **Fixed**: Laravel 13.46.0, Guzzle 8.7.0 (commit `6a5a4b2`) |
-| DEF-03 | Critical (for SaaS) | No tenant ownership; global unique keys on contacts, sources, products, aliases, LMS employees and status mappings | A second customer's contacts would merge with FynnEdge's; data visible across customers | Open → Phase 1 |
-| DEF-04 | Critical (for SaaS) | LMS connection and website status push are global env settings | One customer's leads would be delivered to another customer's LMS | Open → Phase 1 |
-| DEF-05 | Medium | Roles are global on `users.role` | A user cannot belong to several organisations or be limited to one client | Open → Phase 1 |
+| DEF-03 | Critical (for SaaS) | No tenant ownership; global unique keys on contacts, sources, products, aliases, LMS employees and status mappings | A second customer's contacts would merge with FynnEdge's; data visible across customers | **Fixed** in Phase 1: tenant ownership and scoped unique keys (`TenantIsolationTest`) |
+| DEF-04 | Critical (for SaaS) | LMS connection and website status push are global env settings | One customer's leads would be delivered to another customer's LMS | **Fixed** in Phase 1: per-organisation integration connections (`TenantIsolationTest`, `IntegrationConnectionResourceTest`) |
+| DEF-05 | Medium | Roles are global on `users.role` | A user cannot belong to several organisations or be limited to one client | **Fixed** in Phase 1: memberships with per-organisation roles and workspace restriction (`MembershipManagerTest`) |
 | DEF-06 | Low | One test is reported risky (no assertions) | Weak evidence | Open |
 | DEF-07 | Low | Stock Laravel README and welcome page | Unprofessional first impression | Open |
 | DEF-08 | Low | `fynnhub:prune` has no test | Retention unverified | Open |
+| DEF-09 | High (for SaaS) | Tenant-entered integration URLs could reach internal hosts (cloud metadata, database) | Server-side request forgery across tenants | **Fixed** in Phase 1: `OutboundUrlGuard`, redirects disabled (`OutboundUrlGuardTest`) |
+| DEF-10 | Medium (for SaaS) | Queue depth and failed-job counts covered every tenant | Cross-tenant activity visible | **Fixed** in Phase 1: shown to platform admins only |
 
 ## Pending (not defects: scope not yet built)
 

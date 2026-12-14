@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
+use App\Concerns\BelongsToWorkspace;
 use App\Enums\DistributionStatus;
 use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
@@ -20,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * identifier shared with the website and the LMS; `reference` (FH-YY-NNNNNN)
  * is the human-readable one. Source and LMS identifiers are kept separately.
  */
-#[Fillable([
+#[Fillable(['organization_id', 'workspace_id',
     'reference', 'contact_id', 'lead_source_id', 'loan_product_id', 'channel', 'customer_name', 'product_name',
     'requested_amount', 'city', 'state', 'pincode', 'employment_type', 'monthly_income', 'company_name',
     'business_name', 'extra', 'external_source_id', 'website_lead_id', 'meta_lead_id', 'lms_record_type',
@@ -31,7 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Lead extends Model
 {
     /** @use HasFactory<LeadFactory> */
-    use HasFactory, HasUlids;
+    use BelongsToOrganization, BelongsToWorkspace, HasFactory, HasUlids;
 
     /**
      * @return list<string>

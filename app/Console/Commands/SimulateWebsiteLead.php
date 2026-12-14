@@ -2,18 +2,22 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\ResolvesOrganization;
 use App\Enums\ApiClientKind;
 use App\Models\LeadSource;
 use App\Services\Simulation\LocalApiSimulator;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
-#[Signature('fynnhub:simulate-website-lead {--source=enquiry : Website form type} {--mobile= : Mobile number (random if omitted)} {--product=personal-loan : Website product slug}')]
+#[Signature('fynnhub:simulate-website-lead {--source=enquiry : Website form type} {--mobile= : Mobile number (random if omitted)} {--product=personal-loan : Website product slug} {--organization= : Organization slug (needed when there are several)}')]
 #[Description('SIMULATION: post a FynnOn v1 lead to FynnHub exactly as the website would (not available in production)')]
 class SimulateWebsiteLead extends Command
 {
+    use ResolvesOrganization;
+
     public function handle(LocalApiSimulator $simulator): int
     {
         if (app()->isProduction()) {
@@ -45,13 +49,13 @@ class SimulateWebsiteLead extends Command
             'status' => 'new',
         ];
 
-        $result = $simulator->asTemporaryClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website), fn ($credentials) => $simulator->send(
+        $result = TenantContext::run($this->organization(), fn (): array => $simulator->asTemporaryClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website), fn ($credentials) => $simulator->send(
             $credentials,
             'POST',
             '/api/v1/website/leads',
             $payload,
             ['Idempotency-Key' => $reference.':lead.created', 'X-FynnEdge-Event' => 'lead.created'],
-        ));
+        )));
 
         $this->components->warn('SIMULATION: this lead did not come from the website.');
         $this->line('HTTP '.$result['status']);

@@ -7,6 +7,8 @@ use App\Enums\LeadChannel;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Services\Platform\WorkspaceManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -23,6 +25,7 @@ class LeadFactory extends Factory
     {
         return [
             'reference' => 'FH-'.now()->format('y').'-'.fake()->unique()->numerify('######'),
+            'workspace_id' => fn (): int => app(WorkspaceManager::class)->defaultFor((int) TenantContext::id())->getKey(),
             'contact_id' => Contact::factory(),
             'lead_source_id' => LeadSource::factory(),
             'channel' => LeadChannel::PartnerApi,

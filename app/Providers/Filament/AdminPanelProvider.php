@@ -2,6 +2,11 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Auth\AcceptInvitation;
+use App\Filament\Pages\Tenancy\EditOrganizationProfile;
+use App\Filament\Pages\Tenancy\RegisterOrganization;
+use App\Http\Middleware\SetTenantContext;
+use App\Models\Organization;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -17,6 +22,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -27,9 +33,17 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->brandName('FynnHub')
+            ->brandName(config('app.name'))
+            ->tenant(Organization::class, slugAttribute: 'slug', ownershipRelationship: 'organization')
+            ->tenantRegistration(RegisterOrganization::class)
+            ->tenantProfile(EditOrganizationProfile::class)
+            ->tenantMiddleware([SetTenantContext::class], isPersistent: true)
+            ->searchableTenantMenu()
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
+            ->routes(fn () => Route::get('invitations/{token}', AcceptInvitation::class)
+                ->middleware('throttle:30,1')
+                ->name('invitations.show'))
             ->profile(isSimple: false)
             ->multiFactorAuthentication(
                 [AppAuthentication::make()->recoverable()],

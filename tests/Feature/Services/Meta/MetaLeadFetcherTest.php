@@ -75,7 +75,8 @@ it('rejects leads for Pages FynnHub does not manage and raises an alert', functi
     app(MetaLeadFetcher::class)->fetch($this->message);
 
     expect($this->message->fresh()->status)->toBe(InboundStatus::Rejected)
-        ->and(Alert::query()->where('key', 'meta.page_not_connected')->exists())->toBeTrue();
+        ->and(Alert::query()->withoutGlobalScopes()->whereNull('organization_id')->where('key', 'meta.page_not_connected')->exists())->toBeTrue()
+        ->and(Alert::query()->where('key', 'meta.page_not_connected')->exists())->toBeFalse();
 });
 
 it('marks the connection invalid and keeps the lead retryable when the token has expired', function () {

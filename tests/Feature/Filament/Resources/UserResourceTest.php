@@ -33,14 +33,14 @@ it('creates a user and audits it without the password', function () {
     $user = User::query()->where('email', 'riya@example.com')->sole();
     $entry = AuditLog::query()->where('action', 'user.created')->whereMorphedTo('subject', $user)->sole();
 
-    expect($user->role)->toBe(UserRole::Operations)
+    expect($user->membershipIn($this->organization)->role)->toBe(UserRole::Operations)
         ->and(Hash::check('A-strong-passphrase-2026', $user->password))->toBeTrue()
         ->and($entry->user_id)->toBe($this->admin->id)
         ->and(json_encode($entry->properties))->not->toContain('A-strong-passphrase-2026');
 });
 
 it('keeps the current password when the field is left blank', function () {
-    $user = User::factory()->create(['password' => 'Original-passphrase-1']);
+    $user = User::factory()->role(UserRole::Analyst)->create(['password' => 'Original-passphrase-1']);
 
     Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
         ->fillForm(['name' => 'Renamed', 'password' => ''])
@@ -59,7 +59,10 @@ it('deactivates another user', function () {
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($user->refresh()->is_active)->toBeFalse()
+    $user = $user->fresh();
+
+    expect($user->memberships()->sole()->is_active)->toBeFalse()
+        ->and($user->membershipIn($this->organization))->toBeNull()
         ->and($user->canAccessPanel(filament()->getPanel('admin')))->toBeFalse();
 });
 
@@ -71,8 +74,10 @@ it('does not let an admin demote or deactivate themselves, even with a forged re
         ->set('data.is_active', false)
         ->call('save');
 
-    expect($this->admin->refresh()->role)->toBe(UserRole::Admin)
-        ->and($this->admin->is_active)->toBeTrue();
+    $membership = $this->admin->fresh()->membershipIn($this->organization);
+
+    expect($membership->role)->toBe(UserRole::Owner)
+        ->and($membership->is_active)->toBeTrue();
 });
 
 it('resets another user\'s two-factor authentication', function () {

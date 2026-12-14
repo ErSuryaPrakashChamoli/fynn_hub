@@ -3,7 +3,10 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Enums\WorkspaceAccess;
+use App\Models\Membership;
 use App\Models\User;
+use App\Services\Platform\OrganizationProvisioner;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -27,8 +30,14 @@ class AdminUserSeeder extends Seeder
             $admin->email_verified_at = now();
         }
 
-        $admin->role = UserRole::Admin;
-        $admin->save();
+        $admin->forceFill(['is_platform_admin' => true, 'is_active' => true])->save();
+
+        $organization = app(OrganizationProvisioner::class)->ensureDefault();
+
+        Membership::query()->updateOrCreate(
+            ['organization_id' => $organization->getKey(), 'user_id' => $admin->getKey()],
+            ['role' => UserRole::Owner, 'workspace_access' => WorkspaceAccess::All, 'is_active' => true, 'joined_at' => now()],
+        );
 
         if ($generatedPassword !== null) {
             $this->command?->warn("Admin [{$admin->email}] created with generated password: {$generatedPassword}");

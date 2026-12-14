@@ -31,7 +31,7 @@ it('signs the admin in and redirects to the dashboard', function () {
             'password' => 'password',
         ])
         ->call('authenticate')
-        ->assertRedirect(route('filament.admin.pages.dashboard'));
+        ->assertRedirect(route('filament.admin.pages.dashboard', ['tenant' => $this->organization]));
 
     $this->assertAuthenticatedAs($user);
 });

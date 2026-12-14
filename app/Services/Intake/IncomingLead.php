@@ -45,6 +45,7 @@ final readonly class IncomingLead
         public array $attribution = [],
         public array $extra = [],
         public array $snapshot = [],
+        public ?int $workspaceId = null,
     ) {}
 
     public function isRepeatEvent(): bool

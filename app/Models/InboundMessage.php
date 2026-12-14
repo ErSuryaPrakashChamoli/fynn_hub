@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use Database\Factories\InboundMessageFactory;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * before it is acknowledged. The body is encrypted and pruned after the
  * retention period; the stored reply makes idempotent replays possible.
  */
-#[Fillable([
+#[Fillable(['organization_id',
     'channel', 'api_client_id', 'lead_source_id', 'idempotency_key', 'external_id', 'event', 'request_hash',
     'method', 'path', 'ip_address', 'headers', 'body', 'body_pruned_at', 'signature_valid', 'status',
     'status_reason', 'attempts', 'response_status', 'response_body', 'lead_id', 'received_at', 'processed_at',
@@ -27,7 +28,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class InboundMessage extends Model
 {
     /** @use HasFactory<InboundMessageFactory> */
-    use HasFactory, HasUlids;
+    use BelongsToOrganization, HasFactory, HasUlids;
+
+    public function organizationIsOptional(): bool
+    {
+        return true;
+    }
 
     /**
      * @return list<string>

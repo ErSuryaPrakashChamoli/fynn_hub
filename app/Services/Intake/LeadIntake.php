@@ -2,6 +2,7 @@
 
 namespace App\Services\Intake;
 
+use App\Enums\AlertSeverity;
 use App\Enums\DistributionStatus;
 use App\Enums\StatusHistoryKind;
 use App\Models\Contact;
@@ -14,7 +15,13 @@ use App\Services\Distribution\LeadDistributor;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Leads\ProductResolver;
 use App\Services\Leads\ReferenceGenerator;
+use App\Services\Monitoring\AlertManager;
 use App\Services\Outbound\OutboundDispatcher;
+use App\Services\Platform\Entitlements;
+use App\Services\Platform\UsageMeter;
+use App\Services\Platform\WorkspaceManager;
+use App\Support\Tenancy\TenantContext;
+use App\Support\Tenancy\TenantOwnershipException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,17 +46,63 @@ class LeadIntake
         private LeadDistributor $distributor,
         private LeadTimeline $timeline,
         private OutboundDispatcher $dispatcher,
+        private WorkspaceManager $workspaces,
+        private UsageMeter $usage,
+        private Entitlements $entitlements,
+        private AlertManager $alerts,
     ) {}
 
+    /**
+     * Must run inside the organization that owns the source (the API, the
+     * Meta fetcher and the importers all switch into it first).
+     */
     public function ingest(IncomingLead $incoming, ?InboundMessage $message = null): IntakeResult
     {
+        if (TenantContext::id() === null || TenantContext::id() !== $incoming->source->organization_id) {
+            throw new TenantOwnershipException('Lead intake must run inside the organization that owns the lead source.');
+        }
+
         $result = DB::transaction(fn (): IntakeResult => $this->process($incoming, $message), attempts: 3);
 
         foreach ($result->deliveries as $delivery) {
             $this->dispatcher->dispatch($delivery);
         }
 
+        if ($result->created) {
+            $this->checkLeadAllowance();
+        }
+
         return $result;
+    }
+
+    /**
+     * Over the plan's monthly allowance, leads keep flowing (never lose a
+     * customer's lead); the organization is alerted instead.
+     */
+    private function checkLeadAllowance(): void
+    {
+        $organization = TenantContext::organization();
+
+        if ($organization !== null && $this->entitlements->isOverLeadAllowance($organization)) {
+            $this->alerts->raise(
+                'plan.lead_allowance_exceeded:'.now()->format('Y-m'),
+                AlertSeverity::Warning,
+                'Monthly lead allowance exceeded',
+                'This organization has received '.$this->entitlements->leadsThisMonth($organization).' leads this month; the '.$organization->plan->getLabel().' plan includes '.$organization->plan->limit('leads_per_month').'. Leads are still being accepted.',
+            );
+        }
+    }
+
+    /**
+     * The workspace a new lead belongs to: the Meta Page's, else the API
+     * client's, else the source's, else the organization's default.
+     */
+    private function workspaceFor(IncomingLead $incoming, ?InboundMessage $message): int
+    {
+        return $incoming->workspaceId
+            ?? $message?->apiClient?->workspace_id
+            ?? $incoming->source->workspace_id
+            ?? $this->workspaces->defaultFor((int) TenantContext::id())->getKey();
     }
 
     private function process(IncomingLead $incoming, ?InboundMessage $message): IntakeResult
@@ -114,6 +167,7 @@ class LeadIntake
         $source = $incoming->source;
 
         $lead = Lead::query()->create([
+            'workspace_id' => $this->workspaceFor($incoming, $message),
             'reference' => $this->references->next(),
             'contact_id' => $contact->getKey(),
             'lead_source_id' => $source->getKey(),
@@ -141,6 +195,7 @@ class LeadIntake
         ]);
 
         $lead->setRelation('contact', $contact);
+        $this->usage->increment(UsageMeter::Leads);
 
         $submission = $this->createSubmission($lead, $incoming, $message, isDuplicate: false);
 

@@ -16,8 +16,8 @@ enum ApiClientKind: string implements HasLabel
     public function getLabel(): string
     {
         return match ($this) {
-            self::Website => 'FynnEdge website',
-            self::Lms => 'FYNN-ON LMS',
+            self::Website => 'Website',
+            self::Lms => 'LMS / CRM',
             self::Partner => 'Partner / third-party API',
         };
     }

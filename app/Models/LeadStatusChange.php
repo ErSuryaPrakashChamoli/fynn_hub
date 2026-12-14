@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Enums\StatusHistoryKind;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['lead_id', 'kind', 'from_value', 'to_value', 'label', 'description', 'lms_event_id', 'user_id', 'occurred_at'])]
 class LeadStatusChange extends Model
 {
+    use BelongsToOrganization;
+
     public const UPDATED_AT = null;
 
     /**

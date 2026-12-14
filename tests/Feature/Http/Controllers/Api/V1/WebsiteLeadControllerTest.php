@@ -4,13 +4,13 @@ use App\Enums\ApiClientKind;
 use App\Enums\DeliveryStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\InboundStatus;
+use App\Enums\IntegrationProvider;
 use App\Jobs\SendOutboundDelivery;
 use App\Models\Contact;
 use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\OutboundDelivery;
-use App\Services\Lms\LmsClient;
 use App\Services\Security\ApiClientIssuer;
 use App\Services\Security\IssuedCredentials;
 use Database\Seeders\LeadSourceSeeder;
@@ -252,8 +252,7 @@ it('answers 503 while the website source is paused, so the website retries later
 
 it('starts delivery to the LMS straight away when the LMS integration is on', function () {
     Queue::fake();
-    config(['fynnhub.lms.enabled' => true, 'fynnhub.lms.driver' => 'fake']);
-    app()->forgetInstance(LmsClient::class);
+    connectLms(IntegrationProvider::Simulated);
 
     postWebsiteLead(jsonFixture('website/enquiry'))->assertCreated();
 

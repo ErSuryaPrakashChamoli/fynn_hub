@@ -8,6 +8,7 @@ use App\Enums\Integration;
 use App\Models\InboundMessage;
 use App\Services\Meta\MetaLeadFetcher;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ class FetchMetaLead implements ShouldQueue
 
     public function handle(MetaLeadFetcher $fetcher): void
     {
-        $message = InboundMessage::query()->find($this->inboundMessageId);
+        $message = InboundMessage::query()->withoutGlobalScopes()->find($this->inboundMessageId);
 
         if ($message === null || in_array($message->status, [InboundStatus::Processed, InboundStatus::Rejected], true)) {
             return;
@@ -51,13 +52,15 @@ class FetchMetaLead implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        InboundMessage::query()->whereKey($this->inboundMessageId)->update([
+        InboundMessage::query()->withoutGlobalScopes()->whereKey($this->inboundMessageId)->update([
             'status' => InboundStatus::Failed,
             'status_reason' => Str::limit('Fetching the lead failed: '.$exception?->getMessage(), 1000),
             'updated_at' => now(),
         ]);
 
-        app(AlertManager::class)->raise('meta.lead_fetch_failed', AlertSeverity::Critical, 'Meta leads could not be fetched', $exception?->getMessage(), Integration::Meta);
+        $organizationId = InboundMessage::query()->withoutGlobalScopes()->whereKey($this->inboundMessageId)->value('organization_id');
+
+        TenantContext::run($organizationId, fn () => app(AlertManager::class)->raise('meta.lead_fetch_failed', AlertSeverity::Critical, 'Meta leads could not be fetched', $exception?->getMessage(), Integration::Meta));
     }
 
     /**

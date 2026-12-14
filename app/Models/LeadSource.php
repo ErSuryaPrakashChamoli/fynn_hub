@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\LeadChannel;
 use App\Enums\SourceDriver;
@@ -17,11 +18,11 @@ use Illuminate\Support\Arr;
  * `settings` holds source-specific rules, for example the website form types
  * that are distributed to the LMS.
  */
-#[Fillable(['code', 'name', 'channel', 'driver', 'is_active', 'distribute_to_lms', 'settings', 'description', 'last_lead_at'])]
+#[Fillable(['workspace_id', 'code', 'name', 'channel', 'driver', 'is_active', 'distribute_to_lms', 'settings', 'description', 'last_lead_at'])]
 class LeadSource extends Model
 {
     /** @use HasFactory<LeadSourceFactory> */
-    use HasFactory, RecordsAuditTrail;
+    use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     public const string Website = 'website';
 

@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasLabel;
+
+/**
+ * Product capabilities a plan can include. Checked through
+ * App\Services\Platform\Entitlements, never by comparing plan names.
+ */
+enum Feature: string implements HasLabel
+{
+    case LeadIntake = 'lead_intake';
+    case MetaLeadAds = 'meta_lead_ads';
+    case LmsIntegration = 'lms_integration';
+    case WebsiteStatusPush = 'website_status_push';
+    case ClientWorkspaces = 'client_workspaces';
+    case ClientPortal = 'client_portal';
+    case ReportExports = 'report_exports';
+    case PartnerApi = 'partner_api';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::LeadIntake => 'Lead intake',
+            self::MetaLeadAds => 'Meta Lead Ads',
+            self::LmsIntegration => 'LMS / CRM integration',
+            self::WebsiteStatusPush => 'Website status push',
+            self::ClientWorkspaces => 'Multiple workspaces',
+            self::ClientPortal => 'Client portal users',
+            self::ReportExports => 'Report exports',
+            self::PartnerApi => 'Partner API',
+        };
+    }
+}

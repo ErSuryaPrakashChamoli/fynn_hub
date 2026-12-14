@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Models\OutboundDelivery;
 use App\Services\Outbound\DeliveryProcessor;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -32,12 +34,21 @@ class SendOutboundDelivery implements ShouldBeUnique, ShouldQueue
 
     public function handle(DeliveryProcessor $processor): void
     {
-        $processor->process($this->deliveryId);
+        TenantContext::run($this->organizationId(), fn () => $processor->process($this->deliveryId));
     }
 
     public function failed(?Throwable $exception): void
     {
-        app(DeliveryProcessor::class)->recordCrash($this->deliveryId, $exception);
+        TenantContext::run($this->organizationId(), fn () => app(DeliveryProcessor::class)->recordCrash($this->deliveryId, $exception));
+    }
+
+    /**
+     * Deliveries always run inside the organization that owns them, so the
+     * organization's own LMS or website connection is used.
+     */
+    private function organizationId(): ?int
+    {
+        return OutboundDelivery::query()->withoutGlobalScopes()->whereKey($this->deliveryId)->value('organization_id');
     }
 
     /**

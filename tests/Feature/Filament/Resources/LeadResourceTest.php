@@ -58,7 +58,7 @@ it('masks contact details on the list and the lead page', function () {
         ->assertSee('******3210')
         ->assertDontSee('9876543210');
 
-    $this->get(route('filament.admin.resources.leads.view', $lead))
+    $this->get(route('filament.admin.resources.leads.view', ['record' => $lead]))
         ->assertOk()
         ->assertSee('******3210')
         ->assertDontSee('9876543210')

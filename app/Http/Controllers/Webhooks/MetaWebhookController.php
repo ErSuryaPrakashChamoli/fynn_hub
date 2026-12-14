@@ -6,7 +6,10 @@ use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use App\Http\Controllers\Controller;
 use App\Jobs\FetchMetaLead;
+use App\Models\InboundMessage;
+use App\Models\MetaPage;
 use App\Services\Intake\InboundRecorder;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -48,6 +51,10 @@ class MetaWebhookController extends Controller
         $request->attributes->set('signature_valid', true);
         $payload = $request->json()->all();
 
+        // One notification can carry leads for Pages of several organizations:
+        // the notification is platform-level, each lead belongs to its Page's.
+        TenantContext::forget();
+
         $notification = $inbox->recordPayload(InboundChannel::MetaWebhook, $payload, null, 'meta.'.($payload['object'] ?? 'unknown'), request: $request);
         $queued = 0;
 
@@ -59,7 +66,9 @@ class MetaWebhookController extends Controller
                     continue;
                 }
 
-                $message = $inbox->recordPayload(InboundChannel::MetaLead, $value, (string) $value['leadgen_id'], 'leadgen', request: $request);
+                $organizationId = MetaPage::query()->where('page_id', (string) ($value['page_id'] ?? $entry['id'] ?? ''))->value('organization_id');
+
+                $message = TenantContext::run($organizationId, fn (): InboundMessage => $inbox->recordPayload(InboundChannel::MetaLead, $value, (string) $value['leadgen_id'], 'leadgen', request: $request));
 
                 if ($message->wasRecentlyCreated) {
                     FetchMetaLead::dispatch($message->getKey());

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\MetaLeadForm;
 use App\Services\Meta\MetaConnectionManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -22,7 +23,7 @@ class BackfillMetaLeads extends Command
             return self::FAILURE;
         }
 
-        $queued = $manager->backfill($form, (int) $this->option('days'));
+        $queued = TenantContext::run($form->organization_id, fn (): int => $manager->backfill($form, (int) $this->option('days')));
 
         $this->components->info("Queued {$queued} lead(s) from \"{$form->name}\" for retrieval.");
 

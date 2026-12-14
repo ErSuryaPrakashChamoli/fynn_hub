@@ -9,8 +9,9 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | Loaded under /mock/lms by bootstrap/app.php only when FYNNHUB_MOCKS_ENABLED
-| is true and the app is not in production. Point FynnHub at it with
-| FYNNHUB_LMS_URL=http://localhost:8000/mock/lms and FYNNHUB_LMS_DRIVER=http.
+| is true and the app is not in production. Point an organization's LMS
+| connection (provider FYNN-ON) at http://localhost:8000/mock/lms with the
+| FYNNHUB_MOCK_LMS_API_KEY and FYNNHUB_MOCK_LMS_SIGNING_SECRET values.
 |
 */
 

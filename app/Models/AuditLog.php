@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use Database\Factories\AuditLogFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,11 +15,16 @@ use LogicException;
  * An append-only record of who did what. Rows cannot be changed or deleted
  * through the application.
  */
-#[Fillable(['user_id', 'actor_type', 'actor_label', 'action', 'subject_type', 'subject_id', 'description', 'properties', 'ip_address', 'user_agent', 'created_at'])]
+#[Fillable(['organization_id', 'user_id', 'actor_type', 'actor_label', 'action', 'subject_type', 'subject_id', 'description', 'properties', 'ip_address', 'user_agent', 'created_at'])]
 class AuditLog extends Model
 {
     /** @use HasFactory<AuditLogFactory> */
-    use HasFactory;
+    use BelongsToOrganization, HasFactory;
+
+    public function organizationIsOptional(): bool
+    {
+        return true;
+    }
 
     public const UPDATED_AT = null;
 

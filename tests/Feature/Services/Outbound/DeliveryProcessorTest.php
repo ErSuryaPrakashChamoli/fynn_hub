@@ -20,13 +20,7 @@ uses(LazilyRefreshDatabase::class);
 const LMS_CREATE_URL = 'https://lms.example.test/api/fynnhub/v1/leads';
 
 beforeEach(function () {
-    config([
-        'fynnhub.lms.enabled' => true,
-        'fynnhub.lms.driver' => 'http',
-        'fynnhub.lms.base_url' => 'https://lms.example.test',
-        'fynnhub.lms.api_key' => 'lms-test-key',
-        'fynnhub.lms.signing_secret' => 'lms-test-secret',
-    ]);
+    connectLms();
 
     $this->lead = Lead::factory()->create();
     $this->delivery = app(LeadDistributor::class)->queue($this->lead);

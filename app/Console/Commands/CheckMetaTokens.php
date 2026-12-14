@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\MetaConnection;
 use App\Services\Meta\MetaConnectionManager;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -15,7 +16,9 @@ class CheckMetaTokens extends Command
     public function handle(MetaConnectionManager $manager): int
     {
         MetaConnection::query()->where('is_active', true)->each(function (MetaConnection $connection) use ($manager): void {
-            $this->components->twoColumnDetail($connection->name, $manager->checkToken($connection)->getLabel());
+            $status = TenantContext::run($connection->organization_id, fn () => $manager->checkToken($connection));
+
+            $this->components->twoColumnDetail($connection->name, $status->getLabel());
         });
 
         return self::SUCCESS;

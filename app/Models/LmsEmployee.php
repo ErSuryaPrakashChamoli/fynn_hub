@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['lms_employee_id', 'name', 'designation', 'last_seen_at'])]
 class LmsEmployee extends Model
 {
+    use BelongsToOrganization;
+
     /**
      * @return array<string, string>
      */

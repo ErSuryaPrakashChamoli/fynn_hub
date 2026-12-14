@@ -5,7 +5,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | Order | Phase | Content | Depends on | External blockers |
 |---|---|---|---|---|
 | 0 | Audit | Audit documents, security patch, test-safety guard | — | — |
-| 1 | SaaS foundation | Organizations, workspaces, memberships, per-tenant roles, tenant context and scopes, tenant-scoped uniqueness, per-organisation integration connections, invitations, plans/entitlements/usage, isolation tests | 0 | — |
+| 1 | SaaS foundation (**done**) | Organizations, workspaces, memberships, per-tenant roles, tenant context and scopes, tenant-scoped uniqueness, per-organisation integration connections, invitations, plans/entitlements/usage, isolation tests | 0 | — |
 | 2 | Distribution engine (FLI side) | Strategy registry, policy versions, FCFS round-robin, weighted formula with factor catalogue, open pool with atomic claims, odd-hour schedules, simulation, decision log; LMS adapter contract for eligibility, capacity and assignment | 1 | L6–L8 to go live |
 | 3 | Lead intelligence completion | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
 | 4 | Agency and client management | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
@@ -26,7 +26,9 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 1. **Tenant = `Organization`.** Single database with an `organization_id` column on every tenant table. This is the lowest-risk retrofit for an existing schema with 30 tables and needs no new packages.
 2. **Existing data moves to a default organisation** ("FynnEdge", business mode), created by migration. No existing row is deleted. The global `users.role` is copied into memberships before the column is dropped.
 3. **Tenant-scoped unique keys** replace global ones where they express business identity (contacts, source and product codes, aliases, LMS employees, status mappings, inbound external IDs). Technical identifiers (ULIDs, API key hashes, Meta page and form IDs, idempotency keys) stay globally unique.
-4. **Integration connections per organisation** replace the global LMS and website settings. The env settings become defaults only for the local fake LMS in development.
+4. **Integration connections per organisation** replace the global LMS and website settings. The old `FYNNHUB_LMS_*` and `FYNNHUB_WEBSITE_STATUS_*` switches are retired; only contract paths and timeouts stay in config, and the local mock LMS has its own `FYNNHUB_MOCK_LMS_*` keys.
+6. **Platform admins** (`users.is_platform_admin`) manage plans, organisation status and Horizon. Organisation owners and administrators manage everything inside their organisation.
+7. **Integration URLs** entered by tenants must be public HTTPS addresses outside local development (`FLI_ALLOW_PRIVATE_INTEGRATION_HOSTS`).
 5. **External API contracts do not change.** The website and the LMS keep using the same endpoints. Their API key now identifies the organisation.
 
 ## Phase 2 design decisions

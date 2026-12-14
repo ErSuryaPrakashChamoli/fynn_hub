@@ -17,12 +17,7 @@ uses(LazilyRefreshDatabase::class);
 const WEBSITE_STATUS_URL = 'https://www.fynnedge.test/api/fynnhub/lead-status';
 
 beforeEach(function () {
-    config([
-        'fynnhub.website.status_push.enabled' => true,
-        'fynnhub.website.status_push.url' => WEBSITE_STATUS_URL,
-        'fynnhub.website.status_push.api_key' => 'website-key',
-        'fynnhub.website.status_push.signing_secret' => 'website-secret',
-    ]);
+    $this->websiteConnection = connectWebsite(WEBSITE_STATUS_URL);
 });
 
 function recordChange(Lead $lead): void
@@ -70,7 +65,7 @@ it('does not push leads that did not come from the website', function () {
 });
 
 it('does not push anything while the status push is off', function () {
-    config(['fynnhub.website.status_push.enabled' => false]);
+    $this->websiteConnection->update(['is_enabled' => false]);
 
     recordChange(Lead::factory()->create(['website_lead_id' => 'fynnedge:enquiry:42']));
 

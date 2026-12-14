@@ -5,15 +5,20 @@ namespace App\Services\Monitoring;
 use App\Enums\AlertSeverity;
 use App\Enums\AlertStatus;
 use App\Enums\Integration;
+use App\Enums\UserRole;
 use App\Models\Alert;
+use App\Models\Membership;
+use App\Models\Organization;
 use App\Models\User;
 use App\Notifications\AlertRaised;
 use App\Services\Audit\AuditLogger;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 /**
- * Raises and resolves operational alerts. One open alert exists per key:
+ * Raises and resolves operational alerts. One open alert exists per key in
+ * each organization (and once more for the platform, outside any tenant):
  * repeats increase its count. Notifications go out when an alert opens or
  * escalates, and at most every 30 minutes while it stays open.
  */
@@ -27,6 +32,7 @@ class AlertManager
     public function raise(string $key, AlertSeverity $severity, string $title, ?string $message = null, ?Integration $integration = null, array $context = []): Alert
     {
         $alert = Alert::query()
+            ->where('organization_id', TenantContext::id())
             ->where('key', $key)
             ->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])
             ->latest('id')
@@ -75,6 +81,7 @@ class AlertManager
     public function resolve(string $key, ?string $note = null): void
     {
         Alert::query()
+            ->where('organization_id', TenantContext::id())
             ->where('key', $key)
             ->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])
             ->get()
@@ -85,10 +92,15 @@ class AlertManager
             ])->save());
     }
 
+    /**
+     * An organization's alerts go to its alert address (or its owners);
+     * platform alerts go to the platform operator's address and webhook.
+     */
     private function notify(Alert $alert): void
     {
-        $email = config('fynnhub.monitoring.alert_email');
-        $webhook = config('fynnhub.monitoring.alert_webhook_url');
+        [$email, $webhook] = $alert->organization_id === null
+            ? [config('fynnhub.monitoring.alert_email'), config('fynnhub.monitoring.alert_webhook_url')]
+            : [$this->organizationRecipients($alert->organization_id), null];
 
         if (blank($email) && blank($webhook)) {
             return;
@@ -103,6 +115,32 @@ class AlertManager
         $routes->notify(new AlertRaised($alert));
 
         $alert->forceFill(['notified_at' => now()])->save();
+    }
+
+    /**
+     * @return list<string>|string|null
+     */
+    private function organizationRecipients(int $organizationId): array|string|null
+    {
+        $organization = Organization::query()->find($organizationId);
+        $configured = data_get($organization?->settings, 'alert_email');
+
+        if (filled($configured)) {
+            return (string) $configured;
+        }
+
+        $owners = Membership::query()
+            ->where('organization_id', $organizationId)
+            ->where('role', UserRole::Owner)
+            ->where('is_active', true)
+            ->with('user')
+            ->get()
+            ->map(fn (Membership $membership): ?string => $membership->user?->email)
+            ->filter()
+            ->values()
+            ->all();
+
+        return $owners === [] ? null : $owners;
     }
 
     private function rank(AlertSeverity $severity): int

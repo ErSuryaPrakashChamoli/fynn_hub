@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BelongsToOrganization;
 use App\Enums\AlertSeverity;
 use App\Enums\AlertStatus;
 use App\Enums\Integration;
@@ -15,14 +16,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * An operational alert. One open alert exists per `key`; repeats increase
  * `occurrences` instead of creating new alerts.
  */
-#[Fillable([
+#[Fillable(['organization_id',
     'key', 'integration', 'severity', 'status', 'title', 'message', 'context', 'occurrences', 'first_seen_at',
     'last_seen_at', 'acknowledged_by', 'acknowledged_at', 'resolved_at', 'notified_at',
 ])]
 class Alert extends Model
 {
     /** @use HasFactory<AlertFactory> */
-    use HasFactory;
+    use BelongsToOrganization, HasFactory;
+
+    public function organizationIsOptional(): bool
+    {
+        return true;
+    }
 
     /**
      * @return array<string, string>

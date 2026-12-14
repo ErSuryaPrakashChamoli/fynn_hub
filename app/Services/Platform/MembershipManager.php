@@ -1,0 +1,292 @@
+<?php
+
+namespace App\Services\Platform;
+
+use App\Enums\Feature;
+use App\Enums\UserRole;
+use App\Enums\WorkspaceAccess;
+use App\Models\Invitation;
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Notifications\OrganizationInvitation;
+use App\Services\Audit\AuditLogger;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Who belongs to an organization and with which role. Enforces the seat
+ * limit, the client-portal entitlement, owner protection (only owners
+ * manage owners; the last owner can never be removed or demoted) and
+ * workspace restrictions.
+ */
+class MembershipManager
+{
+    public function __construct(private Entitlements $entitlements, private AuditLogger $audit) {}
+
+    /**
+     * Invite a person by email. Returns the invitation and the plain token
+     * (shown once; only its hash is stored).
+     *
+     * @param  list<int>  $workspaceIds
+     * @return array{0: Invitation, 1: string}
+     */
+    public function invite(Organization $organization, string $email, UserRole $role, WorkspaceAccess $access, array $workspaceIds, User $inviter): array
+    {
+        $email = Str::lower(trim($email));
+
+        $this->assertCanGrant($organization, $role, $inviter);
+        $this->assertWorkspaces($organization, $access, $workspaceIds);
+
+        $existingUser = User::query()->where('email', $email)->first();
+
+        if ($existingUser !== null && Membership::query()->where('organization_id', $organization->getKey())->where('user_id', $existingUser->getKey())->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['email' => 'This person is already a member of the organization.']);
+        }
+
+        [$invitation, $token] = DB::transaction(function () use ($organization, $email, $role, $access, $workspaceIds, $inviter): array {
+            Invitation::query()->withoutGlobalScopes()
+                ->where('organization_id', $organization->getKey())
+                ->where('email', $email)
+                ->whereNull('accepted_at')
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+
+            if (! $this->entitlements->canAddSeat($organization)) {
+                throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+            }
+
+            $token = Str::random(48);
+
+            $invitation = Invitation::query()->create([
+                'organization_id' => $organization->getKey(),
+                'email' => $email,
+                'role' => $role,
+                'workspace_access' => $access,
+                'workspace_ids' => $access === WorkspaceAccess::Selected ? array_values(array_map(intval(...), $workspaceIds)) : null,
+                'token_hash' => Invitation::hashToken($token),
+                'invited_by' => $inviter->getKey(),
+                'expires_at' => now()->addDays((int) config('fynnhub.invitations.expire_after_days')),
+            ]);
+
+            $this->audit->log('member.invited', "Invited {$email} as {$role->getLabel()}", $invitation, ['organization_id' => $organization->getKey()], $inviter);
+
+            return [$invitation, $token];
+        });
+
+        Notification::route('mail', $email)->notify(new OrganizationInvitation(
+            $invitation,
+            route('filament.admin.invitations.show', ['token' => $token]),
+            $organization->name,
+            $inviter->name,
+        ));
+
+        return [$invitation, $token];
+    }
+
+    /**
+     * The pending invitation for a plain token, from any organization.
+     */
+    public function findPending(string $token): ?Invitation
+    {
+        $invitation = Invitation::query()->withoutGlobalScopes()->with('organization')->where('token_hash', Invitation::hashToken($token))->first();
+
+        return $invitation !== null && $invitation->isPending() && $invitation->organization?->isActive() ? $invitation : null;
+    }
+
+    /**
+     * Accept an invitation as the given user, whose email must match.
+     */
+    public function accept(Invitation $invitation, User $user): Membership
+    {
+        if (! $invitation->isPending()) {
+            throw ValidationException::withMessages(['invitation' => 'This invitation is no longer valid.']);
+        }
+
+        if (Str::lower($user->email) !== Str::lower($invitation->email)) {
+            throw ValidationException::withMessages(['email' => 'This invitation was sent to a different email address.']);
+        }
+
+        return DB::transaction(function () use ($invitation, $user): Membership {
+            $locked = Invitation::query()->withoutGlobalScopes()->whereKey($invitation->getKey())->lockForUpdate()->first();
+
+            if ($locked === null || ! $locked->isPending()) {
+                throw ValidationException::withMessages(['invitation' => 'This invitation is no longer valid.']);
+            }
+
+            $membership = Membership::query()->updateOrCreate(
+                ['organization_id' => $locked->organization_id, 'user_id' => $user->getKey()],
+                [
+                    'role' => $locked->role,
+                    'workspace_access' => $locked->workspace_access,
+                    'is_active' => true,
+                    'invited_by' => $locked->invited_by,
+                    'joined_at' => now(),
+                ],
+            );
+
+            $membership->workspaces()->sync($locked->workspace_access === WorkspaceAccess::Selected ? ($locked->workspace_ids ?? []) : []);
+
+            $locked->forceFill(['accepted_at' => now(), 'accepted_by' => $user->getKey()])->save();
+            $user->forgetResolvedMemberships();
+
+            $this->audit->log('member.joined', "{$user->email} accepted an invitation as {$locked->role->getLabel()}", $membership, ['organization_id' => $locked->organization_id], $user);
+
+            return $membership;
+        });
+    }
+
+    /**
+     * Create an account with a password and add it to the organization (for
+     * teams that do not use email invitations). An existing account must be
+     * invited instead, so nobody can take over another tenant's user.
+     *
+     * @param  array{name: string, email: string, password: string}  $identity
+     * @param  list<int>  $workspaceIds
+     */
+    public function createMember(Organization $organization, array $identity, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor): User
+    {
+        $email = Str::lower(trim($identity['email']));
+
+        if (User::query()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'This person already has an account. Invite them instead.']);
+        }
+
+        $this->assertCanGrant($organization, $role, $actor);
+        $this->assertWorkspaces($organization, $access, $workspaceIds);
+
+        if (! $this->entitlements->canAddSeat($organization)) {
+            throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+        }
+
+        return DB::transaction(function () use ($organization, $identity, $email, $role, $access, $workspaceIds, $isActive, $actor): User {
+            $user = User::query()->create([
+                'name' => $identity['name'],
+                'email' => $email,
+                'password' => $identity['password'],
+                'is_active' => true,
+            ]);
+
+            $membership = Membership::query()->create([
+                'organization_id' => $organization->getKey(),
+                'user_id' => $user->getKey(),
+                'role' => $role,
+                'workspace_access' => $access,
+                'is_active' => $isActive,
+                'invited_by' => $actor->getKey(),
+                'joined_at' => now(),
+            ]);
+
+            $membership->workspaces()->sync($access === WorkspaceAccess::Selected ? $workspaceIds : []);
+
+            return $user;
+        });
+    }
+
+    public function revoke(Invitation $invitation, User $actor): void
+    {
+        $invitation->forceFill(['revoked_at' => now()])->save();
+
+        $this->audit->log('member.invitation_revoked', "Invitation for {$invitation->email} revoked", $invitation, [], $actor);
+    }
+
+    /**
+     * Change a member's role, workspace access and status.
+     *
+     * @param  list<int>  $workspaceIds
+     */
+    public function update(Membership $membership, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor): Membership
+    {
+        $organization = $membership->organization;
+
+        if ($membership->user_id === $actor->getKey() && ($role !== $membership->role || ! $isActive || $access !== $membership->workspace_access)) {
+            throw ValidationException::withMessages(['role' => 'You cannot change your own role, access or status.']);
+        }
+
+        if ($role !== $membership->role) {
+            $this->assertCanGrant($organization, $role, $actor);
+        }
+
+        if ($membership->role === UserRole::Owner && ($role !== UserRole::Owner || ! $isActive)) {
+            $this->assertActorIsOwner($organization, $actor);
+            $this->assertNotLastOwner($membership);
+        }
+
+        $this->assertWorkspaces($organization, $access, $workspaceIds);
+
+        DB::transaction(function () use ($membership, $role, $access, $workspaceIds, $isActive): void {
+            $membership->forceFill(['role' => $role, 'workspace_access' => $access, 'is_active' => $isActive])->save();
+            $membership->workspaces()->sync($access === WorkspaceAccess::Selected ? $workspaceIds : []);
+        });
+
+        return $membership->refresh();
+    }
+
+    public function remove(Membership $membership, User $actor): void
+    {
+        if ($membership->user_id === $actor->getKey()) {
+            throw ValidationException::withMessages(['member' => 'You cannot remove yourself.']);
+        }
+
+        if ($membership->role === UserRole::Owner) {
+            $this->assertActorIsOwner($membership->organization, $actor);
+            $this->assertNotLastOwner($membership);
+        }
+
+        $membership->workspaces()->detach();
+        $membership->delete();
+
+        $this->audit->log('member.removed', 'Member removed from the organization', null, ['organization_id' => $membership->organization_id, 'user_id' => $membership->user_id], $actor);
+    }
+
+    private function assertCanGrant(Organization $organization, UserRole $role, User $actor): void
+    {
+        if ($role === UserRole::Owner) {
+            $this->assertActorIsOwner($organization, $actor);
+        }
+
+        if ($role === UserRole::Client && ! $this->entitlements->allows(Feature::ClientPortal, $organization)) {
+            throw ValidationException::withMessages(['role' => 'Client users are not included in your plan.']);
+        }
+    }
+
+    private function assertActorIsOwner(Organization $organization, User $actor): void
+    {
+        if ($actor->membershipIn($organization)?->role !== UserRole::Owner) {
+            throw ValidationException::withMessages(['role' => 'Only an owner can grant, change or remove the owner role.']);
+        }
+    }
+
+    private function assertNotLastOwner(Membership $membership): void
+    {
+        $otherOwners = Membership::query()
+            ->where('organization_id', $membership->organization_id)
+            ->where('role', UserRole::Owner)
+            ->where('is_active', true)
+            ->whereKeyNot($membership->getKey())
+            ->exists();
+
+        if (! $otherOwners) {
+            throw ValidationException::withMessages(['role' => 'An organization must keep at least one active owner.']);
+        }
+    }
+
+    /**
+     * @param  list<int>  $workspaceIds
+     */
+    private function assertWorkspaces(Organization $organization, WorkspaceAccess $access, array $workspaceIds): void
+    {
+        if ($access !== WorkspaceAccess::Selected) {
+            return;
+        }
+
+        $valid = Workspace::query()->withoutGlobalScopes()->where('organization_id', $organization->getKey())->whereIn('id', $workspaceIds)->count();
+
+        if ($workspaceIds === [] || $valid !== count(array_unique($workspaceIds))) {
+            throw ValidationException::withMessages(['workspaces' => 'Choose at least one workspace of this organization.']);
+        }
+    }
+}
