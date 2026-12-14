@@ -41,6 +41,9 @@ dataset('panel pages', [
     'asset collections' => ['filament.admin.resources.asset-collections.index', Permission::ViewContent],
     'social accounts' => ['filament.admin.resources.social-accounts.index', Permission::ViewContent],
     'publishing' => ['filament.admin.resources.publications.index', Permission::ViewContent],
+    'ad accounts' => ['filament.admin.resources.ad-accounts.index', Permission::ViewMarketing],
+    'spend imports' => ['filament.admin.resources.ad-spend-imports.index', Permission::ViewMarketing],
+    'cost per lead' => ['filament.admin.pages.cost-per-lead', Permission::ViewMarketing],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {

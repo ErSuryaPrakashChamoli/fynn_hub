@@ -182,4 +182,12 @@ class Workspace extends Model
     {
         return $this->belongsToMany(Membership::class);
     }
+
+    /**
+     * @return HasMany<AdAccount, $this>
+     */
+    public function adAccounts(): HasMany
+    {
+        return $this->hasMany(AdAccount::class);
+    }
 }

@@ -28,7 +28,7 @@ enum Plan: string implements HasLabel
     {
         return match ($this) {
             self::Trial => [Feature::LeadIntake, Feature::MetaLeadAds, Feature::PartnerApi],
-            self::Business => [Feature::LeadIntake, Feature::MetaLeadAds, Feature::PartnerApi, Feature::LmsIntegration, Feature::WebsiteStatusPush, Feature::ClientWorkspaces, Feature::ReportExports],
+            self::Business => [Feature::LeadIntake, Feature::MetaLeadAds, Feature::PartnerApi, Feature::LmsIntegration, Feature::WebsiteStatusPush, Feature::ClientWorkspaces, Feature::ReportExports, Feature::PaidAds, Feature::Seo, Feature::WebsiteAnalytics],
             self::Agency, self::Enterprise => Feature::cases(),
         };
     }

@@ -22,6 +22,9 @@ enum Feature: string implements HasLabel
     case ServiceDelivery = 'service_delivery';
     case ContentStudio = 'content_studio';
     case SocialPublishing = 'social_publishing';
+    case PaidAds = 'paid_ads';
+    case Seo = 'seo';
+    case WebsiteAnalytics = 'website_analytics';
 
     public function getLabel(): string
     {
@@ -38,6 +41,9 @@ enum Feature: string implements HasLabel
             self::ServiceDelivery => 'Services and delivery tracking',
             self::ContentStudio => 'Content studio and asset library',
             self::SocialPublishing => 'Social publishing',
+            self::PaidAds => 'Ad spend and cost per lead',
+            self::Seo => 'SEO projects, rankings and audits',
+            self::WebsiteAnalytics => 'Website analytics, funnels and A/B tests',
         };
     }
 }

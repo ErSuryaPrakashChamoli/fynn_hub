@@ -59,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 'Leads' => NavigationGroup::make('Leads'),
                 'Clients' => NavigationGroup::make(fn (): string => Filament::getTenant() instanceof Organization && ! Filament::getTenant()->isAgency() ? 'Brands' : 'Clients'),
                 'Content' => NavigationGroup::make('Content'),
+                NavigationGroup::make('Marketing'),
                 NavigationGroup::make('Integrations'),
                 NavigationGroup::make('Monitoring'),
                 NavigationGroup::make('Reports'),

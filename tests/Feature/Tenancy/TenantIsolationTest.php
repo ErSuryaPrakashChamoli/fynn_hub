@@ -9,6 +9,8 @@ use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
+use App\Models\AdAccount;
+use App\Models\AdSpendSnapshot;
 use App\Models\Asset;
 use App\Models\AssetCollection;
 use App\Models\ClientDocument;
@@ -28,6 +30,7 @@ use App\Models\ServiceAgreement;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Ads\AdPerformanceReport;
 use App\Services\Consent\ConsentLedger;
 use App\Services\Content\ContentWorkflow;
 use App\Services\Delivery\DeliveryPlanner;
@@ -307,4 +310,20 @@ it('does not open, list or change another organization\'s social accounts and po
 
     expect(fn () => app(PublishingEngine::class)->confirm($publication, $member, 'https://example.test/post'))->toThrow(ModelNotFoundException::class)
         ->and(TenantContext::run($this->other, fn () => $publication->fresh()->status))->toBe(PublicationStatus::AwaitingConfirmation);
+});
+
+it('does not show or count another organization\'s ad accounts, spend or leads', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, function (): AdAccount {
+        $account = AdAccount::factory()->create(['name' => 'Foreign ads']);
+        AdSpendSnapshot::factory()->create(['ad_account_id' => $account->id, 'campaign_name' => 'Foreign campaign']);
+
+        return $account;
+    });
+
+    $this->actingAs($member)->get(route('filament.admin.resources.ad-accounts.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign ads');
+    $this->actingAs($member)->get(route('filament.admin.resources.ad-accounts.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.pages.cost-per-lead', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign campaign');
+
+    expect(app(AdPerformanceReport::class)->campaigns(now()->subMonth()->toImmutable(), now()->toImmutable()))->toBeEmpty();
 });

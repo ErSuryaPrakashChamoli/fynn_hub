@@ -92,6 +92,8 @@ enum UserRole: string implements HasLabel
                 Permission::ManageContent,
                 Permission::ManageAssets,
                 Permission::ManageSocial,
+                Permission::ViewMarketing,
+                Permission::ManageMarketing,
             ],
             self::AccountManager => [
                 Permission::ViewLeads,
@@ -109,6 +111,8 @@ enum UserRole: string implements HasLabel
                 Permission::ApproveContent,
                 Permission::ManageAssets,
                 Permission::ManageSocial,
+                Permission::ViewMarketing,
+                Permission::ManageMarketing,
             ],
             self::Analyst => [
                 Permission::ViewLeads,
@@ -118,6 +122,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewClients,
                 Permission::ViewDelivery,
                 Permission::ViewContent,
+                Permission::ViewMarketing,
             ],
             self::Auditor => [
                 Permission::ViewLeads,
@@ -129,6 +134,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewClients,
                 Permission::ViewDelivery,
                 Permission::ViewContent,
+                Permission::ViewMarketing,
             ],
             self::Client => [
                 Permission::ViewLeads,

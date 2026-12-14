@@ -116,6 +116,22 @@ class MetaGraphClient
         return $this->request('POST', $instagramAccountId.'/media_publish', ['creation_id' => $creationId], $pageToken, 'instagram_publish_media');
     }
 
+    /**
+     * Daily campaign figures of an ad account (needs ads_read), one page of
+     * at most 500 rows; pass the previous page's `after` cursor for more.
+     */
+    public function adInsights(string $adAccountId, string $since, string $until, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $adAccountId.'/insights', array_filter([
+            'level' => 'campaign',
+            'time_increment' => 1,
+            'time_range' => json_encode(['since' => $since, 'until' => $until]),
+            'fields' => 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start',
+            'limit' => 500,
+            'after' => $after,
+        ], fn (mixed $value): bool => $value !== null), $token, 'ad_insights');
+    }
+
     public static function appSecretProof(string $token): string
     {
         return hash_hmac('sha256', $token, (string) config('fynnhub.meta.app_secret'));

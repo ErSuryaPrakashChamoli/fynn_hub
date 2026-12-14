@@ -650,7 +650,8 @@ administrator.
      For social publishing, also request `pages_manage_posts`,
      `instagram_basic` and `instagram_content_publish`. Comments and
      mentions later need `pages_read_user_content` and
-     `instagram_manage_comments`.
+     `instagram_manage_comments`. To read ad spend, also request
+     `ads_read` (and give the system user access to each ad account).
   4. Add the **Webhooks** product, with object "Page", field "leadgen":
      - callback URL `https://<fynnhub-host>/api/webhooks/meta`;
      - verify token = FynnHub's `META_WEBHOOK_VERIFY_TOKEN`.

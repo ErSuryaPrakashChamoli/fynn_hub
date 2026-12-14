@@ -18,6 +18,7 @@ Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/K
 Schedule::command('fynnhub:plan-deliverables')->monthlyOn(1, '06:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:client-renewals')->dailyAt('07:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:asset-rights')->dailyAt('07:45')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:ads-sync')->dailyAt('06:45')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:social-sync')->dailyAt('05:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:prune')->dailyAt('02:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
