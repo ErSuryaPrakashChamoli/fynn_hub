@@ -233,7 +233,7 @@ return [
         ],
         'long-running' => [
             'connection' => 'redis-long',
-            'queue' => ['sync', 'monitoring', 'imports'],
+            'queue' => ['sync', 'monitoring', 'imports', 'assets'],
             'balance' => 'simple',
             'maxProcesses' => 1,
             'maxTime' => 0,

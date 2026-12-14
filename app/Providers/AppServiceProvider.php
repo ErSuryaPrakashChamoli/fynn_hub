@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Enums\Permission;
 use App\Models\ApiClient;
 use App\Models\User;
+use App\Services\Content\Scanning\ClamAvScanner;
+use App\Services\Content\Scanning\DisabledScanner;
+use App\Services\Content\Scanning\MalwareScanner;
 use App\Services\Distribution\RandomSource;
 use App\Services\Distribution\SecureRandomSource;
 use App\Services\Lms\LmsClient;
@@ -26,6 +29,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(LmsClient::class, TenantLmsClient::class);
         $this->app->bind(RandomSource::class, SecureRandomSource::class);
+        $this->app->bind(MalwareScanner::class, fn (): MalwareScanner => config('fynnhub.assets.scanner') === 'clamav'
+            ? new ClamAvScanner(
+                (string) config('fynnhub.assets.clamav.socket'),
+                (int) config('fynnhub.assets.clamav.timeout_seconds'),
+                (int) config('fynnhub.assets.clamav.chunk_bytes'),
+            )
+            : new DisabledScanner);
     }
 
     /**

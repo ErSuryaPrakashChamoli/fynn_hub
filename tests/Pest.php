@@ -5,6 +5,8 @@ use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
 use App\Models\IntegrationConnection;
 use App\Models\LeadSource;
+use App\Services\Content\Scanning\MalwareScanner;
+use App\Services\Content\Scanning\ScanResult;
 use App\Services\Security\ApiClientIssuer;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Security\RequestSigner;
@@ -153,4 +155,20 @@ function connectWebsite(string $url, array $attributes = []): IntegrationConnect
         'credentials' => ['api_key' => $attributes['api_key'] ?? 'website-key', 'signing_secret' => $attributes['signing_secret'] ?? 'website-secret'],
         'is_enabled' => $attributes['is_enabled'] ?? true,
     ]);
+}
+
+/**
+ * Answer every malware scan with the given verdict, as a scanner would.
+ */
+function scansAs(ScanResult $result): void
+{
+    app()->instance(MalwareScanner::class, new class($result) implements MalwareScanner
+    {
+        public function __construct(private ScanResult $result) {}
+
+        public function scan(string $disk, string $path): ScanResult
+        {
+            return $this->result;
+        }
+    });
 }

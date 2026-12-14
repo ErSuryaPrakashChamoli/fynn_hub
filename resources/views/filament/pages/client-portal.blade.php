@@ -112,6 +112,14 @@
         </x-filament::section>
     @endforeach
 
+    @php($contentAwaiting = $this->contentAwaitingApproval())
+
+    @if ($contentAwaiting !== null)
+        <x-filament::section heading="Content for your approval" :description="$contentAwaiting === 0 ? 'Nothing waiting for you' : $contentAwaiting.' waiting for your decision'">
+            <x-filament::button tag="a" :href="$this->contentUrl()" :color="$contentAwaiting > 0 ? 'primary' : 'gray'" icon="heroicon-o-pencil-square">Review content</x-filament::button>
+        </x-filament::section>
+    @endif
+
     <x-filament::section heading="Requests" :description="$this->openRequests().' open'">
         <div class="flex flex-wrap gap-3">
             <x-filament::button tag="a" :href="$this->newRequestUrl()" icon="heroicon-o-plus">New request</x-filament::button>

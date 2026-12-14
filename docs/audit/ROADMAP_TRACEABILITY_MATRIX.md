@@ -6,7 +6,7 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 5 (services and delivery), 2026-12-14.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 6 (content studio and asset library), 2026-12-14.
 
 ## Domain 1 — SaaS platform foundation
 
@@ -60,10 +60,10 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 5 (services and deli
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P4-01 | Ideas, briefs, editorial calendar, assignments | None | Missing | — | Content items with production state machine | — |
-| P4-02 | Internal review, client approval, version history | None | Missing | — | Approval steps; versions | — |
-| P4-03 | Digital asset management (versions, metadata, tags, collections, rights, expiry) | None | Missing | — | Assets on object storage | — |
-| P4-04 | Upload security and malware scanning | None | Missing | No scanner installed | Scanner adapter (ClamAV); quarantine until clean | — |
+| P4-01 | Ideas, briefs, editorial calendar, assignments | `ContentItem` per client (brand, format, target platforms, objective, brief, planned publication, draft due, producer, reviewer, link to a deliverable); stages Idea → Briefed → In production → Internal review → Client review → Approved, with Changes requested and Archived; Content → Calendar (month grid by planned day, unscheduled list); content tab on the client profile; `ContentStudio` plan feature | Complete and verified | — | Keep | `ContentWorkflowTest`, `ContentItemResourceTest`, `TenantIsolationTest` |
+| P4-02 | Internal review, client approval, version history | `ContentWorkflow` (row-locked, audited stage moves); every submission an unchanged `ContentVersion` (copy, assets, what changed); internal review by content approvers, then the client's decision in the portal (or recorded on its behalf); `ContentReview` trail with comments (changes need a reason); clients never see internal reviews; approval delivers the linked deliverable; panel + email notifications | Complete and verified | — | Keep | `ContentWorkflowTest`, `ContentItemResourceTest` |
+| P4-03 | Digital asset management (versions, metadata, tags, collections, rights, expiry) | `Asset` per client (brand, tags, description, usage rights, holder, licence, rights expiry, shared with client) with `AssetVersion` files (checksum, size, dimensions, uploader); collections; private disk (`FLI_ASSETS_DISK`, S3 in production); short-lived previews; audited downloads; duplicate-file warning; archive instead of delete; daily rights alert (`fynnhub:asset-rights`); expired or archived assets cannot enter new content; clients see shared assets only | Complete and verified | — | Keep | `AssetLibraryTest`, `AssetResourceTest`, `AssetRightsMonitorTest`, `TenantIsolationTest` |
+| P4-04 | Upload security and malware scanning | Extension allow-list, refusal of files that could run (HTML, SVG, scripts, executables) whatever their name, size limit, random storage names; `MalwareScanner` with a ClamAV adapter (clamd INSTREAM, works with cloud disks) on queue `assets`; every version quarantined until clean, infected files deleted with a critical alert, failed scans retried then alerted; `fynnhub:assets-rescan` | Implemented but unverified | No ClamAV on this machine: verified with the protocol over a socket pair, not a live clamd (H1). Client documents (Phase 4) are not scanned yet | Install clamd on the host (H1); scan client documents in Phase 14 | `ClamAvScannerTest`, `AssetLibraryTest` |
 
 ## Domain 5 — Social media management
 

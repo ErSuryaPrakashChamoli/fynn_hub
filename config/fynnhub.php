@@ -109,6 +109,37 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Content studio and asset library
+    |--------------------------------------------------------------------------
+    |
+    | Asset files live on a private disk (S3-compatible in production) and
+    | are quarantined until a malware scan passes. Without a scanner
+    | ('none'), files stay quarantined unless FLI_ASSETS_ALLOW_UNSCANNED is
+    | true. clamd's StreamMaxLength must be at least max_asset_kilobytes.
+    |
+    */
+
+    'assets' => [
+        'disk' => env('FLI_ASSETS_DISK', 'local'),
+        'directory' => 'assets',
+        'max_asset_kilobytes' => (int) env('FLI_ASSET_MAX_KB', 102_400),
+        'allowed_extensions' => [
+            'jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a',
+            'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'psd', 'ai', 'eps', 'indd',
+        ],
+        'scanner' => env('FLI_ASSET_SCANNER', 'none'),
+        'allow_unscanned' => (bool) env('FLI_ASSETS_ALLOW_UNSCANNED', false),
+        'clamav' => [
+            'socket' => env('FLI_CLAMAV_SOCKET', 'unix:///var/run/clamav/clamd.ctl'),
+            'timeout_seconds' => (int) env('FLI_CLAMAV_TIMEOUT', 120),
+            'chunk_bytes' => 1_048_576,
+        ],
+        'rights_notice_days' => 14,
+        'preview_minutes' => 10,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Machine-to-machine API security
     |--------------------------------------------------------------------------
     */

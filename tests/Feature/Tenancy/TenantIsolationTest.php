@@ -8,10 +8,13 @@ use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
+use App\Models\Asset;
+use App\Models\AssetCollection;
 use App\Models\ClientDocument;
 use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
+use App\Models\ContentItem;
 use App\Models\Deliverable;
 use App\Models\Lead;
 use App\Models\LeadImport;
@@ -23,6 +26,7 @@ use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Consent\ConsentLedger;
+use App\Services\Content\ContentWorkflow;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
@@ -266,4 +270,21 @@ it('does not open or plan another organization\'s agreements and deliverables', 
 
     expect(fn () => app(DeliveryPlanner::class)->planMonth($agreement, now()))->toThrow(ModelNotFoundException::class)
         ->and(app(DeliveryReport::class)->byClient(now()))->toBeEmpty();
+});
+
+it('does not open another organization\'s content, assets or collections', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$item, $asset] = TenantContext::run($this->other, fn (): array => [
+        ContentItem::factory()->create(['title' => 'Foreign content']),
+        Asset::factory()->withVersion()->create(['title' => 'Foreign asset']),
+        AssetCollection::factory()->create(['name' => 'Foreign collection']),
+    ]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.content-items.view', ['tenant' => $this->organization, 'record' => $item]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.assets.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign asset');
+    $this->actingAs($member)->get(route('filament.admin.resources.assets.view', ['tenant' => $this->organization, 'record' => $asset]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.asset-collections.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign collection');
+    $this->actingAs($member)->get(route('filament.admin.pages.content-calendar', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign content');
+
+    expect(fn () => app(ContentWorkflow::class)->submit($item, $member, 'Copy', []))->toThrow(ModelNotFoundException::class);
 });

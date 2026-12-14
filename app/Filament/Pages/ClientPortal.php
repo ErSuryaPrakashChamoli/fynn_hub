@@ -2,14 +2,17 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\ContentStage;
 use App\Enums\DeliverableStatus;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\ContentItems\ContentItemResource;
 use App\Filament\Resources\Deliverables\DeliverableResource;
 use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
 use App\Models\ClientDocument;
 use App\Models\ClientRequest;
+use App\Models\ContentItem;
 use App\Models\Workspace;
 use App\Services\Clients\ClientOnboarding;
 use App\Services\Delivery\DeliveryReport;
@@ -100,6 +103,24 @@ class ClientPortal extends Page implements HasTable
             'workspace_id' => ['value' => $workspace->getKey()],
             'status' => ['values' => [DeliverableStatus::Completed->value]],
         ]]);
+    }
+
+    /**
+     * Content waiting for the client's decision, when the plan includes the
+     * content studio.
+     */
+    public function contentAwaitingApproval(): ?int
+    {
+        if (! app(Entitlements::class)->allows(Feature::ContentStudio)) {
+            return null;
+        }
+
+        return ContentItem::query()->where('stage', ContentStage::ClientReview)->count();
+    }
+
+    public function contentUrl(): string
+    {
+        return ContentItemResource::getUrl('index').'?'.http_build_query(['filters' => ['stage' => ['values' => [ContentStage::ClientReview->value]]]]);
     }
 
     public function openRequests(): int

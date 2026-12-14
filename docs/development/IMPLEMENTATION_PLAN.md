@@ -10,7 +10,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 3 | Lead intelligence completion (**done**) | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
 | 4 | Agency and client management (**done**) | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
 | 5 | Services and delivery (**done**) | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
-| 6 | Content studio and DAM | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
+| 6 | Content studio and DAM (**done**; FFmpeg renditions move to 7 with the video pipeline) | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
 | 7 | Social publishing | Account capability registry, variants, scheduler and publisher with confirmation, insights | 6 | Platform app approvals (Meta, LinkedIn, Google…) |
 | 8 | Paid ads, SEO, website/CRO | Ad account sync, spend snapshots, CPL/CPQL, SEO projects, Search Console/GA4, UTM builder | 1 | Provider credentials |
 | 9 | CRM/LMS integration go-live | Fynn-ON adapter verified against the real LMS API, sales feedback, reconciliation | 1, 2 | L1–L8 |
@@ -73,4 +73,14 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 4. **Revisions are counted, not blocked.** Every request for changes increments the count; one beyond the agreement's limit is still accepted but flagged to the team as likely chargeable.
 5. **Delivered means approved or published.** Dashboards compare the month's commitments with delivered work, and show in-progress, awaiting-approval, overdue and remaining counts per client, plus each team member's outstanding and overdue work. Resource allocation is the agreement's team (hours per month) and this workload view; utilisation and profitability need time tracking and belong to finance (Phase 12).
 6. **A plan feature, not a mode.** Services and delivery come with the `ServiceDelivery` feature (Agency and Enterprise plans) and work for agencies (per client) and direct businesses (per brand).
+
+## Phase 6 design decisions
+
+1. **Production and publishing are separate.** Content moves Idea → Briefed → In production → Internal review → Client review → Approved; publishing to channels (Phase 7) starts only from approved content and has its own state machine.
+2. **A submission is a version.** Submitting the draft stores an unchanged version with the copy, the assets used and what changed; review decisions point at the version they judged. Sending work back requires a reason. Clients see their content only once it is put in front of them, and never the agency's internal review.
+3. **Approval delivers.** Content linked to a deliverable moves the deliverable to in progress when production starts and to approved when the content is approved, through the deliverable state machine, so the client is not asked twice.
+4. **Files are guilty until scanned.** Every uploaded file is a version that stays quarantined (never served, never usable in content) until the malware scanner calls it clean. Infected files are deleted and raise a critical alert; unanswered scans are retried, then alerted. Without a scanner, files stay quarantined unless the operator explicitly allows unscanned files. Files that could run in a browser or on a computer are refused whatever their extension.
+5. **The scanner is an adapter.** ClamAV is spoken to over its INSTREAM socket protocol, so cloud disks work and clamd needs no file-system access; another scanner only needs the `MalwareScanner` interface.
+6. **Rights are enforced, not just recorded.** Assets carry their usage basis, holder, licence and expiry; a daily alert lists what is about to expire; expired or archived assets cannot be put into new content, and existing content keeps its history.
+7. **Assets are archived, never deleted.** Versions and approved content keep pointing at the files they used.
 

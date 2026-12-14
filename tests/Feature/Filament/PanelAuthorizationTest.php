@@ -38,6 +38,7 @@ dataset('panel pages', [
     'service catalogue' => ['filament.admin.resources.services.index', Permission::ManageServices],
     'service agreements' => ['filament.admin.resources.service-agreements.index', Permission::ViewDelivery],
     'delivery dashboard' => ['filament.admin.pages.delivery-dashboard', Permission::ViewDelivery],
+    'asset collections' => ['filament.admin.resources.asset-collections.index', Permission::ViewContent],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {

@@ -117,6 +117,35 @@ class DeliveryTracker
         $this->transition($deliverable, $deliverable->assigned_to_user_id === null ? DeliverableStatus::Planned : DeliverableStatus::Assigned, $actor, ['cancelled_at' => null, 'cancel_reason' => null]);
     }
 
+    /**
+     * Production of the deliverable's content started: it is in progress.
+     */
+    public function startFromContent(Deliverable $deliverable, User $actor): void
+    {
+        if (in_array($deliverable->status, [DeliverableStatus::Planned, DeliverableStatus::Assigned], true)) {
+            $this->transition($deliverable, DeliverableStatus::InProgress, $actor, [], ['via' => 'content']);
+        }
+    }
+
+    /**
+     * The deliverable's content was approved: the deliverable is delivered
+     * through the normal workflow, without asking the client a second time.
+     */
+    public function deliverFromContent(Deliverable $deliverable, User $actor): void
+    {
+        if (in_array($deliverable->status, [DeliverableStatus::Planned, DeliverableStatus::Assigned], true)) {
+            $this->transition($deliverable, DeliverableStatus::InProgress, $actor, [], ['via' => 'content']);
+        }
+
+        if ($deliverable->status === DeliverableStatus::InProgress) {
+            $this->transition($deliverable, DeliverableStatus::Completed, $actor, ['completed_at' => now()], ['via' => 'content']);
+        }
+
+        if ($deliverable->status === DeliverableStatus::Completed) {
+            $this->transition($deliverable, DeliverableStatus::Approved, $actor, ['approved_at' => now(), 'approved_by_user_id' => $actor->getKey()], ['via' => 'content']);
+        }
+    }
+
     public function isClient(User $user): bool
     {
         return $user->hasPermission(Permission::UseClientPortal);

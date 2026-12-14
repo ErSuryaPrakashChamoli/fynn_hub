@@ -11,6 +11,7 @@ use App\Filament\Resources\Workspaces\RelationManagers\ActivitiesRelationManager
 use App\Filament\Resources\Workspaces\RelationManagers\AgreementsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\BrandsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\ContactsRelationManager;
+use App\Filament\Resources\Workspaces\RelationManagers\ContentItemsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\DeliverablesRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\OnboardingTasksRelationManager;
@@ -176,6 +177,7 @@ class WorkspaceResource extends Resource
             'accounts' => AccountsRelationManager::class,
             'services' => AgreementsRelationManager::class,
             'deliverables' => DeliverablesRelationManager::class,
+            'content' => ContentItemsRelationManager::class,
             'documents' => DocumentsRelationManager::class,
             'requests' => RequestsRelationManager::class,
             'communications' => ActivitiesRelationManager::class,
