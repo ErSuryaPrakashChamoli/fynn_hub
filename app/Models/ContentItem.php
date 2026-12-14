@@ -119,4 +119,20 @@ class ContentItem extends Model
     {
         return $this->hasMany(ContentReview::class);
     }
+
+    /**
+     * @return HasMany<ContentVariant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ContentVariant::class);
+    }
+
+    /**
+     * @return HasMany<Publication, $this>
+     */
+    public function publications(): HasMany
+    {
+        return $this->hasMany(Publication::class);
+    }
 }

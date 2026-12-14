@@ -4,6 +4,7 @@ use App\Enums\ApiClientKind;
 use App\Enums\ConsentPurpose;
 use App\Enums\ImportStatus;
 use App\Enums\OperatingMode;
+use App\Enums\PublicationStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
@@ -22,7 +23,9 @@ use App\Models\LeadSource;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Prospect;
+use App\Models\Publication;
 use App\Models\ServiceAgreement;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Consent\ConsentLedger;
@@ -35,6 +38,7 @@ use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Security\IssuedCredentials;
+use App\Services\Social\PublishingEngine;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
 use Database\Seeders\LeadSourceSeeder;
@@ -287,4 +291,20 @@ it('does not open another organization\'s content, assets or collections', funct
     $this->actingAs($member)->get(route('filament.admin.pages.content-calendar', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign content');
 
     expect(fn () => app(ContentWorkflow::class)->submit($item, $member, 'Copy', []))->toThrow(ModelNotFoundException::class);
+});
+
+it('does not open, list or change another organization\'s social accounts and posts', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$account, $publication] = TenantContext::run($this->other, function (): array {
+        $account = SocialAccount::factory()->create(['name' => 'Foreign account']);
+
+        return [$account, Publication::factory()->create(['social_account_id' => $account->id, 'status' => PublicationStatus::AwaitingConfirmation])];
+    });
+
+    $this->actingAs($member)->get(route('filament.admin.resources.social-accounts.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign account');
+    $this->actingAs($member)->get(route('filament.admin.resources.social-accounts.edit', ['tenant' => $this->organization, 'record' => $account]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.publications.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign account');
+
+    expect(fn () => app(PublishingEngine::class)->confirm($publication, $member, 'https://example.test/post'))->toThrow(ModelNotFoundException::class)
+        ->and(TenantContext::run($this->other, fn () => $publication->fresh()->status))->toBe(PublicationStatus::AwaitingConfirmation);
 });

@@ -75,6 +75,47 @@ class MetaGraphClient
         return $this->request('POST', $pageId.'/subscribed_apps', ['subscribed_fields' => 'leadgen'], $pageToken, 'subscribe_page');
     }
 
+    /**
+     * Read fields of a Graph node (a Page, an Instagram account, a post).
+     */
+    public function node(string $id, string $fields, string $token, string $operation = 'node'): RemoteResponse
+    {
+        return $this->request('GET', $id, ['fields' => $fields], $token, $operation);
+    }
+
+    /**
+     * A text or link post on a Page (needs pages_manage_posts).
+     */
+    public function publishPagePost(string $pageId, string $message, ?string $link, string $pageToken): RemoteResponse
+    {
+        return $this->request('POST', $pageId.'/feed', array_filter(['message' => $message, 'link' => $link], fn (?string $value): bool => filled($value)), $pageToken, 'publish_page_post');
+    }
+
+    /**
+     * A photo post on a Page; Meta fetches the image from the URL.
+     */
+    public function publishPagePhoto(string $pageId, string $imageUrl, string $caption, string $pageToken): RemoteResponse
+    {
+        return $this->request('POST', $pageId.'/photos', ['url' => $imageUrl, 'caption' => $caption], $pageToken, 'publish_page_photo');
+    }
+
+    /**
+     * Step one of an Instagram post: a media container for an image the
+     * platform fetches from the URL (needs instagram_content_publish).
+     */
+    public function createInstagramMedia(string $instagramAccountId, string $imageUrl, string $caption, string $pageToken): RemoteResponse
+    {
+        return $this->request('POST', $instagramAccountId.'/media', ['image_url' => $imageUrl, 'caption' => $caption], $pageToken, 'instagram_create_media');
+    }
+
+    /**
+     * Step two: publish the container.
+     */
+    public function publishInstagramMedia(string $instagramAccountId, string $creationId, string $pageToken): RemoteResponse
+    {
+        return $this->request('POST', $instagramAccountId.'/media_publish', ['creation_id' => $creationId], $pageToken, 'instagram_publish_media');
+    }
+
     public static function appSecretProof(string $token): string
     {
         return hash_hmac('sha256', $token, (string) config('fynnhub.meta.app_secret'));

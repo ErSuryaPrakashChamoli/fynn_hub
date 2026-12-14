@@ -9,14 +9,20 @@ use Throwable;
 
 /**
  * Records the metadata of outbound HTTP calls for monitoring. Query values
- * that carry credentials are removed from the stored URL.
+ * that carry credentials or signed media links are removed from the stored
+ * URL, and post text is shortened.
  */
 class HttpCallLogger
 {
     /**
      * @var list<string>
      */
-    private const array SecretParameters = ['access_token', 'appsecret_proof', 'input_token', 'client_secret', 'fb_exchange_token'];
+    private const array SecretParameters = ['access_token', 'appsecret_proof', 'input_token', 'client_secret', 'fb_exchange_token', 'url', 'image_url', 'video_url'];
+
+    /**
+     * @var list<string>
+     */
+    private const array TextParameters = ['message', 'caption'];
 
     public function record(Integration $integration, string $operation, string $method, string $url, ?int $status, int $durationMs, bool $successful, ?string $error = null): void
     {
@@ -49,6 +55,12 @@ class HttpCallLogger
         foreach (self::SecretParameters as $parameter) {
             if (array_key_exists($parameter, $query)) {
                 $query[$parameter] = 'REDACTED';
+            }
+        }
+
+        foreach (self::TextParameters as $parameter) {
+            if (is_string($query[$parameter] ?? null)) {
+                $query[$parameter] = Str::limit($query[$parameter], 100);
             }
         }
 

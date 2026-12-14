@@ -3,20 +3,33 @@
 namespace App\Filament\Resources\ContentItems\Actions;
 
 use App\Enums\ContentStage;
+use App\Enums\Feature;
 use App\Enums\Permission;
+use App\Enums\PublicationStatus;
 use App\Enums\ReviewDecision;
+use App\Enums\SocialAccountStatus;
+use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Support\DomainRules;
 use App\Filament\Support\TeamMembers;
 use App\Models\Asset;
 use App\Models\ContentItem;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Content\ContentWorkflow;
+use App\Services\Platform\Entitlements;
+use App\Services\Social\PublicationScheduler;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The content workflow as panel actions. Each appears only in the stage
@@ -37,6 +50,7 @@ class ContentActions
             self::requestChangesInternally(),
             self::approveForClient(),
             self::requestChangesForClient(),
+            self::schedule(),
             self::archive(),
             self::restore(),
         ];
@@ -170,6 +184,69 @@ class ContentActions
             ));
     }
 
+    /**
+     * Schedules approved content to the client's social accounts, one post
+     * per account, all or none.
+     */
+    public static function schedule(): Action
+    {
+        return Action::make('schedule')
+            ->label('Schedule posts')
+            ->icon(Heroicon::OutlinedCalendarDays)
+            ->color('primary')
+            ->authorize('publish')
+            ->visible(fn (ContentItem $record): bool => $record->stage === ContentStage::Approved && app(Entitlements::class)->allows(Feature::SocialPublishing))
+            ->modalWidth('4xl')
+            ->modalDescription(fn (): string => 'Times are in '.PublicationResource::timezone().'. Adapted copy is posted as written; it is not sent for approval again.')
+            ->fillForm(fn (ContentItem $record): array => ['targets' => self::defaultTargets($record)])
+            ->schema(fn (ContentItem $record): array => [
+                Repeater::make('targets')
+                    ->hiddenLabel()
+                    ->schema([
+                        Select::make('social_account_id')
+                            ->label('Account')
+                            ->options(fn (): array => self::accountOptions($record))
+                            ->required()
+                            ->distinct(),
+                        DateTimePicker::make('scheduled_for')
+                            ->label('Post at')
+                            ->timezone(PublicationResource::timezone())
+                            ->seconds(false)
+                            ->required(),
+                        Textarea::make('body')
+                            ->label('Adapted copy')
+                            ->placeholder('Empty: the approved copy')
+                            ->rows(3)
+                            ->maxLength(20000)
+                            ->columnSpanFull(),
+                        Select::make('asset_ids')
+                            ->label('Adapted assets')
+                            ->placeholder('Empty: the approved assets')
+                            ->multiple()
+                            ->options(fn (): array => self::assetOptions($record)),
+                        TextInput::make('link_url')->label('Link')->url()->maxLength(500),
+                    ])
+                    ->columns(2)
+                    ->minItems(1)
+                    ->maxItems(20)
+                    ->addActionLabel('Add an account'),
+            ])
+            ->action(function (ContentItem $record, array $data): void {
+                $count = DomainRules::attempt(fn (): int => DB::transaction(function () use ($record, $data): int {
+                    foreach ($data['targets'] as $target) {
+                        $account = SocialAccount::query()->where('workspace_id', $record->workspace_id)->whereKey($target['social_account_id'] ?? null)->first()
+                            ?? throw ValidationException::withMessages(['social_account_id' => 'Choose an account of this client.']);
+
+                        app(PublicationScheduler::class)->schedule($record, $account, Carbon::parse($target['scheduled_for']), $target, self::user());
+                    }
+
+                    return count($data['targets']);
+                }));
+
+                Notification::make()->title($count === 1 ? '1 post scheduled' : "{$count} posts scheduled")->success()->send();
+            });
+    }
+
     public static function archive(): Action
     {
         return Action::make('archive')
@@ -189,6 +266,53 @@ class ContentActions
             ->authorize('update')
             ->visible(fn (ContentItem $record): bool => $record->stage === ContentStage::Archived)
             ->action(fn (ContentItem $record) => self::run(fn () => self::workflow()->restore($record, self::user()), 'Restored'));
+    }
+
+    /**
+     * One row per active account of the client not yet holding this
+     * version, at the planned day's 10:00 (or an hour from now).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function defaultTargets(ContentItem $record): array
+    {
+        $timezone = PublicationResource::timezone();
+        $planned = $record->planned_publish_on === null ? null : Carbon::parse($record->planned_publish_on->toDateString().' 10:00', $timezone);
+        $at = ($planned !== null && $planned->isFuture() ? $planned : now()->addHour()->startOfHour())->utc()->format('Y-m-d H:i:s');
+        $taken = $record->publications()->where('content_version', $record->current_version)->whereIn('status', PublicationStatus::live())->pluck('social_account_id')->all();
+
+        $targets = SocialAccount::query()
+            ->where('workspace_id', $record->workspace_id)
+            ->where('status', SocialAccountStatus::Active)
+            ->whereKeyNot($taken)
+            ->orderBy('name')
+            ->pluck('id')
+            ->map(fn (int $id): array => ['social_account_id' => $id, 'scheduled_for' => $at])
+            ->all();
+
+        return $targets === [] ? [['scheduled_for' => $at]] : array_values($targets);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function accountOptions(ContentItem $record): array
+    {
+        return SocialAccount::query()
+            ->where('workspace_id', $record->workspace_id)
+            ->where('status', SocialAccountStatus::Active)
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (SocialAccount $account): array => [$account->getKey() => "{$account->name} · {$account->platform->getLabel()} · {$account->publisher->getLabel()}"])
+            ->all();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function assetOptions(ContentItem $record): array
+    {
+        return Asset::query()->where('workspace_id', $record->workspace_id)->usable()->orderBy('title')->pluck('title', 'id')->all();
     }
 
     private static function run(callable $operation, string $title): void

@@ -21,6 +21,7 @@ enum Feature: string implements HasLabel
     case AgencyCrm = 'agency_crm';
     case ServiceDelivery = 'service_delivery';
     case ContentStudio = 'content_studio';
+    case SocialPublishing = 'social_publishing';
 
     public function getLabel(): string
     {
@@ -36,6 +37,7 @@ enum Feature: string implements HasLabel
             self::AgencyCrm => 'Agency CRM (prospects pipeline)',
             self::ServiceDelivery => 'Services and delivery tracking',
             self::ContentStudio => 'Content studio and asset library',
+            self::SocialPublishing => 'Social publishing',
         };
     }
 }

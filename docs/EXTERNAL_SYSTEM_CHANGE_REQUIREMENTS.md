@@ -647,6 +647,10 @@ administrator.
   2. Complete business verification.
   3. Request **Advanced Access** through App Review for `leads_retrieval`,
      `pages_show_list`, `pages_read_engagement` and `pages_manage_metadata`.
+     For social publishing, also request `pages_manage_posts`,
+     `instagram_basic` and `instagram_content_publish`. Comments and
+     mentions later need `pages_read_user_content` and
+     `instagram_manage_comments`.
   4. Add the **Webhooks** product, with object "Page", field "leadgen":
      - callback URL `https://<fynnhub-host>/api/webhooks/meta`;
      - verify token = FynnHub's `META_WEBHOOK_VERIFY_TOKEN`.
@@ -678,5 +682,8 @@ administrator.
   - FynnHub side implemented: webhook with signature check, Graph API
     fetch with `appsecret_proof`, mapping, page discovery and subscription,
     token checks, backfill.
+  - Publishing implemented: Facebook text, link and photo posts; Instagram
+    photo posts; daily account checks of permissions and token expiry;
+    engagement refresh.
   - Tested with simulated webhooks and faked Graph API responses.
   - **Never run against Meta.**

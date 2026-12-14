@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'organization_id', 'asset_id', 'number', 'disk', 'path', 'original_name', 'mime_type', 'size', 'sha256', 'width', 'height',
-    'scan_status', 'scanned_at', 'scan_detail', 'notes', 'uploaded_by_user_id',
+    'duration_ms', 'codec', 'probed_at', 'scan_status', 'scanned_at', 'scan_detail', 'notes', 'uploaded_by_user_id',
 ])]
 #[Hidden(['disk', 'path'])]
 class AssetVersion extends Model
@@ -35,6 +35,8 @@ class AssetVersion extends Model
             'size' => 'integer',
             'width' => 'integer',
             'height' => 'integer',
+            'duration_ms' => 'integer',
+            'probed_at' => 'datetime',
             'scan_status' => AssetScanStatus::class,
             'scanned_at' => 'datetime',
         ];
@@ -43,6 +45,11 @@ class AssetVersion extends Model
     public function isUsable(): bool
     {
         return $this->scan_status->isUsable();
+    }
+
+    public function isVideo(): bool
+    {
+        return str_starts_with((string) $this->mime_type, 'video/');
     }
 
     public function isImage(): bool

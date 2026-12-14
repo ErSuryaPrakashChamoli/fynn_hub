@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('fynnhub:deliveries-relay')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:distribution-expire-pools')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-release-held')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:publish-due')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
@@ -17,5 +18,6 @@ Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/K
 Schedule::command('fynnhub:plan-deliverables')->monthlyOn(1, '06:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:client-renewals')->dailyAt('07:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:asset-rights')->dailyAt('07:45')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:social-sync')->dailyAt('05:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:prune')->dailyAt('02:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('horizon:snapshot')->everyFiveMinutes();

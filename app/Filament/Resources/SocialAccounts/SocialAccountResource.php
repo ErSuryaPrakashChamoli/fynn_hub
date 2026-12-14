@@ -1,0 +1,238 @@
+<?php
+
+namespace App\Filament\Resources\SocialAccounts;
+
+use App\Enums\Feature;
+use App\Enums\PublisherKind;
+use App\Enums\SocialAccountStatus;
+use App\Enums\SocialPlatform;
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\SocialAccounts\Pages\CreateSocialAccount;
+use App\Filament\Resources\SocialAccounts\Pages\EditSocialAccount;
+use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
+use App\Filament\Support\DomainRules;
+use App\Models\MetaPage;
+use App\Models\SocialAccount;
+use App\Models\User;
+use App\Services\Platform\Entitlements;
+use App\Services\Social\SocialAccountManager;
+use App\Support\Tenancy\TenantContext;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
+use UnitEnum;
+
+/**
+ * The places each client's content is posted: posted by hand, or
+ * automatically through a connected Meta Page (Facebook and Instagram).
+ * Automatic accounts are checked daily; one that cannot post needs
+ * attention and raises an alert.
+ */
+class SocialAccountResource extends Resource
+{
+    protected static ?string $model = SocialAccount::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAtSymbol;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Content';
+
+    protected static ?int $navigationSort = 6;
+
+    protected static ?string $navigationLabel = 'Social accounts';
+
+    protected static ?string $modelLabel = 'social account';
+
+    public static function canAccess(): bool
+    {
+        return app(Entitlements::class)->allows(Feature::SocialPublishing) && parent::canAccess();
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                    ->required()
+                    ->in(fn (): array => array_keys(ClientRequestResource::workspaceOptions()))
+                    ->live()
+                    ->disabledOn('edit'),
+                Select::make('platform')
+                    ->options(SocialPlatform::class)
+                    ->required()
+                    ->live()
+                    ->disabledOn('edit'),
+                Select::make('publisher')
+                    ->label('Posted')
+                    ->options(fn (Get $get): array => self::publisherOptions($get('platform')))
+                    ->default(PublisherKind::Manual->value)
+                    ->required()
+                    ->live()
+                    ->disabledOn('edit')
+                    ->helperText('Automatic posting needs a Meta Page connected to this client.'),
+                Select::make('meta_page_id')
+                    ->label('Meta Page')
+                    ->options(fn (Get $get): array => self::pageOptions($get('workspace_id'), $get('platform')))
+                    ->visible(fn (Get $get): bool => self::isAutomatic($get('publisher')))
+                    ->required(fn (Get $get): bool => self::isAutomatic($get('publisher')))
+                    ->disabledOn('edit'),
+                TextInput::make('name')->required()->maxLength(150)->helperText('How the team recognises it, e.g. "Acme Instagram".'),
+                TextInput::make('handle')->maxLength(150)->prefix('@'),
+                TextInput::make('external_id')
+                    ->label('Profile link or id')
+                    ->maxLength(255)
+                    ->visible(fn (Get $get): bool => ! self::isAutomatic($get('publisher')))
+                    ->disabledOn('edit'),
+                TextInput::make('daily_limit')
+                    ->label('Posts per day at most')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(100)
+                    ->helperText('Empty: the platform\'s own limit.'),
+            ])
+            ->columns(2);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn ($query) => $query->with('workspace'))
+            ->defaultSort('name')
+            ->columns([
+                TextColumn::make('name')->searchable()->description(fn (SocialAccount $record): ?string => filled($record->handle) ? '@'.$record->handle : null),
+                TextColumn::make('workspace.name')->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace'),
+                TextColumn::make('platform')->badge(),
+                TextColumn::make('publisher')->label('Posted')->badge(),
+                TextColumn::make('status')->badge()->description(fn (SocialAccount $record): ?string => $record->last_error),
+                TextColumn::make('last_checked_at')->label('Checked')->since()->placeholder('—'),
+            ])
+            ->filters([
+                SelectFilter::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions()),
+                SelectFilter::make('platform')->options(SocialPlatform::class),
+                SelectFilter::make('status')->options(SocialAccountStatus::class),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                ActionGroup::make([
+                    self::checkAction(),
+                    self::disableAction(),
+                    self::enableAction(),
+                ]),
+            ]);
+    }
+
+    public static function checkAction(): Action
+    {
+        return Action::make('check')
+            ->label('Check now')
+            ->icon(Heroicon::OutlinedSignal)
+            ->authorize('update')
+            ->visible(fn (SocialAccount $record): bool => $record->status !== SocialAccountStatus::Disabled)
+            ->action(function (SocialAccount $record): void {
+                $status = app(SocialAccountManager::class)->check($record);
+                $notification = Notification::make()->title("{$record->name}: {$status->getLabel()}");
+
+                ($status === SocialAccountStatus::Active ? $notification->success() : $notification->warning()->body($record->last_error))->send();
+            });
+    }
+
+    public static function disableAction(): Action
+    {
+        return Action::make('disable')
+            ->icon(Heroicon::OutlinedPause)
+            ->color('gray')
+            ->authorize('update')
+            ->visible(fn (SocialAccount $record): bool => $record->status !== SocialAccountStatus::Disabled)
+            ->requiresConfirmation()
+            ->modalDescription('Posts already scheduled on it will fail until it is enabled again.')
+            ->action(function (SocialAccount $record): void {
+                DomainRules::attempt(fn () => app(SocialAccountManager::class)->disable($record, self::user()));
+                Notification::make()->title('Disabled')->success()->send();
+            });
+    }
+
+    public static function enableAction(): Action
+    {
+        return Action::make('enable')
+            ->icon(Heroicon::OutlinedPlay)
+            ->authorize('update')
+            ->visible(fn (SocialAccount $record): bool => $record->status === SocialAccountStatus::Disabled)
+            ->action(function (SocialAccount $record): void {
+                DomainRules::attempt(fn () => app(SocialAccountManager::class)->enable($record, self::user()));
+                Notification::make()->title("Enabled: {$record->refresh()->status->getLabel()}")->success()->send();
+            });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function publisherOptions(mixed $platform): array
+    {
+        $platform = $platform instanceof SocialPlatform ? $platform : SocialPlatform::tryFrom((string) $platform);
+        $kinds = $platform?->isMeta() === true ? PublisherKind::cases() : [PublisherKind::Manual];
+
+        return collect($kinds)->mapWithKeys(fn (PublisherKind $kind): array => [$kind->value => $kind->getLabel()])->all();
+    }
+
+    /**
+     * The client's connected Meta Pages; for Instagram, those with a linked
+     * Instagram account.
+     *
+     * @return array<int, string>
+     */
+    public static function pageOptions(mixed $workspaceId, mixed $platform): array
+    {
+        if (blank($workspaceId)) {
+            return [];
+        }
+
+        $platform = $platform instanceof SocialPlatform ? $platform : SocialPlatform::tryFrom((string) $platform);
+
+        return MetaPage::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('is_active', true)
+            ->when($platform === SocialPlatform::Instagram, fn ($query) => $query->whereNotNull('instagram_account_id'))
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (MetaPage $page): array => [$page->getKey() => $platform === SocialPlatform::Instagram && filled($page->instagram_username) ? "{$page->name} (@{$page->instagram_username})" : $page->name])
+            ->all();
+    }
+
+    private static function isAutomatic(mixed $publisher): bool
+    {
+        return ($publisher instanceof PublisherKind ? $publisher : PublisherKind::tryFrom((string) $publisher)) === PublisherKind::MetaGraph;
+    }
+
+    private static function user(): User
+    {
+        $user = Auth::user();
+        assert($user instanceof User);
+
+        return $user;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListSocialAccounts::route('/'),
+            'create' => CreateSocialAccount::route('/create'),
+            'edit' => EditSocialAccount::route('/{record}/edit'),
+        ];
+    }
+}

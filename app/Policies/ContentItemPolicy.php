@@ -50,6 +50,14 @@ class ContentItemPolicy
         return $user->hasPermission(Permission::ApproveContent) || $this->isClientOf($user, $item);
     }
 
+    /**
+     * Scheduling approved content to the client's social accounts.
+     */
+    public function publish(User $user, ContentItem $item): bool
+    {
+        return $user->hasPermission(Permission::ManageSocial);
+    }
+
     public function delete(User $user, ContentItem $item): bool
     {
         return false;

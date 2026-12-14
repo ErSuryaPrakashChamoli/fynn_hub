@@ -10,6 +10,7 @@ use App\Models\Asset;
 use App\Models\AssetVersion;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Content\Media\MediaProbe;
 use App\Services\Content\Scanning\ScanResult;
 use App\Services\Monitoring\AlertManager;
 use Illuminate\Support\Arr;
@@ -22,7 +23,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Keeps the asset library: records uploads as versions with their type,
  * size, checksum and dimensions, quarantines every file until its malware
- * scan passes, promotes clean versions to current, deletes infected files
+ * scan passes, probes clean video and audio for duration and codec,
+ * promotes clean versions to current, deletes infected files
  * and serves files only through audited downloads or short-lived previews.
  */
 class AssetLibrary
@@ -40,7 +42,7 @@ class AssetLibrary
         'application/java-archive', 'application/x-elf',
     ];
 
-    public function __construct(private AuditLogger $audit, private AlertManager $alerts) {}
+    public function __construct(private AuditLogger $audit, private AlertManager $alerts, private MediaProbe $probe) {}
 
     /**
      * Record a file the panel has already stored on the assets disk as a
@@ -114,6 +116,10 @@ class AssetLibrary
 
             $version->setRawAttributes($locked->getAttributes(), true);
         });
+
+        if ($result->status->isUsable()) {
+            $this->probe->probe($version);
+        }
 
         if ($result->status === AssetScanStatus::Infected) {
             Storage::disk($version->disk)->delete($version->path);

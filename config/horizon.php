@@ -219,7 +219,7 @@ return [
     'defaults' => [
         'integrations' => [
             'connection' => 'redis',
-            'queue' => ['intake', 'lms-inbound', 'meta', 'lms-outbound', 'website-outbound', 'default'],
+            'queue' => ['intake', 'lms-inbound', 'meta', 'social', 'lms-outbound', 'website-outbound', 'default'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'minProcesses' => 1,

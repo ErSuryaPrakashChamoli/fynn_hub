@@ -13,6 +13,7 @@ use App\Filament\Resources\ContentItems\Pages\CreateContentItem;
 use App\Filament\Resources\ContentItems\Pages\EditContentItem;
 use App\Filament\Resources\ContentItems\Pages\ListContentItems;
 use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
+use App\Filament\Resources\ContentItems\RelationManagers\PublicationsRelationManager;
 use App\Filament\Resources\ContentItems\RelationManagers\ReviewsRelationManager;
 use App\Filament\Resources\ContentItems\RelationManagers\VersionsRelationManager;
 use App\Filament\Resources\ContentItems\Schemas\ContentItemInfolist;
@@ -202,6 +203,7 @@ class ContentItemResource extends Resource
         return [
             'versions' => VersionsRelationManager::class,
             'reviews' => ReviewsRelationManager::class,
+            'publications' => PublicationsRelationManager::class,
         ];
     }
 

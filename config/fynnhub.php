@@ -140,6 +140,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Social publishing
+    |--------------------------------------------------------------------------
+    |
+    | Platform limits used to check a post before it is scheduled. Platforms
+    | change these; review them against each platform's current rules.
+    | Automatic posting needs media on a disk that can share temporary links
+    | the platform can fetch (S3-compatible in production). ffprobe, when
+    | installed, reads the duration of video files.
+    |
+    */
+
+    'social' => [
+        'max_attempts' => 3,
+        'retry_minutes' => [2, 10],
+        'media_link_minutes' => 60,
+        'ffprobe' => env('FLI_FFPROBE_PATH'),
+        'platforms' => [
+            'facebook' => ['caption_limit' => 63206, 'max_images' => 10, 'max_video_seconds' => 14400],
+            'instagram' => ['caption_limit' => 2200, 'requires_media' => true, 'max_images' => 10, 'max_video_seconds' => 900, 'daily_limit' => 50],
+            'linkedin' => ['caption_limit' => 3000, 'max_images' => 9, 'max_video_seconds' => 600],
+            'x' => ['caption_limit' => 280, 'max_images' => 4, 'max_video_seconds' => 140],
+            'youtube' => ['caption_limit' => 5000, 'requires_media' => true, 'requires_video' => true, 'max_images' => 0, 'max_video_seconds' => 43200],
+            'google_business' => ['caption_limit' => 1500, 'max_images' => 1, 'max_video_seconds' => 30],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Machine-to-machine API security
     |--------------------------------------------------------------------------
     */

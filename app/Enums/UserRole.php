@@ -91,6 +91,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewContent,
                 Permission::ManageContent,
                 Permission::ManageAssets,
+                Permission::ManageSocial,
             ],
             self::AccountManager => [
                 Permission::ViewLeads,
@@ -107,6 +108,7 @@ enum UserRole: string implements HasLabel
                 Permission::ManageContent,
                 Permission::ApproveContent,
                 Permission::ManageAssets,
+                Permission::ManageSocial,
             ],
             self::Analyst => [
                 Permission::ViewLeads,

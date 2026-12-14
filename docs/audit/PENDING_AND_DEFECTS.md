@@ -33,7 +33,7 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | L6–L8 | LMS endpoints for eligible employees with capacity (L6), honouring assignment requests (L7) and a pool screen forwarding claims (L8), specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | FCFS, weighted and pool strategies going live |
 | W1–W3 | Website: point the push module at FLI, always sign, receive status | Live website intake |
 | W5 | Website: send the customer's contact consent with each lead | Consent records for website leads |
-| M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata` | Live Meta Lead Ads |
-| H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis | Go-live |
+| M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata`; for publishing `pages_manage_posts`, `instagram_basic`, `instagram_content_publish` | Live Meta Lead Ads; automatic Facebook and Instagram posting and insights |
+| H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis, ClamAV (clamd) and FFmpeg on the host | Go-live; malware scanning of uploads; video checks; media links for automatic posting |
 | C1 | Credentials for any social, ads, SEO, messaging or AI provider | The corresponding integrations |
 | R1 | The owner's FLI roadmap document (announced, not yet received) | Reconciling scope priorities |

@@ -158,6 +158,14 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<SocialAccount, $this>
+     */
+    public function socialAccounts(): HasMany
+    {
+        return $this->hasMany(SocialAccount::class);
+    }
+
+    /**
      * The prospect this client was won from, if any.
      *
      * @return HasOne<Prospect, $this>
