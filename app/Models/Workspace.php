@@ -8,15 +8,21 @@ use Database\Factories\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * An agency's client, or a direct business's brand or department. Leads,
  * sources and API clients can belong to a workspace; client users are
- * limited to theirs.
+ * limited to theirs. It also carries the client profile: legal identity,
+ * billing details, account manager and onboarding progress.
  */
-#[Fillable(['organization_id', 'name', 'slug', 'status', 'is_default', 'industry', 'website_url', 'notes'])]
+#[Fillable([
+    'organization_id', 'name', 'legal_name', 'tax_id', 'billing_address', 'slug', 'status', 'is_default', 'industry',
+    'website_url', 'account_manager_user_id', 'client_since', 'onboarding_completed_at', 'notes',
+])]
 class Workspace extends Model
 {
     /** @use HasFactory<WorkspaceFactory> */
@@ -29,6 +35,8 @@ class Workspace extends Model
     {
         return [
             'is_default' => 'boolean',
+            'client_since' => 'date',
+            'onboarding_completed_at' => 'datetime',
         ];
     }
 
@@ -51,6 +59,80 @@ class Workspace extends Model
     public function leadSources(): HasMany
     {
         return $this->hasMany(LeadSource::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function accountManager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'account_manager_user_id');
+    }
+
+    /**
+     * @return HasMany<ClientContact, $this>
+     */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(ClientContact::class);
+    }
+
+    /**
+     * @return HasMany<Brand, $this>
+     */
+    public function brands(): HasMany
+    {
+        return $this->hasMany(Brand::class);
+    }
+
+    /**
+     * @return HasMany<ClientAccount, $this>
+     */
+    public function accounts(): HasMany
+    {
+        return $this->hasMany(ClientAccount::class);
+    }
+
+    /**
+     * @return HasMany<ClientDocument, $this>
+     */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ClientDocument::class);
+    }
+
+    /**
+     * @return HasMany<ClientActivity, $this>
+     */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(ClientActivity::class);
+    }
+
+    /**
+     * @return HasMany<ClientRequest, $this>
+     */
+    public function requests(): HasMany
+    {
+        return $this->hasMany(ClientRequest::class);
+    }
+
+    /**
+     * @return HasMany<OnboardingTask, $this>
+     */
+    public function onboardingTasks(): HasMany
+    {
+        return $this->hasMany(OnboardingTask::class)->orderBy('sort_order');
+    }
+
+    /**
+     * The prospect this client was won from, if any.
+     *
+     * @return HasOne<Prospect, $this>
+     */
+    public function prospect(): HasOne
+    {
+        return $this->hasOne(Prospect::class);
     }
 
     /**

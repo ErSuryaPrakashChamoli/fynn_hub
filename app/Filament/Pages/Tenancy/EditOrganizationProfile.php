@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Services\Platform\Entitlements;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
@@ -75,6 +76,18 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->helperText('Leads without a valid mobile or a name go to the queue to be corrected or rejected.'),
                     ])
                     ->columns(2),
+                Section::make('Client onboarding')
+                    ->description('New clients start with this checklist. Leave it empty to use the standard one.')
+                    ->schema([
+                        Repeater::make('settings.onboarding_checklist')
+                            ->hiddenLabel()
+                            ->simple(TextInput::make('title')->required()->maxLength(200))
+                            ->reorderable()
+                            ->maxItems(30)
+                            ->defaultItems(0)
+                            ->addActionLabel('Add step'),
+                    ])
+                    ->collapsible(),
                 Section::make('Subscription')
                     ->schema([
                         Select::make('plan')
@@ -124,6 +137,10 @@ class EditOrganizationProfile extends EditTenantProfile
                 'quality_below' => is_numeric($threshold) ? (int) $threshold : null,
                 'data_problems' => (bool) ($data['settings']['review']['data_problems'] ?? true),
             ];
+        }
+
+        if (array_key_exists('onboarding_checklist', $data['settings'])) {
+            $data['settings']['onboarding_checklist'] = collect((array) $data['settings']['onboarding_checklist'])->map(fn (mixed $title): string => trim((string) $title))->filter()->values()->all();
         }
 
         if (array_key_exists('holidays', $data['settings'])) {

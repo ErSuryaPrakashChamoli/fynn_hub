@@ -35,11 +35,26 @@ enum Permission: string implements HasLabel
     case ManageWorkspaces = 'workspaces.manage';
     case ManageOrganization = 'organization.manage';
     case ViewAuditLog = 'audit.view';
+    case ViewClients = 'clients.view';
+    case ManageClients = 'clients.manage';
+    case ManageProspects = 'prospects.manage';
+    case ManageRequests = 'requests.manage';
+    case UseClientPortal = 'portal.use';
+
+    /**
+     * Permissions meant for an agency's client users only. Staff roles never
+     * get them, so the portal does not appear for the agency's own team.
+     */
+    public function isClientOnly(): bool
+    {
+        return $this === self::UseClientPortal;
+    }
 
     public function getLabel(): string
     {
         return match ($this) {
             self::ManageUsers => 'Manage members',
+            self::UseClientPortal => 'Use the client portal',
             default => str($this->name)->headline()->toString(),
         };
     }

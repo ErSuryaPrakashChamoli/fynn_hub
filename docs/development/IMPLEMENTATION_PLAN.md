@@ -8,7 +8,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 1 | SaaS foundation (**done**) | Organizations, workspaces, memberships, per-tenant roles, tenant context and scopes, tenant-scoped uniqueness, per-organisation integration connections, invitations, plans/entitlements/usage, isolation tests | 0 | — |
 | 2 | Distribution engine, FLI side (**done**) | Strategy registry, policy versions, FCFS round-robin, weighted formula with factor catalogue, open pool with atomic claims, odd-hour schedules, simulation, decision log; LMS adapter contract for eligibility, capacity and assignment | 1 | L6–L8 to go live |
 | 3 | Lead intelligence completion (**done**) | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
-| 4 | Agency and client management | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
+| 4 | Agency and client management (**done**) | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
 | 5 | Services and delivery | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
 | 6 | Content studio and DAM | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
 | 7 | Social publishing | Account capability registry, variants, scheduler and publisher with confirmation, insights | 6 | Platform app approvals (Meta, LinkedIn, Google…) |
@@ -54,3 +54,13 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 7. **The quality score is explainable and checked against outcomes.** It is a 0–100 sum of stored factors (reachability, completeness, OTP verification, repeat interest, consent, test-entry penalty). The lead quality report compares LMS outcomes by score band, which shows whether the score predicts results; outcome-learned weights can replace the fixed ones once enough L4 outcomes exist.
 8. **Every submission is a touchpoint.** Attribution models (first, last, linear, position-based 40/20/40) share exactly one unit of credit per lead, and the same shares carry the lead's qualified, approved and disbursed outcomes.
 9. **External times are converted to the application timezone** before storage (`App\Support\Timestamp`), fixing DEF-13.
+
+## Phase 4 design decisions
+
+1. **A client is a workspace.** The client profile (legal name, GSTIN, billing address, account manager, client since, onboarding) lives on the workspace that already owns its leads, sources and members, so there is one client record, not two to keep in step.
+2. **Prospects are separate from leads.** A prospect is the agency's own sales opportunity; a lead is a client's customer. Winning a prospect (row-locked, so it happens once) creates the client workspace within plan limits, makes the prospect's contact the primary client contact, moves its proposals and communications across and starts the onboarding checklist. The pipeline exists only for agencies whose plan includes the agency CRM.
+3. **Client documents stay private.** Files are stored on a private disk with a SHA-256 checksum and served only through an authorised, audited download. Client users see a document only when it is shared with them and belongs to their workspace. Production should point `FLI_CLIENT_DOCUMENTS_DISK` at S3-compatible storage.
+4. **Renewals are alerts, not silent dates.** A signed document entering its notice period raises one alert (through the existing alert channel); lapsed documents become expired; a new expiry date re-arms the reminder and clears the alert.
+5. **Requests have one desk.** Clients raise requests in the portal and the agency handles them in the same place. Priority sets the due time (configurable targets), escalation makes a request urgent and raises an alert, internal notes are invisible to clients, and every change is audited. People are told through panel notifications and email.
+6. **Client users are always limited.** The client role must be limited to selected workspaces; a client membership without that limit sees nothing (fail closed) instead of everything.
+7. **The account registry holds no secrets.** It records which websites, profiles, ad accounts and analytics properties exist and whether the agency has access; credentials belong to integration connections.

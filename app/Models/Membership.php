@@ -45,14 +45,15 @@ class Membership extends Pivot
     }
 
     /**
-     * The workspace ids this member may see, or null for all.
+     * The workspace ids this member may see, or null for all. A role that
+     * must be limited (client users) but somehow is not sees nothing.
      *
      * @return list<int>|null
      */
     public function visibleWorkspaceIds(): ?array
     {
         if (! $this->isRestrictedToWorkspaces()) {
-            return null;
+            return $this->role?->requiresSelectedWorkspaces() ? [] : null;
         }
 
         return $this->workspaces()->pluck('workspaces.id')->map(intval(...))->values()->all();

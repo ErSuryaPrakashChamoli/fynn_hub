@@ -34,6 +34,7 @@ dataset('panel pages', [
     'audit log' => ['filament.admin.resources.audit-logs.index', Permission::ViewAuditLog],
     'integration monitoring' => ['filament.admin.pages.integration-monitoring', Permission::ViewMonitoring],
     'reports' => ['filament.admin.pages.reports', Permission::ViewReports],
+    'client portal' => ['filament.admin.pages.portal', Permission::UseClientPortal],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {

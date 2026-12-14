@@ -21,7 +21,7 @@ class ManageWorkspaces extends ManageRecords
             CreateAction::make()
                 ->using(fn (array $data): Workspace => DomainRules::attempt(fn (): Workspace => app(WorkspaceManager::class)->create(
                     TenantContext::organization(),
-                    Arr::only($data, ['name', 'industry', 'website_url', 'notes']),
+                    Arr::only($data, ['name', 'legal_name', 'tax_id', 'billing_address', 'industry', 'website_url', 'account_manager_user_id', 'client_since', 'notes']),
                 ))),
         ];
     }

@@ -39,7 +39,7 @@ class WorkspaceManager
     }
 
     /**
-     * @param  array{name: string, industry?: ?string, website_url?: ?string, notes?: ?string}  $attributes
+     * @param  array{name: string, legal_name?: ?string, tax_id?: ?string, billing_address?: ?string, industry?: ?string, website_url?: ?string, account_manager_user_id?: ?int, client_since?: ?string, notes?: ?string}  $attributes
      */
     public function create(Organization $organization, array $attributes): Workspace
     {

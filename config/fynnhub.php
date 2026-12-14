@@ -75,6 +75,40 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Client management
+    |--------------------------------------------------------------------------
+    |
+    | Client documents live on a private disk (S3-compatible storage in
+    | production) and are served only through authorized downloads.
+    | `request_targets_hours` sets when a client request is due, by priority.
+    | The onboarding checklist is the default for new clients; an
+    | organization can replace it in its settings.
+    |
+    */
+
+    'clients' => [
+        'documents_disk' => env('FLI_CLIENT_DOCUMENTS_DISK', 'local'),
+        'documents_directory' => 'client-documents',
+        'max_document_kilobytes' => (int) env('FLI_CLIENT_DOCUMENT_MAX_KB', 20_480),
+        'renewal_notice_days' => 30,
+        'request_targets_hours' => [
+            'low' => 120,
+            'normal' => 72,
+            'high' => 24,
+            'urgent' => 8,
+        ],
+        'onboarding_checklist' => [
+            'Signed agreement received',
+            'Primary contact and approvers confirmed',
+            'Brand guidelines and assets collected',
+            'Website, social and ad account access granted',
+            'Lead sources and tracking set up',
+            'Kick-off meeting held',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Machine-to-machine API security
     |--------------------------------------------------------------------------
     */

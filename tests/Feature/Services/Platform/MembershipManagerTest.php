@@ -92,6 +92,11 @@ it('offers the client role only on plans with the client portal', function () {
         ->toThrow(ValidationException::class, 'not included in your plan');
 });
 
+it('limits client users to selected workspaces', function () {
+    expect(fn () => $this->manager->invite($this->organization, 'client@example.com', UserRole::Client, WorkspaceAccess::All, [], $this->owner))
+        ->toThrow(ValidationException::class, 'must be limited to their own workspaces');
+});
+
 it('only accepts workspaces of the same organization', function () {
     $foreignWorkspace = TenantContext::run(Organization::factory()->create(), fn (): Workspace => Workspace::query()->sole());
 

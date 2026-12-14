@@ -8,7 +8,9 @@ use Filament\Support\Contracts\HasLabel;
  * A member's role inside one organization (stored on the membership). `Owner`
  * and `Admin` can do everything in their organization; only an owner can
  * change the organization's plan-level settings or other owners. `Client` is
- * an agency's client user, normally limited to its own workspace. `Employee`
+ * an agency's client user, always limited to its own workspaces, who sees
+ * the client portal. `AccountManager` runs an agency's client relationships
+ * and sales pipeline. `Employee`
  * is a membership with no access. Platform administration is separate
  * (`users.is_platform_admin`).
  */
@@ -18,6 +20,7 @@ enum UserRole: string implements HasLabel
     case Admin = 'admin';
     case IntegrationAdmin = 'integration_admin';
     case Operations = 'operations';
+    case AccountManager = 'account_manager';
     case Analyst = 'analyst';
     case Auditor = 'auditor';
     case Client = 'client';
@@ -30,6 +33,7 @@ enum UserRole: string implements HasLabel
             self::Admin => 'Administrator',
             self::IntegrationAdmin => 'Integration Admin',
             self::Operations => 'Operations',
+            self::AccountManager => 'Account manager',
             self::Analyst => 'Analyst',
             self::Auditor => 'Auditor',
             self::Client => 'Client user',
@@ -48,8 +52,8 @@ enum UserRole: string implements HasLabel
     public function permissions(): array
     {
         return match ($this) {
-            self::Owner => Permission::cases(),
-            self::Admin => array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => $permission !== Permission::ManageOrganization)),
+            self::Owner => self::staffPermissions(),
+            self::Admin => array_values(array_filter(self::staffPermissions(), fn (Permission $permission): bool => $permission !== Permission::ManageOrganization)),
             self::IntegrationAdmin => [
                 Permission::ViewLeads,
                 Permission::ManageSources,
@@ -64,6 +68,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewMonitoring,
                 Permission::AcknowledgeAlerts,
                 Permission::ViewReports,
+                Permission::ViewClients,
             ],
             self::Operations => [
                 Permission::ViewLeads,
@@ -79,12 +84,24 @@ enum UserRole: string implements HasLabel
                 Permission::AcknowledgeAlerts,
                 Permission::ViewReports,
                 Permission::ExportReports,
+                Permission::ViewClients,
+                Permission::ManageRequests,
+            ],
+            self::AccountManager => [
+                Permission::ViewLeads,
+                Permission::ViewReports,
+                Permission::ExportReports,
+                Permission::ViewClients,
+                Permission::ManageClients,
+                Permission::ManageProspects,
+                Permission::ManageRequests,
             ],
             self::Analyst => [
                 Permission::ViewLeads,
                 Permission::ViewDeliveries,
                 Permission::ViewReports,
                 Permission::ExportReports,
+                Permission::ViewClients,
             ],
             self::Auditor => [
                 Permission::ViewLeads,
@@ -93,14 +110,34 @@ enum UserRole: string implements HasLabel
                 Permission::ViewMonitoring,
                 Permission::ViewReports,
                 Permission::ViewAuditLog,
+                Permission::ViewClients,
             ],
             self::Client => [
                 Permission::ViewLeads,
                 Permission::ViewReports,
                 Permission::ExportReports,
+                Permission::UseClientPortal,
             ],
             self::Employee => [],
         };
+    }
+
+    /**
+     * Every permission except the client-only ones.
+     *
+     * @return list<Permission>
+     */
+    private static function staffPermissions(): array
+    {
+        return array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => ! $permission->isClientOnly()));
+    }
+
+    /**
+     * Whether members with this role must be limited to selected workspaces.
+     */
+    public function requiresSelectedWorkspaces(): bool
+    {
+        return $this === self::Client;
     }
 
     public function grants(Permission $permission): bool

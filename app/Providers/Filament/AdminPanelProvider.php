@@ -8,6 +8,7 @@ use App\Filament\Pages\Tenancy\RegisterOrganization;
 use App\Http\Middleware\SetTenantContext;
 use App\Models\Organization;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -52,8 +53,11 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('60s')
             ->navigationGroups([
-                NavigationGroup::make('Leads'),
+                'Leads' => NavigationGroup::make('Leads'),
+                'Clients' => NavigationGroup::make(fn (): string => Filament::getTenant() instanceof Organization && ! Filament::getTenant()->isAgency() ? 'Brands' : 'Clients'),
                 NavigationGroup::make('Integrations'),
                 NavigationGroup::make('Monitoring'),
                 NavigationGroup::make('Reports'),

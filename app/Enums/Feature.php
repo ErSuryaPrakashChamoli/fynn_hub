@@ -18,6 +18,7 @@ enum Feature: string implements HasLabel
     case ClientPortal = 'client_portal';
     case ReportExports = 'report_exports';
     case PartnerApi = 'partner_api';
+    case AgencyCrm = 'agency_crm';
 
     public function getLabel(): string
     {
@@ -30,6 +31,7 @@ enum Feature: string implements HasLabel
             self::ClientPortal => 'Client portal users',
             self::ReportExports => 'Report exports',
             self::PartnerApi => 'Partner API',
+            self::AgencyCrm => 'Agency CRM (prospects pipeline)',
         };
     }
 }

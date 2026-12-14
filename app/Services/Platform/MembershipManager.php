@@ -39,7 +39,7 @@ class MembershipManager
         $email = Str::lower(trim($email));
 
         $this->assertCanGrant($organization, $role, $inviter);
-        $this->assertWorkspaces($organization, $access, $workspaceIds);
+        $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
         $existingUser = User::query()->where('email', $email)->first();
 
@@ -156,7 +156,7 @@ class MembershipManager
         }
 
         $this->assertCanGrant($organization, $role, $actor);
-        $this->assertWorkspaces($organization, $access, $workspaceIds);
+        $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
         if (! $this->entitlements->canAddSeat($organization)) {
             throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
@@ -215,7 +215,7 @@ class MembershipManager
             $this->assertNotLastOwner($membership);
         }
 
-        $this->assertWorkspaces($organization, $access, $workspaceIds);
+        $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
         DB::transaction(function () use ($membership, $role, $access, $workspaceIds, $isActive): void {
             $membership->forceFill(['role' => $role, 'workspace_access' => $access, 'is_active' => $isActive])->save();
@@ -277,8 +277,12 @@ class MembershipManager
     /**
      * @param  list<int>  $workspaceIds
      */
-    private function assertWorkspaces(Organization $organization, WorkspaceAccess $access, array $workspaceIds): void
+    private function assertWorkspaces(Organization $organization, UserRole $role, WorkspaceAccess $access, array $workspaceIds): void
     {
+        if ($role->requiresSelectedWorkspaces() && $access !== WorkspaceAccess::Selected) {
+            throw ValidationException::withMessages(['workspace_access' => 'Client users must be limited to their own workspaces.']);
+        }
+
         if ($access !== WorkspaceAccess::Selected) {
             return;
         }

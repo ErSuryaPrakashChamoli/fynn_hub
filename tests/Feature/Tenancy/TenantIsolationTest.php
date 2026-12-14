@@ -3,10 +3,13 @@
 use App\Enums\ApiClientKind;
 use App\Enums\ConsentPurpose;
 use App\Enums\ImportStatus;
+use App\Enums\OperatingMode;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
+use App\Models\ClientDocument;
+use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\Lead;
@@ -14,6 +17,7 @@ use App\Models\LeadImport;
 use App\Models\LeadSource;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\Prospect;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Consent\ConsentLedger;
@@ -205,4 +209,41 @@ it('reads consent only within the organization', function () {
     $foreign = TenantContext::run($this->other, fn (): ConsentRecord => ConsentRecord::factory()->withdrawn()->create());
 
     expect(app(ConsentLedger::class)->current($foreign->contact_id, ConsentPurpose::LeadContact))->toBeNull();
+});
+
+it('does not open another organization\'s prospects, client requests or documents', function () {
+    $this->organization->update(['operating_mode' => OperatingMode::Agency]);
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$prospect, $request, $document] = TenantContext::run($this->other, fn (): array => [
+        Prospect::factory()->create(['company_name' => 'Foreign Prospect']),
+        ClientRequest::factory()->create(['subject' => 'Foreign request']),
+        ClientDocument::factory()->create(),
+    ]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.prospects.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign Prospect');
+    $this->actingAs($member)->get(route('filament.admin.resources.prospects.view', ['tenant' => $this->organization, 'record' => $prospect]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.client-requests.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign request');
+    $this->actingAs($member)->get(route('filament.admin.resources.client-requests.view', ['tenant' => $this->organization, 'record' => $request]))->assertNotFound();
+
+    expect(ClientDocument::query()->find($document->id))->toBeNull();
+});
+
+it('shows a client user nothing when their access was never limited to a workspace', function () {
+    $client = User::factory()->role(UserRole::Client, $this->organization, WorkspaceAccess::All)->create();
+    Lead::factory()->create(['customer_name' => 'Any Customer']);
+
+    $this->actingAs($client)
+        ->get(route('filament.admin.resources.leads.index', ['tenant' => $this->organization]))
+        ->assertOk()
+        ->assertDontSee('Any Customer');
+});
+
+it('does not let a member limited to one client open another client\'s profile', function () {
+    $mine = Workspace::factory()->create();
+    $theirs = Workspace::factory()->create();
+    $member = User::factory()->role(UserRole::AccountManager, $this->organization, WorkspaceAccess::Selected)->create();
+    Membership::query()->where('user_id', $member->id)->sole()->workspaces()->sync([$mine->id]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.workspaces.view', ['tenant' => $this->organization, 'record' => $mine]))->assertOk();
+    $this->actingAs($member)->get(route('filament.admin.resources.workspaces.view', ['tenant' => $this->organization, 'record' => $theirs]))->assertNotFound();
 });
