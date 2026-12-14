@@ -9,7 +9,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 2 | Distribution engine, FLI side (**done**) | Strategy registry, policy versions, FCFS round-robin, weighted formula with factor catalogue, open pool with atomic claims, odd-hour schedules, simulation, decision log; LMS adapter contract for eligibility, capacity and assignment | 1 | L6–L8 to go live |
 | 3 | Lead intelligence completion (**done**) | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
 | 4 | Agency and client management (**done**) | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
-| 5 | Services and delivery | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
+| 5 | Services and delivery (**done**) | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
 | 6 | Content studio and DAM | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
 | 7 | Social publishing | Account capability registry, variants, scheduler and publisher with confirmation, insights | 6 | Platform app approvals (Meta, LinkedIn, Google…) |
 | 8 | Paid ads, SEO, website/CRO | Ad account sync, spend snapshots, CPL/CPQL, SEO projects, Search Console/GA4, UTM builder | 1 | Provider credentials |
@@ -64,3 +64,13 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 5. **Requests have one desk.** Clients raise requests in the portal and the agency handles them in the same place. Priority sets the due time (configurable targets), escalation makes a request urgent and raises an alert, internal notes are invisible to clients, and every change is audited. People are told through panel notifications and email.
 6. **Client users are always limited.** The client role must be limited to selected workspaces; a client membership without that limit sees nothing (fail closed) instead of everything.
 7. **The account registry holds no secrets.** It records which websites, profiles, ad accounts and analytics properties exist and whether the agency has access; credentials belong to integration connections.
+
+## Phase 5 design decisions
+
+1. **The agreement is the promise.** What a client bought (service, package, fee, monthly deliverables, reporting, response and turnaround times, revisions included, team, extra charges, exclusions) is one agreement record per client and service, linked to the signed contract in the client's documents. The catalogue only supplies defaults; nothing in it is a price unless the agency enters one.
+2. **Months are planned, not invented.** Each active agreement's commitments become that month's deliverables on the 1st (and at once when an agreement is created or its commitments rise). Planning is row-locked and only tops up what is missing; cancelled work still counts, so a deliberate cancellation is never re-created.
+3. **One workflow for the team and the client.** Work moves Planned → Assigned → In progress → Awaiting approval → Approved → Published, or is cancelled with a reason. Moves are checked against the state machine under a row lock and audited. Clients see only their workspaces' work and may approve it or ask for changes; they cannot assign, cancel or edit.
+4. **Revisions are counted, not blocked.** Every request for changes increments the count; one beyond the agreement's limit is still accepted but flagged to the team as likely chargeable.
+5. **Delivered means approved or published.** Dashboards compare the month's commitments with delivered work, and show in-progress, awaiting-approval, overdue and remaining counts per client, plus each team member's outstanding and overdue work. Resource allocation is the agreement's team (hours per month) and this workload view; utilisation and profitability need time tracking and belong to finance (Phase 12).
+6. **A plan feature, not a mode.** Services and delivery come with the `ServiceDelivery` feature (Agency and Enterprise plans) and work for agencies (per client) and direct businesses (per brand).
+

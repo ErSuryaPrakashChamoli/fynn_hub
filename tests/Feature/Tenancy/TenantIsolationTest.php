@@ -12,15 +12,19 @@ use App\Models\ClientDocument;
 use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
+use App\Models\Deliverable;
 use App\Models\Lead;
 use App\Models\LeadImport;
 use App\Models\LeadSource;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Prospect;
+use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Consent\ConsentLedger;
+use App\Services\Delivery\DeliveryPlanner;
+use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Imports\LeadImportManager;
 use App\Services\Outbound\DeliveryProcessor;
@@ -31,6 +35,7 @@ use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
 use Database\Seeders\LeadSourceSeeder;
 use Database\Seeders\LoanProductSeeder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -246,4 +251,19 @@ it('does not let a member limited to one client open another client\'s profile',
 
     $this->actingAs($member)->get(route('filament.admin.resources.workspaces.view', ['tenant' => $this->organization, 'record' => $mine]))->assertOk();
     $this->actingAs($member)->get(route('filament.admin.resources.workspaces.view', ['tenant' => $this->organization, 'record' => $theirs]))->assertNotFound();
+});
+
+it('does not open or plan another organization\'s agreements and deliverables', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$agreement, $deliverable] = TenantContext::run($this->other, fn (): array => [
+        ServiceAgreement::factory()->create(['package_name' => 'Foreign package']),
+        Deliverable::factory()->create(['title' => 'Foreign deliverable']),
+    ]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.service-agreements.view', ['tenant' => $this->organization, 'record' => $agreement]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.deliverables.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign deliverable');
+    $this->actingAs($member)->get(route('filament.admin.resources.deliverables.view', ['tenant' => $this->organization, 'record' => $deliverable]))->assertNotFound();
+
+    expect(fn () => app(DeliveryPlanner::class)->planMonth($agreement, now()))->toThrow(ModelNotFoundException::class)
+        ->and(app(DeliveryReport::class)->byClient(now()))->toBeEmpty();
 });

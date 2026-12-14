@@ -126,6 +126,22 @@ class Workspace extends Model
     }
 
     /**
+     * @return HasMany<ServiceAgreement, $this>
+     */
+    public function agreements(): HasMany
+    {
+        return $this->hasMany(ServiceAgreement::class);
+    }
+
+    /**
+     * @return HasMany<Deliverable, $this>
+     */
+    public function deliverables(): HasMany
+    {
+        return $this->hasMany(Deliverable::class);
+    }
+
+    /**
      * The prospect this client was won from, if any.
      *
      * @return HasOne<Prospect, $this>

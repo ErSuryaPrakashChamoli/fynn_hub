@@ -40,6 +40,9 @@ enum Permission: string implements HasLabel
     case ManageProspects = 'prospects.manage';
     case ManageRequests = 'requests.manage';
     case UseClientPortal = 'portal.use';
+    case ManageServices = 'services.manage';
+    case ViewDelivery = 'delivery.view';
+    case ManageDelivery = 'delivery.manage';
 
     /**
      * Permissions meant for an agency's client users only. Staff roles never

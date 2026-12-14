@@ -5,9 +5,11 @@ namespace App\Filament\Widgets;
 use App\Enums\ClientDocumentStatus;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\Deliverables\DeliverableResource;
 use App\Filament\Resources\Prospects\ProspectResource;
 use App\Models\ClientDocument;
 use App\Models\ClientRequest;
+use App\Models\Deliverable;
 use App\Models\Prospect;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -15,8 +17,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * What needs the agency's attention on the client side today: open,
- * overdue and escalated requests, contracts nearing renewal and prospect
- * follow-ups. Not affected by the dashboard filters.
+ * overdue and escalated requests, overdue deliverables, contracts nearing
+ * renewal and prospect follow-ups. Not affected by the dashboard filters.
  */
 class ClientDeskOverview extends StatsOverviewWidget
 {
@@ -28,7 +30,7 @@ class ClientDeskOverview extends StatsOverviewWidget
 
     protected ?string $pollingInterval = '120s';
 
-    protected int|array|null $columns = ['md' => 3, 'xl' => 5];
+    protected int|array|null $columns = ['md' => 3, 'xl' => 6];
 
     public static function canView(): bool
     {
@@ -54,6 +56,13 @@ class ClientDeskOverview extends StatsOverviewWidget
                 ->description('Signed documents expiring within '.config('fynnhub.clients.renewal_notice_days').' days')
                 ->color($renewals > 0 ? 'warning' : null),
         ];
+
+        if (DeliverableResource::canAccess()) {
+            $overdue = Deliverable::query()->overdue()->count();
+            $stats[] = Stat::make('Overdue deliverables', $overdue)
+                ->url(DeliverableResource::getUrl('index').'?'.http_build_query(['filters' => ['period' => ['value' => ''], 'overdue' => ['isActive' => true]]]))
+                ->color($overdue > 0 ? 'danger' : null);
+        }
 
         if (ProspectResource::canAccess()) {
             $stats[] = Stat::make('Follow-ups due', Prospect::query()->open()->where('next_follow_up_at', '<=', now())->count())

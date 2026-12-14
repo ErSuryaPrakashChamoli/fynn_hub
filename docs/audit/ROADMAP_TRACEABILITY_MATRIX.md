@@ -6,14 +6,14 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 4 (agency and client management), 2026-12-14.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 5 (services and delivery), 2026-12-14.
 
 ## Domain 1 — SaaS platform foundation
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
 | P1-01 | Tenant (organisation) management | `Organization` model, `OrganizationProvisioner`, Filament tenancy with register/profile pages, statuses (active/suspended) | Complete and verified | Self-service signup and billing not built (Phase 15 / C1) | Keep | `TenantIsolationTest`, `AdminPanelProviderTest` |
-| P1-02 | Agency and direct-business operating modes | `operating_mode` (`OperatingMode`), workspace label Client/Brand, navigation group Clients/Brands; prospects pipeline only in agency mode | Partially complete | Service and delivery modules (domain 3) not built yet | Mode-specific modules continue with domains 3–5 | `ProspectResourceTest` |
+| P1-02 | Agency and direct-business operating modes | `operating_mode` (`OperatingMode`), workspace label Client/Brand, navigation group Clients/Brands; prospects pipeline only in agency mode; services and delivery per client or brand | Partially complete | Content, social and ads modules (domains 4–6) not built yet | Mode-specific modules continue with domains 4–6 | `ProspectResourceTest`, `ServiceAgreementResourceTest` |
 | P1-03 | Client workspace hierarchy | `Workspace` per organisation (default + extra within plan); ownership on leads, sources, API clients, Meta pages; Workspaces screen (create, archive) | Complete and verified | — | Keep | `WorkspaceResourceTest`, `TenantIsolationTest` |
 | P1-04 | Tenant ownership of all tenant data | `organization_id` on 24 tables with backfill into the default organisation; tenant-scoped unique keys; `BelongsToOrganization` refuses cross-tenant writes | Complete and verified | — | Keep | `TenantIsolationTest`; migration forward/rollback/forward verified on a MySQL copy of the local database with sample leads, contacts and deliveries |
 | P1-05 | Tenant isolation in panel, API, jobs and commands | Filament tenancy + `SetTenantContext`; global `OrganizationScope`; tenant carried in hidden Context into queued jobs; API key → organisation (+ workspace); commands run per organisation | Complete and verified | — | Keep | `TenantIsolationTest` (panel URLs, API reads, separate contacts, own LMS per organisation, suspended organisation) |
@@ -51,10 +51,10 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 4 (agency and client
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P3-01 | Configurable service catalogue (14 service types) | None | Missing | — | Service catalogue per organisation | — |
-| P3-02 | Client service subscriptions (package, fee, deliverables, SLA, revisions, exclusions) | None | Missing | — | Client service agreements | — |
-| P3-03 | Deliverable tracking (planned → published, overdue, remaining) | None | Missing | — | Deliverables with state machine | — |
-| P3-04 | Delivery dashboards (client and agency-wide) | None | Missing | — | Dashboards | — |
+| P3-01 | Configurable service catalogue (14 service types) | `Service` per organisation (name, one of 14 `ServiceCategory` types, description, default monthly fee, default monthly deliverables, active, order); "Add the standard services" installs one per category with suggested quantities and no prices, idempotently; a service with agreements cannot be deleted; `ServiceDelivery` plan feature | Complete and verified | — | Keep | `ServiceAgreementResourceTest`, `PanelAuthorizationTest` |
+| P3-02 | Client service subscriptions (package, fee, deliverables, SLA, revisions, exclusions) | `ServiceAgreement` per client (service, package, draft/active/paused/ended, period, monthly fee, monthly deliverables, reporting frequency, response hours, turnaround, revisions included, team with hours per month, additional charges, exclusions, signed contract from the client's documents); creating or raising commitments plans the current month at once; ending stops planning | Complete and verified | — | Keep | `ServiceAgreementResourceTest`, `DeliveryPlannerTest`, `TenantIsolationTest` |
+| P3-03 | Deliverable tracking (planned → published, overdue, remaining) | `Deliverable` with a state machine Planned → Assigned → In progress → Awaiting approval → Approved → Published, plus Cancelled/restore; `DeliveryPlanner` plans each month from active agreements (idempotent, row-locked, cancellations stay cancelled; `fynnhub:plan-deliverables` monthly); `DeliveryTracker` (row-locked transitions, assignment only to the delivery team, revisions counted against the agreement limit, every change audited); clients approve or ask for changes; panel + email notifications | Complete and verified | — | Keep | `DeliveryTrackerTest`, `DeliveryPlannerTest`, `DeliverableResourceTest` |
+| P3-04 | Delivery dashboards (client and agency-wide) | Delivery report page (per client per month: committed, planned, in progress, awaiting approval, delivered, overdue, remaining; team workload; CSV export, audited); this month's delivery on the client profile; "This month's work" with approvals in the client portal; overdue-deliverables figure on the dashboard | Complete and verified | Utilisation and profitability belong to finance (P16-02) | Keep | `DeliveryReportTest`, `DeliveryDashboardTest`, `DeliverableResourceTest` |
 
 ## Domain 4 — Creative production and content studio
 

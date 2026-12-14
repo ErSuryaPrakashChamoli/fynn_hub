@@ -35,6 +35,9 @@ dataset('panel pages', [
     'integration monitoring' => ['filament.admin.pages.integration-monitoring', Permission::ViewMonitoring],
     'reports' => ['filament.admin.pages.reports', Permission::ViewReports],
     'client portal' => ['filament.admin.pages.portal', Permission::UseClientPortal],
+    'service catalogue' => ['filament.admin.resources.services.index', Permission::ManageServices],
+    'service agreements' => ['filament.admin.resources.service-agreements.index', Permission::ViewDelivery],
+    'delivery dashboard' => ['filament.admin.pages.delivery-dashboard', Permission::ViewDelivery],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {

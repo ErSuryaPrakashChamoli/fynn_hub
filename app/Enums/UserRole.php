@@ -86,6 +86,8 @@ enum UserRole: string implements HasLabel
                 Permission::ExportReports,
                 Permission::ViewClients,
                 Permission::ManageRequests,
+                Permission::ViewDelivery,
+                Permission::ManageDelivery,
             ],
             self::AccountManager => [
                 Permission::ViewLeads,
@@ -95,6 +97,9 @@ enum UserRole: string implements HasLabel
                 Permission::ManageClients,
                 Permission::ManageProspects,
                 Permission::ManageRequests,
+                Permission::ManageServices,
+                Permission::ViewDelivery,
+                Permission::ManageDelivery,
             ],
             self::Analyst => [
                 Permission::ViewLeads,
@@ -102,6 +107,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewReports,
                 Permission::ExportReports,
                 Permission::ViewClients,
+                Permission::ViewDelivery,
             ],
             self::Auditor => [
                 Permission::ViewLeads,
@@ -111,6 +117,7 @@ enum UserRole: string implements HasLabel
                 Permission::ViewReports,
                 Permission::ViewAuditLog,
                 Permission::ViewClients,
+                Permission::ViewDelivery,
             ],
             self::Client => [
                 Permission::ViewLeads,

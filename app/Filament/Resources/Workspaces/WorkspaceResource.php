@@ -8,8 +8,10 @@ use App\Filament\Resources\Workspaces\Pages\ManageWorkspaces;
 use App\Filament\Resources\Workspaces\Pages\ViewWorkspace;
 use App\Filament\Resources\Workspaces\RelationManagers\AccountsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\ActivitiesRelationManager;
+use App\Filament\Resources\Workspaces\RelationManagers\AgreementsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\BrandsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\ContactsRelationManager;
+use App\Filament\Resources\Workspaces\RelationManagers\DeliverablesRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\OnboardingTasksRelationManager;
 use App\Filament\Resources\Workspaces\RelationManagers\RequestsRelationManager;
@@ -172,6 +174,8 @@ class WorkspaceResource extends Resource
             'contacts' => ContactsRelationManager::class,
             'brands' => BrandsRelationManager::class,
             'accounts' => AccountsRelationManager::class,
+            'services' => AgreementsRelationManager::class,
+            'deliverables' => DeliverablesRelationManager::class,
             'documents' => DocumentsRelationManager::class,
             'requests' => RequestsRelationManager::class,
             'communications' => ActivitiesRelationManager::class,

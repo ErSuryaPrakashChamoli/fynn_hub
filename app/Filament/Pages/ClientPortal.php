@@ -2,13 +2,18 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\DeliverableStatus;
+use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\Deliverables\DeliverableResource;
 use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
 use App\Models\ClientDocument;
 use App\Models\ClientRequest;
 use App\Models\Workspace;
 use App\Services\Clients\ClientOnboarding;
+use App\Services\Delivery\DeliveryReport;
+use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -23,8 +28,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The client portal home for an agency's client users: their workspace,
- * account manager, onboarding progress, brands, registered accounts and
- * the documents the agency shared with them. Leads, reports and requests
+ * account manager, onboarding progress, this month's deliverables, brands,
+ * registered accounts and the documents the agency shared with them. Leads, reports and requests
  * have their own pages, already limited to the client's workspaces.
  */
 class ClientPortal extends Page implements HasTable
@@ -70,6 +75,31 @@ class ClientPortal extends Page implements HasTable
     public function onboarding(Workspace $workspace): array
     {
         return app(ClientOnboarding::class)->progress($workspace);
+    }
+
+    /**
+     * This month's delivery figures, when the plan includes service delivery.
+     *
+     * @return array{committed: int, planned: int, in_progress: int, awaiting_approval: int, delivered: int, overdue: int, remaining: int}|null
+     */
+    public function delivery(Workspace $workspace): ?array
+    {
+        if (! app(Entitlements::class)->allows(Feature::ServiceDelivery)) {
+            return null;
+        }
+
+        return app(DeliveryReport::class)->forClient($workspace, now());
+    }
+
+    /**
+     * The deliverables waiting for the client's approval, for one workspace.
+     */
+    public function approvalsUrl(Workspace $workspace): string
+    {
+        return DeliverableResource::getUrl('index').'?'.http_build_query(['filters' => [
+            'workspace_id' => ['value' => $workspace->getKey()],
+            'status' => ['values' => [DeliverableStatus::Completed->value]],
+        ]]);
     }
 
     public function openRequests(): int

@@ -1,0 +1,79 @@
+<x-filament-panels::page>
+    {{ $this->form }}
+
+    <x-filament::section heading="By client" :description="$month.' · what the active agreements promise against what was delivered (approved or published)'">
+        @if ($rows->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">No agreements or deliverables in this month.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Client</th>
+                            <th class="py-2 pe-3 text-end font-medium">Committed</th>
+                            <th class="py-2 pe-3 text-end font-medium">Planned</th>
+                            <th class="py-2 pe-3 text-end font-medium">In progress</th>
+                            <th class="py-2 pe-3 text-end font-medium">Awaiting approval</th>
+                            <th class="py-2 pe-3 text-end font-medium">Delivered</th>
+                            <th class="py-2 pe-3 text-end font-medium">Overdue</th>
+                            <th class="py-2 pe-3 text-end font-medium">Remaining</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($rows as $row)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">
+                                    <a href="{{ $deliverablesUrl }}?{{ http_build_query(['filters' => ['period' => ['value' => $monthKey], 'workspace_id' => ['value' => $row['workspace_id']]]]) }}" class="text-primary-600 hover:underline dark:text-primary-400">{{ $row['workspace'] }}</a>
+                                </td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['committed']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums {{ $row['planned'] < $row['committed'] ? 'text-warning-600' : '' }}">{{ number_format($row['planned']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['in_progress']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['awaiting_approval']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['delivered']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums {{ $row['overdue'] > 0 ? 'text-danger-600 font-medium' : '' }}">{{ number_format($row['overdue']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['remaining']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="border-t border-gray-300 font-medium dark:border-white/20">
+                        <tr>
+                            <td class="py-2 pe-3">Total</td>
+                            @foreach ($totals as $total)
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($total) }}</td>
+                            @endforeach
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+
+    <x-filament::section heading="Team workload" description="Outstanding deliverables of every month, by the person they are assigned to">
+        @if ($workload->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">Nobody has outstanding work assigned.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Team member</th>
+                            <th class="py-2 pe-3 text-end font-medium">Outstanding</th>
+                            <th class="py-2 pe-3 text-end font-medium">Overdue</th>
+                            <th class="py-2 pe-3 text-end font-medium">Due in 7 days</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($workload as $member)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $member['name'] }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($member['open']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums {{ $member['overdue'] > 0 ? 'text-danger-600 font-medium' : '' }}">{{ number_format($member['overdue']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($member['due_soon']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+</x-filament-panels::page>
