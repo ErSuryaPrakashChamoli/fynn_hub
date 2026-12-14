@@ -1,11 +1,15 @@
 <?php
 
 use App\Enums\AssignmentStatus;
+use App\Enums\ConsentChannel;
+use App\Enums\ConsentPurpose;
 use App\Enums\DecisionOutcome;
 use App\Enums\DeliveryTarget;
 use App\Enums\DistributionStatus;
 use App\Enums\DistributionStrategy;
 use App\Enums\IntegrationProvider;
+use App\Enums\ReviewReason;
+use App\Enums\ReviewStatus;
 use App\Enums\UserRole;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\Pages\ViewLead;
@@ -16,6 +20,7 @@ use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LmsEmployee;
 use App\Models\User;
+use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\DistributionEngine;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -181,4 +186,44 @@ it('lets operations ask the LMS to assign a lead to a chosen employee', function
         ->strategy->toBe(DistributionStrategy::Manual)
         ->confirmed_lms_employee_id->toBe('E-5')
         ->and($lead->fresh()->assignment_status)->toBe(AssignmentStatus::Confirmed);
+});
+
+it('records a customer\'s withdrawal of consent from the lead page', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = leadWithMobile('9876543210');
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('recordConsent', ['purpose' => 'lead_contact', 'channel' => 'call', 'status' => 'withdrawn', 'note' => 'Asked us to stop calling'])
+        ->assertNotified('Consent recorded');
+
+    expect(app(ConsentLedger::class)->refuses($lead->contact, ConsentPurpose::LeadContact, ConsentChannel::Call))->toBeTrue();
+});
+
+it('corrects a flagged lead\'s mobile from the lead page so it can be approved', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = Lead::factory()->for(Contact::factory()->withoutMobile())->create([
+        'distribution_status' => DistributionStatus::NotDistributable,
+        'distribution_reason' => 'no_valid_mobile',
+        'review_status' => ReviewStatus::Pending,
+        'review_reason' => ReviewReason::DataProblem,
+    ]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('correctDetails', ['mobile' => '98765 43210'])
+        ->assertNotified('Details corrected')
+        ->callAction('approveReview')
+        ->assertNotified('Lead approved');
+
+    expect($lead->refresh())
+        ->distribution_status->toBe(DistributionStatus::Pending)
+        ->and($lead->contact->mobile)->toBe('9876543210');
+});
+
+it('hides review actions from members who may not review leads', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $lead = Lead::factory()->create(['review_status' => ReviewStatus::Pending, 'review_reason' => ReviewReason::LowQuality, 'distribution_status' => DistributionStatus::HeldForReview]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertActionHidden('approveReview')
+        ->assertActionHidden('rejectReview');
 });

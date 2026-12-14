@@ -11,6 +11,7 @@ use Filament\Support\Contracts\HasLabel;
 enum DistributionStatus: string implements HasColor, HasLabel
 {
     case Pending = 'pending';
+    case HeldForReview = 'held_for_review';
     case NotDistributable = 'not_distributable';
     case Delivered = 'delivered';
     case DuplicateInLms = 'duplicate_in_lms';
@@ -21,6 +22,7 @@ enum DistributionStatus: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Pending => 'Pending delivery',
+            self::HeldForReview => 'Held for review',
             self::NotDistributable => 'Not distributable',
             self::Delivered => 'Accepted by LMS',
             self::DuplicateInLms => 'Already in LMS',
@@ -32,7 +34,7 @@ enum DistributionStatus: string implements HasColor, HasLabel
     public function getColor(): string
     {
         return match ($this) {
-            self::Pending => 'warning',
+            self::Pending, self::HeldForReview => 'warning',
             self::NotDistributable => 'gray',
             self::Delivered => 'success',
             self::DuplicateInLms => 'info',

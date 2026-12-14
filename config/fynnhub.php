@@ -57,6 +57,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Spreadsheet imports
+    |--------------------------------------------------------------------------
+    |
+    | Uploaded files are stored on this (private) disk until they have been
+    | processed, then deleted; per-row results stay. Larger files must be
+    | split. Imports run on the long-running queue (see config/horizon.php).
+    |
+    */
+
+    'imports' => [
+        'disk' => env('FLI_IMPORT_DISK', 'local'),
+        'directory' => 'lead-imports',
+        'max_rows' => (int) env('FLI_IMPORT_MAX_ROWS', 10_000),
+        'max_file_kilobytes' => (int) env('FLI_IMPORT_MAX_FILE_KB', 10_240),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Machine-to-machine API security
     |--------------------------------------------------------------------------
     */

@@ -2,7 +2,11 @@
 
 namespace App\Filament\Resources\Leads\Schemas;
 
+use App\Enums\ConsentChannel;
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentStatus;
 use App\Models\Lead;
+use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\EligibilityPolicy;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -45,8 +49,39 @@ class LeadInfolist
                             ->placeholder('-'),
                         TextEntry::make('lms_accepted_at')->label('Accepted by LMS')->dateTime()->placeholder('-'),
                         TextEntry::make('assignment_status')->label('Assignment')->badge()->placeholder('-'),
+                        TextEntry::make('quality_score')
+                            ->label('Quality score')
+                            ->badge()
+                            ->color(fn (?int $state): string => match (true) {
+                                $state === null => 'gray',
+                                $state >= 70 => 'success',
+                                $state >= 40 => 'warning',
+                                default => 'danger',
+                            })
+                            ->formatStateUsing(fn (?int $state): string => $state === null ? 'Not scored' : $state.' / 100')
+                            ->hintIcon('heroicon-o-information-circle')
+                            ->hintIconTooltip(fn (Lead $record): string => self::qualityExplanation($record))
+                            ->placeholder('Not scored'),
+                        TextEntry::make('lead_contact_consent')
+                            ->label('Consent to contact')
+                            ->state(fn (Lead $record): ?string => app(ConsentLedger::class)->current($record->contact_id, ConsentPurpose::LeadContact, ConsentChannel::Call)?->status->getLabel())
+                            ->badge()
+                            ->color(fn (?string $state): string => $state === ConsentStatus::Granted->getLabel() ? 'success' : 'danger')
+                            ->placeholder('Not recorded'),
                     ])
                     ->columnSpan(1),
+                Section::make('Review')
+                    ->schema([
+                        TextEntry::make('review_status')->label('Status')->badge(),
+                        TextEntry::make('review_reason')->label('Why')->placeholder('-'),
+                        TextEntry::make('review_rejection_reason')->label('Rejected as')->placeholder('-'),
+                        TextEntry::make('reviewer.name')->label('Reviewed by')->placeholder('-'),
+                        TextEntry::make('reviewed_at')->label('Reviewed')->dateTime()->placeholder('-'),
+                        TextEntry::make('review_note')->label('Note')->placeholder('-')->columnSpanFull(),
+                    ])
+                    ->columns(5)
+                    ->visible(fn (Lead $record): bool => $record->review_status !== null)
+                    ->columnSpanFull(),
                 Section::make('Customer')
                     ->schema([
                         TextEntry::make('customer_name')->label('Name')->placeholder('-'),
@@ -103,7 +138,7 @@ class LeadInfolist
                     ->columns(4)
                     ->columnSpanFull(),
                 Section::make('Attribution')
-                    ->description('From the first submission.')
+                    ->description('First touch. Every submission is a touchpoint: see "Submissions and touchpoints" below.')
                     ->schema([
                         TextEntry::make('firstAttribution.utm_source')->label('UTM source')->placeholder('-'),
                         TextEntry::make('firstAttribution.utm_medium')->label('UTM medium')->placeholder('-'),
@@ -119,5 +154,16 @@ class LeadInfolist
                     ->collapsible()
                     ->columnSpanFull(),
             ]);
+    }
+
+    /**
+     * The factors behind the score, one per line.
+     */
+    private static function qualityExplanation(Lead $record): string
+    {
+        $factors = collect((array) $record->quality_factors)
+            ->map(fn (array $factor): string => sprintf('%+d %s', $factor['points'], $factor['label']));
+
+        return $factors->isEmpty() ? 'No factor scored.' : $factors->implode("\n");
     }
 }

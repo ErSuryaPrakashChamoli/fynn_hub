@@ -7,7 +7,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 0 | Audit | Audit documents, security patch, test-safety guard | — | — |
 | 1 | SaaS foundation (**done**) | Organizations, workspaces, memberships, per-tenant roles, tenant context and scopes, tenant-scoped uniqueness, per-organisation integration connections, invitations, plans/entitlements/usage, isolation tests | 0 | — |
 | 2 | Distribution engine, FLI side (**done**) | Strategy registry, policy versions, FCFS round-robin, weighted formula with factor catalogue, open pool with atomic claims, odd-hour schedules, simulation, decision log; LMS adapter contract for eligibility, capacity and assignment | 1 | L6–L8 to go live |
-| 3 | Lead intelligence completion | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
+| 3 | Lead intelligence completion (**done**) | CSV/Excel import, manual review queue, quality score, consent records, last/multi-touch attribution reports | 1 | — |
 | 4 | Agency and client management | Prospects pipeline, client profiles, contacts, brands, documents, contracts, renewals, client portal | 1 | — |
 | 5 | Services and delivery | Service catalogue, client service agreements, deliverables state machine, delivery dashboards, resource allocation | 4 | — |
 | 6 | Content studio and DAM | Content items, approvals, versions, assets on object storage, malware scanning, FFmpeg renditions | 5 | Object storage, scanner on host |
@@ -42,3 +42,15 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 7. **Policy versions are immutable**; editing the rules or restoring an old version creates a new version. Each decision references its version.
 8. **Manual requests** are decisions with strategy `manual`; a refusal by the LMS flags the lead instead of falling back.
 9. **Holidays** are an organisation calendar (`settings.holidays`). A policy schedule can apply all day or not at all on holidays; the odd-hour pool releases on the next non-holiday morning.
+
+## Phase 3 design decisions
+
+1. **Imports use the intake pipeline.** Each spreadsheet row becomes an `IncomingLead` and goes through `LeadIntake`, so duplicates, eligibility, consent, scoring, review and distribution behave exactly as for API leads. Rows are validated strictly (a name and a valid mobile or email), like the partner API, so problems are fixed in the file rather than in the review queue.
+2. **Imports are idempotent and resumable.** A row without its own ID gets `import:{file hash}:{row}` as its external ID; every row's result is recorded once. A retried job resumes after the last recorded row, and re-uploading a file already imported into the same source is refused.
+3. **Uploads are deleted after processing.** The file holds customer data in plain text; only per-row results stay, and a failed row's values are kept encrypted so it can be downloaded, corrected and re-uploaded. Files live on a private disk under `lead-imports/{organization}`, with Filament's file-path tampering protection.
+4. **Consent is an append-only ledger per person** (purpose, channel, status, wording, evidence, time). The latest record for the channel or for all channels counts. FLI records only consent that arrives with evidence (partner API, Meta disclaimer checkboxes, imports, a team member's note); website leads have none until W5.
+5. **A refused or withdrawn consent keeps a lead out of the LMS** and puts it in the review queue. A reviewer may send it only with a note saying why (for example, the customer called back); the override is audited.
+6. **Two kinds of review entry.** A *hold* (source requires review, quality below the organisation threshold) stops a deliverable lead (`held_for_review`); a *flag* (missing details, refused consent) marks a lead that cannot go to the LMS until corrected or approved. Rejected leads are never requeued by a repeat submission.
+7. **The quality score is explainable and checked against outcomes.** It is a 0–100 sum of stored factors (reachability, completeness, OTP verification, repeat interest, consent, test-entry penalty). The lead quality report compares LMS outcomes by score band, which shows whether the score predicts results; outcome-learned weights can replace the fixed ones once enough L4 outcomes exist.
+8. **Every submission is a touchpoint.** Attribution models (first, last, linear, position-based 40/20/40) share exactly one unit of credit per lead, and the same shares carry the lead's qualified, approved and disbursed outcomes.
+9. **External times are converted to the application timezone** before storage (`App\Support\Timestamp`), fixing DEF-13.

@@ -46,6 +46,9 @@ class LeadSourceForm
                         Toggle::make('distribute_to_lms')
                             ->label('Send leads to the LMS')
                             ->default(true),
+                        Toggle::make('settings.review_new_leads')
+                            ->label('Hold new leads for review')
+                            ->helperText('New leads wait in the review queue until someone approves them, for example from a new partner.'),
                         TagsInput::make('settings.distributable_form_types')
                             ->label('Form types sent to the LMS')
                             ->placeholder('enquiry')

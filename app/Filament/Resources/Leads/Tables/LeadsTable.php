@@ -6,6 +6,7 @@ use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
+use App\Enums\ReviewStatus;
 use App\Models\Lead;
 use App\Support\BlindIndex;
 use App\Support\PhoneNumber;
@@ -45,6 +46,8 @@ class LeadsTable
                 TextColumn::make('assignment_status')->label('Assignment')->badge()->placeholder('-')->toggleable(),
                 TextColumn::make('lms_milestone')->label('LMS milestone')->badge()->placeholder('-'),
                 TextColumn::make('lms_outcome')->label('Outcome')->badge()->placeholder('-')->toggleable(),
+                TextColumn::make('quality_score')->label('Quality')->numeric()->sortable()->placeholder('-')->toggleable(),
+                TextColumn::make('review_status')->label('Review')->badge()->placeholder('-')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('submissions_count')->label('Submissions')->numeric()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('received_at')->label('Received')->dateTime('d M Y, H:i')->sortable(),
             ])
@@ -58,6 +61,16 @@ class LeadsTable
                 SelectFilter::make('assignment_status')->label('Assignment')->options(AssignmentStatus::class)->multiple(),
                 SelectFilter::make('lms_milestone')->label('LMS milestone')->options(LmsMilestone::class)->multiple(),
                 SelectFilter::make('lms_outcome')->label('Outcome')->options(LmsOutcome::class)->multiple(),
+                SelectFilter::make('review_status')->label('Review')->options(ReviewStatus::class)->multiple(),
+                SelectFilter::make('quality_band')
+                    ->label('Quality')
+                    ->options(['high' => 'High (70–100)', 'medium' => 'Medium (40–69)', 'low' => 'Low (0–39)'])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'high' => $query->where('quality_score', '>=', 70),
+                        'medium' => $query->whereBetween('quality_score', [40, 69]),
+                        'low' => $query->where('quality_score', '<', 40),
+                        default => $query,
+                    }),
                 TernaryFilter::make('repeat')
                     ->label('Repeat submissions')
                     ->queries(

@@ -4,14 +4,20 @@ namespace App\Services\Intake;
 
 use App\Enums\AlertSeverity;
 use App\Enums\DistributionStatus;
+use App\Enums\ReviewStatus;
 use App\Enums\StatusHistoryKind;
 use App\Models\Contact;
 use App\Models\InboundMessage;
 use App\Models\Lead;
+use App\Models\LeadSource;
 use App\Models\LeadSubmission;
 use App\Models\LoanProduct;
+use App\Models\OutboundDelivery;
+use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\EligibilityPolicy;
 use App\Services\Distribution\LeadDistributor;
+use App\Services\Leads\LeadQualityScorer;
+use App\Services\Leads\LeadReviewer;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Leads\ProductResolver;
 use App\Services\Leads\ReferenceGenerator;
@@ -22,6 +28,7 @@ use App\Services\Platform\UsageMeter;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -32,7 +39,9 @@ use Illuminate\Support\Facades\DB;
  * 3. A repeat of an open lead (same person and product inside the duplicate
  *    window, or a website "reopened" event) becomes a submission on it.
  * 4. Otherwise a new lead is created with its Central Lead ID and reference,
- *    and the distribution policy decides whether it goes to the LMS.
+ *    consent given with it is recorded, it is scored, and the eligibility
+ *    policy and review rules decide whether it goes to the LMS, waits for
+ *    a reviewer, or stays in FynnHub.
  *
  * Everything happens in one transaction; deliveries start after commit.
  */
@@ -50,6 +59,9 @@ class LeadIntake
         private UsageMeter $usage,
         private Entitlements $entitlements,
         private AlertManager $alerts,
+        private ConsentLedger $consents,
+        private LeadQualityScorer $quality,
+        private LeadReviewer $reviewer,
     ) {}
 
     /**
@@ -189,7 +201,7 @@ class LeadIntake
             'meta_lead_id' => $incoming->metaLeadId,
             'distribution_status' => DistributionStatus::Pending,
             'submissions_count' => 1,
-            'source_created_at' => $incoming->submittedAt,
+            'source_created_at' => $this->inAppTimezone($incoming->submittedAt),
             'received_at' => now(),
             'last_submission_at' => now(),
         ]);
@@ -201,15 +213,43 @@ class LeadIntake
 
         $this->timeline->record($lead, StatusHistoryKind::Intake, 'Lead received from '.$source->name, null, 'received');
 
-        $decision = $this->policy->evaluate($lead, $source, $incoming->formType);
+        $this->quality->apply($lead);
+        $lead->save();
+
+        return new IntakeResult($lead, $submission, created: true, deliveries: $this->route($lead, $source, $incoming->formType));
+    }
+
+    /**
+     * Send a new lead to the LMS, hold it for review, or keep it back (and
+     * flag it for review when someone can fix it).
+     *
+     * @return list<OutboundDelivery>
+     */
+    private function route(Lead $lead, LeadSource $source, ?string $formType): array
+    {
+        $decision = $this->policy->evaluate($lead, $source, $formType);
 
         if (! $decision->eligible) {
             $this->distributor->markNotDistributable($lead, (string) $decision->reason);
 
-            return new IntakeResult($lead, $submission, created: true);
+            $flag = $this->reviewer->flagReason($lead, (string) $decision->reason);
+
+            if ($flag !== null) {
+                $this->reviewer->flag($lead, $flag);
+            }
+
+            return [];
         }
 
-        return new IntakeResult($lead, $submission, created: true, deliveries: [$this->distributor->queue($lead)]);
+        $hold = $this->reviewer->holdReason($lead, $source);
+
+        if ($hold !== null) {
+            $this->reviewer->hold($lead, $hold);
+
+            return [];
+        }
+
+        return [$this->distributor->queue($lead)];
     }
 
     private function attachRepeat(Lead $lead, IncomingLead $incoming, ?InboundMessage $message, ?LoanProduct $product): IntakeResult
@@ -220,7 +260,10 @@ class LeadIntake
         $lead->forceFill([
             'submissions_count' => $lead->submissions_count + 1,
             'last_submission_at' => now(),
-        ])->save();
+        ]);
+
+        $this->quality->apply($lead);
+        $lead->save();
 
         $this->timeline->record(
             $lead,
@@ -231,14 +274,37 @@ class LeadIntake
             $filled === [] ? null : 'Details added: '.implode(', ', $filled),
         );
 
-        $deliveries = [];
+        return new IntakeResult($lead, $submission, created: false, deliveries: $this->routeRepeat($lead, $incoming));
+    }
 
-        if ($lead->distribution_status === DistributionStatus::NotDistributable
-            && $this->policy->evaluate($lead->load('contact'), $incoming->source, $incoming->formType)->eligible) {
-            $deliveries[] = $this->distributor->queue($lead);
+    /**
+     * A repeat can make a held-back lead deliverable (a distributed source,
+     * a valid mobile, a fresh consent). A lead a reviewer rejected stays
+     * rejected; one waiting for review keeps waiting.
+     *
+     * @return list<OutboundDelivery>
+     */
+    private function routeRepeat(Lead $lead, IncomingLead $incoming): array
+    {
+        if ($lead->distribution_status !== DistributionStatus::NotDistributable || $lead->review_status === ReviewStatus::Rejected) {
+            return [];
         }
 
-        return new IntakeResult($lead, $submission, created: false, deliveries: $deliveries);
+        if (! $this->policy->evaluate($lead->load('contact'), $incoming->source, $incoming->formType)->eligible) {
+            return [];
+        }
+
+        $hold = $this->reviewer->holdReason($lead, $incoming->source);
+
+        if ($hold !== null) {
+            $this->reviewer->hold($lead, $hold);
+
+            return [];
+        }
+
+        $this->reviewer->resolveAutomatically($lead);
+
+        return [$this->distributor->queue($lead)];
     }
 
     private function createSubmission(Lead $lead, IncomingLead $incoming, ?InboundMessage $message, bool $isDuplicate): LeadSubmission
@@ -252,7 +318,7 @@ class LeadIntake
             'form_name' => $incoming->formName,
             'is_duplicate' => $isDuplicate,
             'payload' => $incoming->snapshot,
-            'submitted_at' => $incoming->submittedAt,
+            'submitted_at' => $this->inAppTimezone($incoming->submittedAt),
             'received_at' => now(),
         ]);
 
@@ -262,7 +328,21 @@ class LeadIntake
             $submission->attribution()->create(['lead_id' => $lead->getKey(), ...$attribution]);
         }
 
+        if ($incoming->consents !== []) {
+            $this->consents->recordStatements($lead, $submission, $incoming->consents);
+        }
+
         return $submission;
+    }
+
+    /**
+     * Eloquent stores a date's wall-clock time without converting it, so a
+     * source time with an offset (the website sends +05:30) is converted to
+     * the application timezone first.
+     */
+    private function inAppTimezone(?CarbonImmutable $moment): ?CarbonImmutable
+    {
+        return $moment?->setTimezone((string) config('app.timezone'));
     }
 
     /**

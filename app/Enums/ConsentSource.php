@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Enums;
+
+use Filament\Support\Contracts\HasLabel;
+
+/**
+ * Where a consent record came from: the evidence kept with it differs.
+ */
+enum ConsentSource: string implements HasLabel
+{
+    case PartnerApi = 'partner_api';
+    case MetaLeadForm = 'meta_lead_form';
+    case Import = 'import';
+    case Operator = 'operator';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::PartnerApi => 'Partner API',
+            self::MetaLeadForm => 'Meta lead form',
+            self::Import => 'Spreadsheet import',
+            self::Operator => 'Recorded by a team member',
+        };
+    }
+}

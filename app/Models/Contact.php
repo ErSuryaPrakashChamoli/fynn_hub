@@ -57,4 +57,12 @@ class Contact extends Model
     {
         return $this->hasMany(Lead::class);
     }
+
+    /**
+     * @return HasMany<ConsentRecord, $this>
+     */
+    public function consentRecords(): HasMany
+    {
+        return $this->hasMany(ConsentRecord::class);
+    }
 }

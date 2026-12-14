@@ -13,15 +13,9 @@ use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
-
-function downloadedCsv(Testable $component): string
-{
-    return base64_decode((string) data_get($component->effects, 'download.content'));
-}
 
 it('counts each stage once per lead received in the range', function () {
     $this->freezeTime();

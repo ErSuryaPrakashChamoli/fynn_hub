@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Leads;
 
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\Pages\ViewLead;
+use App\Filament\Resources\Leads\RelationManagers\ConsentRecordsRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\DeliveriesRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\DistributionDecisionsRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\StatusChangesRelationManager;
@@ -82,6 +83,7 @@ class LeadResource extends Resource
             SubmissionsRelationManager::class,
             DeliveriesRelationManager::class,
             DistributionDecisionsRelationManager::class,
+            ConsentRecordsRelationManager::class,
         ];
     }
 

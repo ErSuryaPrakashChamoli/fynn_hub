@@ -12,6 +12,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Schemas\Components\Section;
@@ -58,6 +59,22 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
+                Section::make('Lead review')
+                    ->description('Leads that need a person appear in Leads → Review queue.')
+                    ->schema([
+                        TextInput::make('settings.review.quality_below')
+                            ->label('Hold leads scoring below')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(100)
+                            ->suffix('/ 100')
+                            ->helperText('Leave blank to send every eligible lead to the LMS whatever its quality score.'),
+                        Toggle::make('settings.review.data_problems')
+                            ->label('Review leads with missing or invalid details')
+                            ->helperText('Leads without a valid mobile or a name go to the queue to be corrected or rejected.'),
+                    ])
+                    ->columns(2),
                 Section::make('Subscription')
                     ->schema([
                         Select::make('plan')
@@ -77,6 +94,19 @@ class EditOrganizationProfile extends EditTenantProfile
     }
 
     /**
+     * Reviewing leads with data problems is on unless switched off.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['settings']['review']['data_problems'] ??= true;
+
+        return $data;
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
@@ -87,6 +117,14 @@ class EditOrganizationProfile extends EditTenantProfile
         }
 
         $data['settings'] = [...$this->tenant->settings ?? [], ...$data['settings'] ?? []];
+
+        if (array_key_exists('review', $data['settings'])) {
+            $threshold = $data['settings']['review']['quality_below'] ?? null;
+            $data['settings']['review'] = [
+                'quality_below' => is_numeric($threshold) ? (int) $threshold : null,
+                'data_problems' => (bool) ($data['settings']['review']['data_problems'] ?? true),
+            ];
+        }
 
         if (array_key_exists('holidays', $data['settings'])) {
             $data['settings']['holidays'] = collect((array) $data['settings']['holidays'])->map(fn (mixed $date): string => trim((string) $date))->filter()->unique()->sort()->values()->all();

@@ -2,10 +2,14 @@
 
 namespace App\Services\Intake\Adapters;
 
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
 use App\Models\LeadSource;
+use App\Services\Consent\ConsentStatement;
 use App\Services\Intake\IncomingLead;
 use App\Support\PhoneNumber;
-use Carbon\CarbonImmutable;
+use App\Support\Timestamp;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -93,7 +97,7 @@ class PartnerApiAdapter
             externalId: (string) $payload['external_id'],
             event: (string) ($payload['event'] ?? 'lead.created'),
             formType: $payload['form_type'] ?? null,
-            submittedAt: isset($payload['submitted_at']) ? CarbonImmutable::parse($payload['submitted_at']) : null,
+            submittedAt: Timestamp::parse($payload['submitted_at'] ?? null),
             message: $payload['notes'] ?? null,
             attribution: Arr::only((array) ($payload['attribution'] ?? []), self::AttributionFields),
             extra: array_filter([
@@ -101,6 +105,33 @@ class PartnerApiAdapter
                 'consent_captured_at' => Arr::get($payload, 'consent.captured_at'),
             ], fn (mixed $value): bool => $value !== null),
             snapshot: $payload,
+            consents: $this->consents($payload),
         );
+    }
+
+    /**
+     * A `consent.given` of true or false is the customer's answer to being
+     * contacted about this enquiry, with the wording they were shown.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<ConsentStatement>
+     */
+    private function consents(array $payload): array
+    {
+        $given = Arr::get($payload, 'consent.given');
+
+        if (! is_bool($given)) {
+            return [];
+        }
+
+        $capturedAt = Arr::get($payload, 'consent.captured_at');
+
+        return [new ConsentStatement(
+            purpose: ConsentPurpose::LeadContact,
+            status: $given ? ConsentStatus::Granted : ConsentStatus::Denied,
+            source: ConsentSource::PartnerApi,
+            wording: Arr::get($payload, 'consent.text'),
+            capturedAt: Timestamp::parse($capturedAt),
+        )];
     }
 }

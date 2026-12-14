@@ -15,6 +15,8 @@ enum Permission: string implements HasLabel
     case ViewLeads = 'leads.view';
     case RevealContactDetails = 'leads.reveal';
     case ManageLeads = 'leads.manage';
+    case ReviewLeads = 'leads.review';
+    case ImportLeads = 'leads.import';
     case ManageSources = 'sources.manage';
     case ManageProducts = 'products.manage';
     case ManageApiClients = 'api_clients.manage';

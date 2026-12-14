@@ -2,12 +2,17 @@
 
 namespace App\Services\Distribution;
 
+use App\Enums\ConsentChannel;
+use App\Enums\ConsentPurpose;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Services\Consent\ConsentLedger;
 
 /**
- * Decides whether a lead may be sent to the LMS. FynnHub only decides
- * whether to deliver; who works the lead is decided by the LMS.
+ * Decides whether a lead may be sent to the LMS: the source and form type
+ * must be distributed, and the person must be reachable (valid mobile, a
+ * name) and must not have refused to be contacted. Who works the lead is
+ * decided later (DistributionEngine and the LMS).
  */
 class EligibilityPolicy
 {
@@ -19,9 +24,17 @@ class EligibilityPolicy
         'no_valid_mobile' => 'No valid Indian mobile number',
         'no_name' => 'No customer name',
         'form_type_not_distributed' => 'This form type is not sent to the LMS',
+        'no_consent' => 'The customer refused or withdrew consent to be contacted',
+        'rejected_in_review' => 'Rejected in review',
     ];
 
-    public function evaluate(Lead $lead, LeadSource $source, ?string $formType): EligibilityResult
+    public function __construct(private ConsentLedger $consents) {}
+
+    /**
+     * With `$consentOverridden`, a reviewer has decided to send the lead
+     * despite a recorded refusal (for example, the customer called back).
+     */
+    public function evaluate(Lead $lead, LeadSource $source, ?string $formType, bool $consentOverridden = false): EligibilityResult
     {
         if (! $source->distribute_to_lms) {
             return EligibilityResult::notDistributable('source_not_distributed');
@@ -39,6 +52,10 @@ class EligibilityPolicy
 
         if (blank($lead->customer_name)) {
             return EligibilityResult::notDistributable('no_name');
+        }
+
+        if (! $consentOverridden && $this->consents->refuses($lead->contact_id, ConsentPurpose::LeadContact, ConsentChannel::Call)) {
+            return EligibilityResult::notDistributable('no_consent');
         }
 
         return EligibilityResult::eligible();

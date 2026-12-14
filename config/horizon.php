@@ -209,8 +209,8 @@ return [
     | - "integrations": short HTTP-bound jobs, listed in priority order. Job
     |   timeouts are at most 60 s < supervisor timeout 75 s < the `redis`
     |   connection's retry_after (90 s).
-    | - "long-running": reconciliation and monitoring on the `redis-long`
-    |   connection. Job timeouts are at most 900 s < 960 s < retry_after 1200 s.
+    | - "long-running": reconciliation, monitoring and spreadsheet imports on
+    |   the `redis-long` connection. Job timeouts are at most 900 s < 960 s < retry_after 1200 s.
     |
     | `tries` is 1: outbound deliveries are retried by FynnHub's outbox (see
     | config/fynnhub.php "retries"), not by re-running the same job.
@@ -233,7 +233,7 @@ return [
         ],
         'long-running' => [
             'connection' => 'redis-long',
-            'queue' => ['sync', 'monitoring'],
+            'queue' => ['sync', 'monitoring', 'imports'],
             'balance' => 'simple',
             'maxProcesses' => 1,
             'maxTime' => 0,

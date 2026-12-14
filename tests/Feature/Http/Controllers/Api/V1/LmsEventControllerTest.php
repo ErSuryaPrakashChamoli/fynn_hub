@@ -67,6 +67,12 @@ it('applies an assignment event from the contract fixture', function () {
         ->and(LmsEmployee::query()->count())->toBe(3);
 });
 
+it('stores the time an LMS event happened converted from India time to UTC', function () {
+    postLmsEvents(jsonFixture('lms/lead_assigned', ['CENTRAL_LEAD_ID' => $this->lead->central_lead_id]))->assertAccepted();
+
+    expect($this->lead->fresh()->lmsState->last_event_at->toIso8601String())->toBe('2026-12-04T05:30:00+00:00');
+});
+
 it('records each event once, whatever the number of deliveries', function () {
     $event = lmsEvent($this->lead, 1, 'lead.assigned', ['assignee' => ['name' => 'Priya Sharma']]);
 

@@ -6,7 +6,7 @@ use App\Enums\LeadChannel;
 use App\Models\LeadSource;
 use App\Services\Intake\IncomingLead;
 use App\Support\PhoneNumber;
-use Carbon\CarbonImmutable;
+use App\Support\Timestamp;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -85,7 +85,7 @@ class WebsiteFynnOnAdapter
             event: (string) $payload['event'],
             formType: (string) $payload['source'],
             formName: $this->text($payload['source_label'] ?? null),
-            submittedAt: isset($payload['submitted_at']) ? CarbonImmutable::parse($payload['submitted_at']) : null,
+            submittedAt: Timestamp::parse($payload['submitted_at'] ?? null),
             message: $this->text(Arr::get($payload, 'form.message')),
             channel: LeadChannel::Website,
             websiteLeadId: $reference,

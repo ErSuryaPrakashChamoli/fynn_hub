@@ -24,7 +24,7 @@
             @endforeach
         </div>
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
-            Not sent to the LMS: {{ number_format($totals['not_distributable']) }} by rule, {{ number_format($totals['duplicate_in_lms']) }} already in the LMS.
+            Not sent to the LMS: {{ number_format($totals['not_distributable']) }} by rule, {{ number_format($totals['duplicate_in_lms']) }} already in the LMS, {{ number_format($totals['held_for_review']) }} held for review.
             Waiting: {{ number_format($totals['pending']) }}. Rejected by the LMS: {{ number_format($totals['rejected']) }}. Delivery failed: {{ number_format($totals['failed']) }}.
         </p>
     </x-filament::section>

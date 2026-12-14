@@ -18,6 +18,7 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | DEF-10 | Medium (for SaaS) | Queue depth and failed-job counts covered every tenant | Cross-tenant activity visible | **Fixed** in Phase 1: shown to platform admins only |
 | DEF-11 | Low | `docs/api/openapi.yaml` was not valid YAML (unquoted commas in two inline descriptions) | Generators and validators could not read the contract | **Fixed** in Phase 2 (`ApiContractTest` parses it and checks every v1 route is documented) |
 | DEF-12 | Medium | A Phase 2 index name exceeded MySQL's 64-character limit (SQLite tests did not catch it) | Migration would fail in production | **Fixed** before commit; found by running the migrations on a MySQL copy |
+| DEF-13 | High | Times received with an offset (the website and LMS send `+05:30`) were stored as their wall-clock time without conversion: Eloquent does not convert a date's timezone on save | Submission, consent and LMS event times (approval, disbursement, timeline) stored 5½ hours late; time-window reports skewed | **Fixed** in Phase 3: `App\Support\Timestamp` converts every external time to the application timezone (`WebsiteLeadControllerTest`, `LmsEventControllerTest`, `PartnerLeadControllerTest`). Rows stored before the fix (none in the local database) would need a one-off correction |
 
 ## Pending (not defects: scope not yet built)
 
@@ -31,6 +32,7 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | L1–L5 | FYNN-ON LMS machine API (auth, create lead, state/list/events, event push, settings) ≈ 19.5 dev-days, specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | Live lead delivery and sales feedback |
 | L6–L8 | LMS endpoints for eligible employees with capacity (L6), honouring assignment requests (L7) and a pool screen forwarding claims (L8), specified in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md` | FCFS, weighted and pool strategies going live |
 | W1–W3 | Website: point the push module at FLI, always sign, receive status | Live website intake |
+| W5 | Website: send the customer's contact consent with each lead | Consent records for website leads |
 | M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata` | Live Meta Lead Ads |
 | H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis | Go-live |
 | C1 | Credentials for any social, ads, SEO, messaging or AI provider | The corresponding integrations |

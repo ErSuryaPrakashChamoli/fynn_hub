@@ -919,10 +919,11 @@ components:
           additionalProperties: { type: string, maxLength: 2048 }
         consent:
           type: object
+          description: "The customer's answer to being contacted about this enquiry. It is recorded in the person's consent history; `given: false` keeps the lead out of the LMS until a reviewer approves it."
           properties:
             given: { type: boolean }
-            text: { type: string, maxLength: 2000 }
-            captured_at: { type: string, format: date-time }
+            text: { type: string, maxLength: 2000, description: The wording the customer agreed to. }
+            captured_at: { type: string, format: date-time, description: 'With a timezone offset, for example 2026-12-04T08:59:00+05:30.' }
         notes: { type: string, maxLength: 5000 }
 
     IntakeResult:
@@ -934,7 +935,7 @@ components:
         central_lead_id: { type: string, example: 01jf4q9x2y3z4a5b6c7d8e9f0g }
         fynnhub_reference: { type: string, example: FH-26-000123 }
         duplicate: { type: boolean }
-        distribution_status: { type: string, enum: [pending, not_distributable, delivered, duplicate_in_lms, rejected_by_lms, failed] }
+        distribution_status: { type: string, enum: [pending, held_for_review, not_distributable, delivered, duplicate_in_lms, rejected_by_lms, failed] }
         replayed: { type: boolean }
 
     LeadStatusWithoutHistory:

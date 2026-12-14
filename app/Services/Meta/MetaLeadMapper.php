@@ -2,15 +2,19 @@
 
 namespace App\Services\Meta;
 
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
 use App\Enums\LeadChannel;
 use App\Models\LeadSource;
 use App\Models\MetaLeadForm;
 use App\Models\MetaPage;
 use App\Models\SourceFieldMapping;
+use App\Services\Consent\ConsentStatement;
 use App\Services\Intake\IncomingLead;
 use App\Support\AmountParser;
 use App\Support\PhoneNumber;
-use Carbon\CarbonImmutable;
+use App\Support\Timestamp;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -94,7 +98,7 @@ class MetaLeadMapper
             event: 'lead.created',
             formType: isset($lead['form_id']) ? (string) $lead['form_id'] : $form?->form_id,
             formName: $form?->name,
-            submittedAt: isset($lead['created_time']) ? CarbonImmutable::parse($lead['created_time']) : null,
+            submittedAt: Timestamp::parse($lead['created_time'] ?? null),
             channel: $isInstagram ? LeadChannel::Instagram : LeadChannel::Facebook,
             metaLeadId: $leadgenId,
             attribution: [
@@ -122,7 +126,37 @@ class MetaLeadMapper
                 'answers' => $answers,
                 'custom_disclaimer_responses' => $lead['custom_disclaimer_responses'] ?? null,
             ],
+            consents: $this->consents((array) ($lead['custom_disclaimer_responses'] ?? []), $lead['created_time'] ?? null),
         );
+    }
+
+    /**
+     * Each custom disclaimer checkbox on the lead form becomes a consent to
+     * be contacted, granted when ticked and refused when not. The checkbox
+     * key is kept as evidence; Meta does not return the wording.
+     *
+     * @param  array<int, mixed>  $responses
+     * @return list<ConsentStatement>
+     */
+    private function consents(array $responses, mixed $createdTime): array
+    {
+        $statements = [];
+
+        foreach ($responses as $response) {
+            if (! is_array($response) || ! isset($response['checkbox_key'])) {
+                continue;
+            }
+
+            $statements[] = new ConsentStatement(
+                purpose: ConsentPurpose::LeadContact,
+                status: filter_var($response['is_checked'] ?? false, FILTER_VALIDATE_BOOLEAN) ? ConsentStatus::Granted : ConsentStatus::Denied,
+                source: ConsentSource::MetaLeadForm,
+                capturedAt: Timestamp::parse($createdTime),
+                evidence: ['checkbox_key' => Str::limit((string) $response['checkbox_key'], 191, '')],
+            );
+        }
+
+        return $statements;
     }
 
     /**

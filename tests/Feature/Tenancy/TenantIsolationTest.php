@@ -1,17 +1,24 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\ConsentPurpose;
+use App\Enums\ImportStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
+use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\Lead;
+use App\Models\LeadImport;
 use App\Models\LeadSource;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\LeadDistributor;
+use App\Services\Imports\LeadImportManager;
 use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
@@ -23,6 +30,7 @@ use Database\Seeders\LoanProductSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -161,4 +169,40 @@ it('limits report figures to a restricted member\'s workspaces', function () {
 
     expect(app(LeadReport::class)->deliveryPerformance($filters)->sum('total'))->toBe(1)
         ->and(app(LeadReport::class)->totals($filters)['received'])->toBe(1);
+});
+
+it('does not open another organization\'s spreadsheet import or show it in the list', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn (): LeadImport => LeadImport::factory()->create(['file_name' => 'foreign-leads.csv']));
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.lead-imports.index', ['tenant' => $this->organization]))
+        ->assertOk()
+        ->assertDontSee('foreign-leads.csv');
+
+    $this->actingAs($member)
+        ->get(route('filament.admin.resources.lead-imports.view', ['tenant' => $this->organization, 'record' => $foreign]))
+        ->assertNotFound();
+});
+
+it('imports a spreadsheet into the organization that uploaded it, whatever tenant the worker had', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('lead-imports/other.csv', "Name,Mobile\nAsha Verma,9876543210\n");
+    $import = TenantContext::run($this->other, fn (): LeadImport => LeadImport::factory()->create([
+        'lead_source_id' => LeadSource::findByCode('manual_import')->id,
+        'file_path' => 'lead-imports/other.csv',
+        'status' => ImportStatus::Queued,
+    ]));
+
+    (new ProcessLeadImport($import->id))->handle(app(LeadImportManager::class));
+
+    expect(Lead::query()->count())->toBe(0)
+        ->and(TenantContext::run($this->other, fn (): int => Lead::query()->count()))->toBe(1)
+        ->and(TenantContext::run($this->other, fn (): int => $import->refresh()->created_rows))->toBe(1);
+});
+
+it('reads consent only within the organization', function () {
+    $foreign = TenantContext::run($this->other, fn (): ConsentRecord => ConsentRecord::factory()->withdrawn()->create());
+
+    expect(app(ConsentLedger::class)->current($foreign->contact_id, ConsentPurpose::LeadContact))->toBeNull();
 });

@@ -68,6 +68,25 @@ class Organization extends Model implements HasCurrentTenantLabel
         return in_array($date, array_map(strval(...), (array) ($this->settings['holidays'] ?? [])), true);
     }
 
+    /**
+     * Leads scoring below this are held for review; null holds none.
+     */
+    public function reviewQualityThreshold(): ?int
+    {
+        $threshold = $this->settings['review']['quality_below'] ?? null;
+
+        return is_numeric($threshold) ? (int) $threshold : null;
+    }
+
+    /**
+     * Whether leads that cannot go to the LMS because of missing or invalid
+     * details go to the review queue (on unless switched off).
+     */
+    public function reviewsDataProblems(): bool
+    {
+        return (bool) ($this->settings['review']['data_problems'] ?? true);
+    }
+
     public function isAgency(): bool
     {
         return $this->operating_mode === OperatingMode::Agency;

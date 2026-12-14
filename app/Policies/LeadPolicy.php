@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Leads arrive only through intake: nobody creates or deletes them in the
- * panel. Operations may requeue them; revealing contact details is separate.
+ * panel. Operations may requeue them; revealing contact details and
+ * reviewing leads are separate permissions.
  */
 class LeadPolicy extends PermissionPolicy
 {
@@ -41,5 +42,13 @@ class LeadPolicy extends PermissionPolicy
     public function revealContact(User $user, Lead $lead): bool
     {
         return $user->hasPermission(Permission::RevealContactDetails);
+    }
+
+    /**
+     * Approve, reject or correct leads in the review queue.
+     */
+    public function review(User $user, Lead $lead): bool
+    {
+        return $user->hasPermission(Permission::ReviewLeads);
     }
 }

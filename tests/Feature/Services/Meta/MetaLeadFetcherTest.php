@@ -1,10 +1,13 @@
 <?php
 
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
 use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use App\Enums\LeadChannel;
 use App\Enums\MetaConnectionStatus;
 use App\Models\Alert;
+use App\Models\ConsentRecord;
 use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadSource;
@@ -67,6 +70,23 @@ it('fetches the full lead with appsecret_proof and creates an Instagram lead wit
         ->ad_name->toBe('PL - Salaried - Video')
         ->form_name->toBe('PL Diwali form')
         ->and($this->message->fresh()->status)->toBe(InboundStatus::Processed);
+});
+
+it('records each custom disclaimer checkbox as consent given or refused', function () {
+    $lead = jsonFixture('meta/graph_lead', ['LEADGEN_ID' => '9001', 'FORM_ID' => '222']);
+    $lead['custom_disclaimer_responses'] = [
+        ['checkbox_key' => 'call_consent', 'is_checked' => '1'],
+        ['checkbox_key' => 'whatsapp_offers', 'is_checked' => ''],
+    ];
+    Http::fake(['graph.facebook.com/*' => Http::response($lead)]);
+
+    app(MetaLeadFetcher::class)->fetch($this->message);
+
+    expect(ConsentRecord::query()->orderBy('id')->get()->map(fn (ConsentRecord $record): array => [$record->status, $record->source, $record->evidence['checkbox_key']])->all())
+        ->toBe([
+            [ConsentStatus::Granted, ConsentSource::MetaLeadForm, 'call_consent'],
+            [ConsentStatus::Denied, ConsentSource::MetaLeadForm, 'whatsapp_offers'],
+        ]);
 });
 
 it('rejects leads for Pages FynnHub does not manage and raises an alert', function () {

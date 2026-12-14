@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Leads\Pages;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
+use App\Enums\ReviewStatus;
+use App\Filament\Resources\Leads\Actions\LeadReviewActions;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Support\DomainRules;
 use App\Models\AuditLog;
@@ -14,6 +16,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Distribution\DistributionEngine;
 use App\Services\Distribution\LeadDistributor;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\TextEntry;
@@ -32,10 +35,18 @@ class ViewLead extends ViewRecord
 
     protected function getHeaderActions(): array
     {
+        $refresh = fn (): mixed => $this->refreshFormData(['distribution_status', 'distribution_reason', 'review_status', 'review_reason', 'customer_name', 'quality_score']);
+
         return [
+            LeadReviewActions::approve($refresh),
+            LeadReviewActions::reject($refresh),
             $this->revealContactAction(),
             $this->queueForLmsAction(),
             $this->requestAssignmentAction(),
+            ActionGroup::make([
+                LeadReviewActions::correct($refresh),
+                LeadReviewActions::recordConsent($refresh),
+            ])->label('More')->button()->color('gray'),
         ];
     }
 
@@ -140,6 +151,7 @@ class ViewLead extends ViewRecord
             ->label('Send to LMS')
             ->icon(Heroicon::OutlinedPaperAirplane)
             ->visible(fn (LeadDistributor $distributor): bool => Gate::allows('update', $this->record)
+                && $this->record->review_status !== ReviewStatus::Pending
                 && $distributor->canQueueManually($this->record))
             ->modalHeading('Send this lead to the LMS')
             ->modalDescription('This overrides the distribution rule that held the lead back. The lead is created in FYNN-ON once delivery succeeds.')

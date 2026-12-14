@@ -4,6 +4,7 @@ namespace App\Services\Intake;
 
 use App\Enums\LeadChannel;
 use App\Models\LeadSource;
+use App\Services\Consent\ConsentStatement;
 use Carbon\CarbonImmutable;
 
 /**
@@ -16,6 +17,7 @@ final readonly class IncomingLead
      * @param  array<string, mixed>  $attribution  keys of LeadAttribution
      * @param  array<string, mixed>  $extra  source-specific, non-sensitive details
      * @param  array<string, mixed>  $snapshot  the full canonical record kept (encrypted) on the submission
+     * @param  list<ConsentStatement>  $consents  consent given or refused with this submission
      */
     public function __construct(
         public LeadSource $source,
@@ -46,6 +48,7 @@ final readonly class IncomingLead
         public array $extra = [],
         public array $snapshot = [],
         public ?int $workspaceId = null,
+        public array $consents = [],
     ) {}
 
     public function isRepeatEvent(): bool

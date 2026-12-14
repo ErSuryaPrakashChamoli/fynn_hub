@@ -19,6 +19,7 @@ use App\Services\Distribution\DistributionEngine;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Monitoring\AlertManager;
 use App\Support\Tenancy\TenantContext;
+use App\Support\Timestamp;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -144,7 +145,7 @@ class LmsEventProcessor
         $type = (string) ($event['event_type'] ?? '');
         $data = (array) ($event['data'] ?? []);
         $eventId = isset($event['event_id']) ? (string) $event['event_id'] : null;
-        $occurredAt = isset($event['occurred_at']) ? CarbonImmutable::parse($event['occurred_at']) : now()->toImmutable();
+        $occurredAt = Timestamp::parse($event['occurred_at'] ?? null) ?? now()->toImmutable();
 
         $state->fill(array_filter([
             'lms_record_type' => $event['lms_record_type'] ?? null,
@@ -236,7 +237,7 @@ class LmsEventProcessor
                 $state->fill([
                     'disbursal_status' => 'disbursed',
                     'disbursed_amount' => is_numeric($data['amount'] ?? null) ? $data['amount'] : $state->disbursed_amount,
-                    'disbursed_at' => isset($data['disbursed_at']) ? CarbonImmutable::parse($data['disbursed_at']) : $occurredAt,
+                    'disbursed_at' => Timestamp::parse($data['disbursed_at'] ?? null) ?? $occurredAt,
                     'lender' => $this->scalar($data['lender'] ?? null) ?? $state->lender,
                 ]);
 
@@ -306,7 +307,7 @@ class LmsEventProcessor
             'caller_name' => Arr::get($snapshot, 'caller.name'),
             'approved_amount' => is_numeric($snapshot['approved_amount'] ?? null) ? $snapshot['approved_amount'] : null,
             'disbursed_amount' => is_numeric($snapshot['disbursed_amount'] ?? null) ? $snapshot['disbursed_amount'] : null,
-            'disbursed_at' => isset($snapshot['disbursed_at']) ? CarbonImmutable::parse($snapshot['disbursed_at']) : null,
+            'disbursed_at' => Timestamp::parse($snapshot['disbursed_at'] ?? null),
         ], fn (mixed $value): bool => $value !== null && $value !== ''));
     }
 

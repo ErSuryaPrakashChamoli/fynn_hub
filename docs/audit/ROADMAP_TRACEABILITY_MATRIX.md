@@ -93,7 +93,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 1 (SaaS foundation),
 |---|---|---|---|---|---|---|
 | P9-01 | Email, WhatsApp, SMS campaigns with templates and segments | None | Missing | Needs provider accounts | Channel adapters, templates | — |
 | P9-02 | Workflow engine (triggers, conditions, delays, branching) | None | Missing | — | Workflow definitions executed by queued steps | — |
-| P9-03 | Consent, unsubscribe, frequency caps | Meta disclaimer responses captured | Missing | — | Consent records per contact and channel | — |
+| P9-03 | Consent, unsubscribe, frequency caps | Consent ledger per person, purpose and channel (Phase 3) | Partially complete | Unsubscribe and frequency caps belong to the messaging engine | Phase 10 | `ConsentLedgerTest` |
 | P10-01 | Reviews, mentions, sentiment, response workflow | None | Missing | Provider limits | Review sources per workspace | — |
 | P11-01 | Creator database, campaigns, contracts, deliverables, ROI | None | Missing | — | Creator records; reported vs verified metrics | — |
 
@@ -106,14 +106,14 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 1 (SaaS foundation),
 | P12-03 | Meta Lead Ads intake | Webhook + Graph fetch + mapping | Implemented but unverified | Needs Meta App Review (M1); verified with fixtures only | Live verification after M1 | `MetaWebhookControllerTest`, `MetaLeadFetcherTest` |
 | P12-04 | Partner / third-party API intake | `POST /api/v1/leads` | Complete and verified | — | Keep | `PartnerLeadControllerTest` |
 | P12-05 | Google lead forms, WhatsApp, phone, email, referrals, events | Source drivers enum only | Missing | — | Adapters per source | — |
-| P12-06 | CSV/Excel import | None | Missing | — | Filament import with validation and per-row results | — |
+| P12-06 | CSV/Excel import | Leads → Imports: upload CSV or .xlsx, automatic column mapping, every row through `LeadIntake`, per-row results, failed rows downloadable, resumable job (`ProcessLeadImport`, queue `imports`), file deleted after processing | Complete and verified | — | — | `LeadImportResourceTest` (CSV, Excel, duplicate file, consent, resume, row limit, failed-row download, permissions), `TenantIsolationTest`; MySQL copy run 2026-12-14 |
 | P12-07 | Source normalisation, validation | Field mappings, phone normalisation, product aliases | Complete and verified | — | Keep | API tests |
 | P12-08 | Identity resolution and duplicate detection | Contact blind index scoped per organisation; duplicate window per product | Complete and verified | — | Keep | `WebsiteLeadControllerTest`, `TenantIsolationTest` |
 | P12-09 | Submission history preserved on duplicates | `lead_submissions` kept, `is_duplicate` | Complete and verified | — | Keep | `WebsiteLeadControllerTest` |
-| P12-10 | Manual review queue | None | Missing | — | Review status and queue | — |
-| P12-11 | Consent records | Meta disclaimer responses only | Partially complete | — | Consent model (Domain 9) | — |
-| P12-12 | First-, last- and multi-touch attribution | One attribution per submission (first = creating submission) | Partially complete | No last/multi-touch model | Touchpoint reporting | — |
-| P12-13 | Lead quality scoring | None | Missing | — | Quality score from LMS outcomes | — |
+| P12-10 | Manual review queue | `LeadReviewer`; holds by source (`review_new_leads`) or quality threshold, flags missing details and refused consent; approve, reject (with reason), correct details (`LeadCorrector`), bulk decisions; Leads → Review queue | Complete and verified | — | — | `LeadReviewerTest`, `LeadCorrectorTest`, `ReviewQueueTest`, `LeadResourceTest` |
+| P12-11 | Consent records | `consent_records` ledger per person (purpose, channel, status, wording, evidence, time); from the partner API, Meta disclaimer checkboxes, imports and team members; a refusal keeps the lead out of the LMS until a reviewer overrides it with a reason | Complete and verified (FLI side) | Website does not send consent yet (W5) | W5 | `ConsentLedgerTest`, `PartnerLeadControllerTest`, `MetaLeadFetcherTest`, `LeadReviewerTest` |
+| P12-12 | First-, last- and multi-touch attribution | Every submission is a touchpoint; `AttributionReport` with first touch, last touch, linear and position-based (40/20/40) models by source, channel, campaign, UTM source/medium or landing page, crediting leads, qualified, approved, disbursed and amount; Reports → Attribution with CSV export | Complete and verified | — | — | `AttributionModelTest`, `AttributionReportTest`, `AttributionTest` |
+| P12-13 | Lead quality scoring | `LeadQualityScorer` (0–100, explained by stored factors, rescored on repeats, corrections and consent); Reports → Lead quality: outcome and junk rates by source, and outcomes by score band (checks the score against LMS results) | Complete and verified | Outcome rates fill in once L4 events flow | — | `LeadQualityScorerTest`, `LeadQualityReportTest`, `AttributionTest` |
 | P12-14 | Person / lead / submission / touchpoint / attribution / external reference distinction | Contact, Lead, LeadSubmission, LeadAttribution, external IDs | Complete and verified | — | Keep | API tests |
 
 ## Domain 13 — Generic lead distribution engine

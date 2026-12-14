@@ -9,6 +9,9 @@ use App\Enums\DistributionStatus;
 use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
+use App\Enums\RejectionReason;
+use App\Enums\ReviewReason;
+use App\Enums\ReviewStatus;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -29,7 +32,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'business_name', 'extra', 'external_source_id', 'website_lead_id', 'meta_lead_id', 'lms_record_type',
     'lms_record_id', 'distribution_status', 'distribution_reason', 'assignment_status', 'lms_accepted_at', 'lms_milestone',
     'lms_outcome', 'lms_status_label', 'lms_synced_at', 'submissions_count', 'source_created_at',
-    'received_at', 'last_submission_at',
+    'received_at', 'last_submission_at', 'quality_score', 'quality_factors', 'review_status', 'review_reason',
+    'review_rejection_reason', 'review_note', 'reviewed_by_user_id', 'reviewed_at',
 ])]
 class Lead extends Model
 {
@@ -64,6 +68,12 @@ class Lead extends Model
             'source_created_at' => 'datetime',
             'received_at' => 'datetime',
             'last_submission_at' => 'datetime',
+            'quality_score' => 'integer',
+            'quality_factors' => 'array',
+            'review_status' => ReviewStatus::class,
+            'review_reason' => ReviewReason::class,
+            'review_rejection_reason' => RejectionReason::class,
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -123,6 +133,42 @@ class Lead extends Model
     public function firstAttribution(): HasOne
     {
         return $this->hasOne(LeadAttribution::class)->oldestOfMany();
+    }
+
+    /**
+     * The attribution of the most recent submission that carried one.
+     *
+     * @return HasOne<LeadAttribution, $this>
+     */
+    public function latestAttribution(): HasOne
+    {
+        return $this->hasOne(LeadAttribution::class)->latestOfMany();
+    }
+
+    /**
+     * @return HasMany<ConsentRecord, $this>
+     */
+    public function consentRecords(): HasMany
+    {
+        return $this->hasMany(ConsentRecord::class);
+    }
+
+    /**
+     * The person's whole consent history, from this lead and any other.
+     *
+     * @return HasMany<ConsentRecord, $this>
+     */
+    public function contactConsentRecords(): HasMany
+    {
+        return $this->hasMany(ConsentRecord::class, 'contact_id', 'contact_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by_user_id');
     }
 
     /**

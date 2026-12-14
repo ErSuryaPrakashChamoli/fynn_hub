@@ -70,6 +70,13 @@ it('creates a lead from the website enquiry payload and acknowledges it the way 
         ->idempotency_key->toBe('fynnhub:'.$lead->central_lead_id.':lead.create');
 });
 
+it('stores the website\'s submission time converted from India time to UTC', function () {
+    postWebsiteLead(jsonFixture('website/enquiry'))->assertCreated();
+
+    expect(Lead::query()->sole()->source_created_at->toIso8601String())->toBe('2026-12-04T04:45:00+00:00')
+        ->and(Lead::query()->sole()->submissions()->sole()->submitted_at->toIso8601String())->toBe('2026-12-04T04:45:00+00:00');
+});
+
 it('stores mobile numbers and emails encrypted, findable only through their blind index', function () {
     postWebsiteLead(jsonFixture('website/enquiry'))->assertCreated();
 

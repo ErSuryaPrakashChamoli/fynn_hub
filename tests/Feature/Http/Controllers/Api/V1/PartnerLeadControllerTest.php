@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
+use App\Enums\ReviewStatus;
+use App\Models\ConsentRecord;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use Database\Seeders\LeadSourceSeeder;
@@ -27,6 +31,29 @@ it('creates a lead in the canonical partner format, attributed to the key\'s sou
         ->pincode->toBe('302001')
         ->extra->toMatchArray(['consent_given' => true])
         ->and(Lead::query()->sole()->product->code)->toBe('home_loan');
+});
+
+it('records the partner\'s consent statement with its wording and time', function () {
+    signedRequest($this->partner, 'POST', '/api/v1/leads', jsonFixture('partner/lead'))->assertCreated();
+
+    expect(ConsentRecord::query()->sole())
+        ->status->toBe(ConsentStatus::Granted)
+        ->source->toBe(ConsentSource::PartnerApi)
+        ->wording->toBe('I agree to be contacted about loan offers.')
+        ->captured_at->toIso8601String()->toBe('2026-12-04T03:29:00+00:00');
+});
+
+it('keeps a lead out of the LMS when the partner says the customer did not consent', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent']['given'] = false;
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)
+        ->assertCreated()
+        ->assertJson(['distribution_status' => 'not_distributable']);
+
+    expect(Lead::query()->sole())
+        ->distribution_reason->toBe('no_consent')
+        ->review_status->toBe(ReviewStatus::Pending);
 });
 
 it('answers the same external ID sent again with the existing lead', function () {

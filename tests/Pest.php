@@ -11,6 +11,7 @@ use App\Services\Security\RequestSigner;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\TestCase;
 
 /*
@@ -65,6 +66,14 @@ expect()->extend('toBeOne', function () {
 | global functions to help you to reduce the number of lines of code in your test files.
 |
 */
+
+/**
+ * The content of a file a Livewire component sent as a download.
+ */
+function downloadedCsv(Testable $component): string
+{
+    return base64_decode((string) data_get($component->effects, 'download.content'));
+}
 
 /**
  * Decode a JSON fixture from tests/Fixtures, replacing placeholder tokens.

@@ -32,6 +32,7 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | W2 | Website | Always sign lead pushes in production | P2 | Requiring signatures on the website client |
 | W3 | Website | Receive lead status from FynnHub (push endpoint or polling) | P3 | Status visible on the website |
 | W4 | Website | Count every repeat reopen of a lead (optional) | P4 | Nothing; reporting accuracy only |
+| W5 | Website | Send the customer's contact consent with each lead | P3 | Consent records for website leads |
 | L1 | LMS | Machine API foundation: API routes, FynnHub authentication | P1 | All LMS items |
 | L2 | LMS | Create-lead endpoint storing the Central Lead ID | P1 | Leads reaching the LMS |
 | L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |
@@ -213,6 +214,32 @@ Relevant files (read-only):
   two repeat submissions in FynnHub.
 - **Priority:** P4.
 - **Status:** Not started. Not needed for go-live.
+
+### W5. Send the customer's contact consent with each lead
+
+- **Application:** FynnEdge website.
+- **Required change:** Add a `consent` object to the FynnOn lead payload
+  wherever the form asks for consent, in the partner format FLI already
+  reads: `{"given": true, "text": "<the wording shown>", "captured_at":
+  "<ISO 8601>"}`. Some forms already collect it (for example
+  `consentContact` in the debt consolidation application) but the payload
+  (`FynnOnLeadPayload`) does not carry it. FLI then needs a one-line change
+  in `WebsiteFynnOnAdapter` to read it (the partner adapter already does).
+- **Reason:** FLI keeps a consent ledger per person (purpose, channel,
+  wording, time, evidence). Website leads currently arrive without a
+  consent record; marketing automation (Phase 10) will only message people
+  with a recorded consent.
+- **Exact file/module (verified):**
+  `app/Modules/FynnOn/Services/FynnOnLeadPayload.php`; the forms' consent
+  fields, for example
+  `resources/views/components/⚡debt-consolidation-application.blade.php`.
+- **API/DB impact:** One optional object in the payload; no database change.
+- **Security implications:** None; the wording is not personal data.
+- **Dependency:** W1.
+- **Testing requirement:** Submit a form with consent in staging and see the
+  consent entry on the lead page in FLI.
+- **Priority:** P3.
+- **Status:** Not started.
 
 ---
 
