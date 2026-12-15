@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\PartnerLeadController;
 use App\Http\Controllers\Api\V1\PingController;
 use App\Http\Controllers\Api\V1\PoolController;
 use App\Http\Controllers\Api\V1\WebsiteLeadController;
+use App\Http\Controllers\Webhooks\GoogleAdsLeadController;
 use App\Http\Controllers\Webhooks\MetaWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -61,3 +62,11 @@ Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:met
     Route::get('/', [MetaWebhookController::class, 'verify'])->name('verify');
     Route::post('/', [MetaWebhookController::class, 'receive'])->name('receive');
 });
+
+/*
+| Google Ads lead forms: public, authenticated by the `google_key` in the
+| body (an API client of the Google Ads kind).
+*/
+Route::post('webhooks/google-ads', GoogleAdsLeadController::class)
+    ->middleware('throttle:google-ads-webhook')
+    ->name('webhooks.google-ads.receive');

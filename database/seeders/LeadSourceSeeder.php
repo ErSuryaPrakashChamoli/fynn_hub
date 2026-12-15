@@ -8,7 +8,7 @@ use App\Models\LeadSource;
 use Illuminate\Database\Seeder;
 
 /**
- * The nine initial lead sources. Existing rows are left as an administrator
+ * The ten initial lead sources. Existing rows are left as an administrator
  * configured them; only missing sources are created.
  */
 class LeadSourceSeeder extends Seeder
@@ -61,10 +61,10 @@ class LeadSourceSeeder extends Seeder
             'google_ads' => [
                 'name' => 'Google Ads',
                 'channel' => LeadChannel::GoogleAds,
-                'driver' => SourceDriver::PartnerApiV1,
+                'driver' => SourceDriver::GoogleAdsLeadForms,
                 'is_active' => false,
                 'distribute_to_lms' => true,
-                'description' => 'Reserved. Google Ads lead forms can post through the partner API once a client is issued.',
+                'description' => 'Google Ads lead forms, received by webhook. Issue a Google Ads API client linked to this source and paste its URL and key into each form.',
             ],
             'whatsapp' => [
                 'name' => 'WhatsApp',
@@ -97,6 +97,14 @@ class LeadSourceSeeder extends Seeder
                 'is_active' => true,
                 'distribute_to_lms' => true,
                 'description' => 'CSV files uploaded by Operations users.',
+            ],
+            LeadSource::Direct => [
+                'name' => 'Phone, walk-in and events',
+                'channel' => LeadChannel::Phone,
+                'driver' => SourceDriver::ManualEntry,
+                'is_active' => true,
+                'distribute_to_lms' => true,
+                'description' => 'Leads the team enters by hand from calls, visits, referrals and events (Leads → Add lead).',
             ],
             LeadSource::PartnerApi => [
                 'name' => 'Third-party APIs',

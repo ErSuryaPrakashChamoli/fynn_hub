@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\LeadChannel;
 use App\Enums\UserRole;
 use App\Filament\Resources\ApiClients\Pages\ListApiClients;
 use App\Filament\Resources\ApiClients\Pages\ViewApiClient;
@@ -60,6 +61,42 @@ it('requires a lead source for a partner client', function () {
         ->callAction('issue', data: [
             'name' => 'DSA partner',
             'kind' => ApiClientKind::Partner->value,
+        ])
+        ->assertHasActionErrors(['lead_source_id' => 'required']);
+});
+
+it('issues a Google Ads client with a key and the webhook URL, and no signing secret', function () {
+    $source = LeadSource::factory()->create(['channel' => LeadChannel::GoogleAds]);
+
+    $page = Livewire::test(ListApiClients::class)
+        ->callAction('issue', data: [
+            'name' => 'Google Ads lead forms',
+            'kind' => ApiClientKind::GoogleAds->value,
+            'lead_source_id' => $source->id,
+        ])
+        ->assertHasNoActionErrors()
+        ->assertActionMounted('issuedCredentials');
+
+    $client = ApiClient::query()->sole();
+
+    expect($client->kind)->toBe(ApiClientKind::GoogleAds)
+        ->and($client->require_signature)->toBeFalse()
+        ->and($client->secrets()->count())->toBe(0);
+
+    $page->assertMountedActionModalSee(route('webhooks.google-ads.receive'))
+        ->assertMountedActionModalSee($client->key_prefix)
+        ->assertMountedActionModalDontSee('Signing secret');
+
+    Livewire::test(ViewApiClient::class, ['record' => $client->getRouteKey()])
+        ->assertActionHidden('rotateSecret')
+        ->assertActionVisible('rotateKey');
+});
+
+it('requires a lead source for a Google Ads client', function () {
+    Livewire::test(ListApiClients::class)
+        ->callAction('issue', data: [
+            'name' => 'Google Ads lead forms',
+            'kind' => ApiClientKind::GoogleAds->value,
         ])
         ->assertHasActionErrors(['lead_source_id' => 'required']);
 });

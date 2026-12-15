@@ -16,6 +16,7 @@ final readonly class ConsentStatement
 {
     /**
      * @param  array<string, mixed>  $evidence  non-sensitive context, such as a checkbox key or import ID
+     * @param  int|null  $recordedByUserId  the team member who took the statement down, for a lead entered by hand
      */
     public function __construct(
         public ConsentPurpose $purpose,
@@ -25,5 +26,6 @@ final readonly class ConsentStatement
         public ?string $wording = null,
         public ?CarbonImmutable $capturedAt = null,
         public array $evidence = [],
+        public ?int $recordedByUserId = null,
     ) {}
 }

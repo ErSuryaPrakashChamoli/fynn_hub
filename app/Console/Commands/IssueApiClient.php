@@ -11,8 +11,8 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('fynnhub:api-client {name} {kind : website, lms or partner} {--source= : Lead source code (partner keys need one)} {--unsigned : Allow requests without an HMAC signature} {--ip=* : Allowed IP addresses or CIDR ranges} {--organization= : Organization slug (needed when there are several)}')]
-#[Description('Issue an API key and signing secret for the website, the LMS or a partner (shown once)')]
+#[Signature('fynnhub:api-client {name} {kind : website, lms, partner or google_ads} {--source= : Lead source code (partner keys need one)} {--unsigned : Allow requests without an HMAC signature} {--ip=* : Allowed IP addresses or CIDR ranges} {--organization= : Organization slug (needed when there are several)}')]
+#[Description('Issue an API key and signing secret for the website, the LMS, a partner or Google Ads lead forms (shown once)')]
 class IssueApiClient extends Command
 {
     use ResolvesOrganization;
@@ -22,7 +22,7 @@ class IssueApiClient extends Command
         $kind = ApiClientKind::tryFrom((string) $this->argument('kind'));
 
         if ($kind === null) {
-            $this->components->error('Kind must be website, lms or partner.');
+            $this->components->error('Kind must be website, lms, partner or google_ads.');
 
             return self::FAILURE;
         }
@@ -44,8 +44,8 @@ class IssueApiClient extends Command
             $source ??= LeadSource::findByCode(LeadSource::Website);
         }
 
-        if ($kind === ApiClientKind::Partner && $source === null) {
-            $this->components->error('A partner key needs --source.');
+        if ($kind->needsSource() && $source === null) {
+            $this->components->error('A '.$kind->getLabel().' key needs --source.');
 
             return self::FAILURE;
         }
@@ -53,6 +53,13 @@ class IssueApiClient extends Command
         $credentials = $issuer->issue((string) $this->argument('name'), $kind, $source, ! $this->option('unsigned'), (array) $this->option('ip'));
 
         $this->components->warn('Copy these now. FLI stores only a hash of the key and will not show either again.');
+        if ($kind === ApiClientKind::GoogleAds) {
+            $this->components->twoColumnDetail('Webhook URL', route('webhooks.google-ads.receive'));
+            $this->components->twoColumnDetail('Key', (string) $credentials->plainKey);
+
+            return self::SUCCESS;
+        }
+
         $this->components->twoColumnDetail('API key', (string) $credentials->plainKey);
         $this->components->twoColumnDetail('Signing secret', (string) $credentials->plainSecret);
 

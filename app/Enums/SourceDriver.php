@@ -14,6 +14,8 @@ enum SourceDriver: string implements HasLabel
     case MetaLeadAds = 'meta_lead_ads';
     case PartnerApiV1 = 'partner_api_v1';
     case CsvImport = 'csv_import';
+    case GoogleAdsLeadForms = 'google_ads_lead_forms';
+    case ManualEntry = 'manual_entry';
 
     public function getLabel(): string
     {
@@ -22,6 +24,8 @@ enum SourceDriver: string implements HasLabel
             self::MetaLeadAds => 'Meta Lead Ads (webhook and Graph API)',
             self::PartnerApiV1 => 'Partner API (FynnHub canonical format v1)',
             self::CsvImport => 'CSV import',
+            self::GoogleAdsLeadForms => 'Google Ads lead forms (webhook)',
+            self::ManualEntry => 'Entered by the team (phone, walk-in, events)',
         };
     }
 }

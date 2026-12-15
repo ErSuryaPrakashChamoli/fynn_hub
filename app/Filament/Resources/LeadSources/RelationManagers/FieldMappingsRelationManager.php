@@ -18,8 +18,9 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Maps a Meta form's question keys to FynnHub fields. A mapping for one form
- * overrides a source-wide mapping of the same question.
+ * Maps a Meta form's question keys, or a Google Ads lead form's column IDs,
+ * to FynnHub fields. A mapping for one Meta form overrides a source-wide
+ * mapping of the same question.
  */
 class FieldMappingsRelationManager extends RelationManager
 {
@@ -30,7 +31,7 @@ class FieldMappingsRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         /** @var LeadSource $ownerRecord */
-        return $ownerRecord->driver === SourceDriver::MetaLeadAds && parent::canViewForRecord($ownerRecord, $pageClass);
+        return in_array($ownerRecord->driver, [SourceDriver::MetaLeadAds, SourceDriver::GoogleAdsLeadForms], true) && parent::canViewForRecord($ownerRecord, $pageClass);
     }
 
     public function form(Schema $schema): Schema
@@ -41,7 +42,9 @@ class FieldMappingsRelationManager extends RelationManager
                     ->label('Question key')
                     ->required()
                     ->maxLength(150)
-                    ->helperText('The field name Meta sends, for example "full_name" or a custom question key.'),
+                    ->helperText(fn (): string => $this->isGoogleAds()
+                        ? 'The column_id Google sends for the question. Standard columns such as FULL_NAME and PHONE_NUMBER are mapped already; the inbound message of a test lead lists every column_id.'
+                        : 'The field name Meta sends, for example "full_name" or a custom question key.'),
                 Select::make('target_field')
                     ->label('FynnHub field')
                     ->options(SourceFieldMapping::TargetFields)
@@ -50,8 +53,17 @@ class FieldMappingsRelationManager extends RelationManager
                     ->label('Only for form')
                     ->options(fn (): array => MetaLeadForm::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->placeholder('All forms of this source')
-                    ->searchable(),
+                    ->searchable()
+                    ->visible(fn (): bool => ! $this->isGoogleAds()),
             ]);
+    }
+
+    private function isGoogleAds(): bool
+    {
+        /** @var LeadSource $source */
+        $source = $this->getOwnerRecord();
+
+        return $source->driver === SourceDriver::GoogleAdsLeadForms;
     }
 
     public function table(Table $table): Table

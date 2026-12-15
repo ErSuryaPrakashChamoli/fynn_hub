@@ -37,17 +37,18 @@ class ApiClientForm
                     ->options(ApiClientKind::class)
                     ->required()
                     ->live()
-                    ->helperText('Website: sends website leads. LMS: sends LMS events. Partner: sends leads in FynnHub\'s format.')
+                    ->helperText('Website: sends website leads. LMS: sends LMS events. Partner: sends leads in FynnHub\'s format. Google Ads: lead form webhook.')
                 : null,
             Select::make('lead_source_id')
                 ->label('Lead source')
                 ->relationship('source', 'name')
                 ->preload()
-                ->helperText('The source its leads are recorded under. Required for partners.')
-                ->required(fn (Get $get, ?ApiClient $record): bool => self::kind($get, $record) === ApiClientKind::Partner),
+                ->helperText('The source its leads are recorded under. Required for partners and Google Ads.')
+                ->required(fn (Get $get, ?ApiClient $record): bool => self::kind($get, $record)?->needsSource() === true),
             Toggle::make('require_signature')
                 ->label('Require HMAC request signatures')
                 ->default(true)
+                ->visible(fn (Get $get, ?ApiClient $record): bool => self::kind($get, $record)?->signsRequests() !== false)
                 ->helperText('Turn off only for a client that cannot sign requests; the API key alone then authenticates it.'),
             TagsInput::make('allowed_ips')
                 ->label('Allowed IP addresses')

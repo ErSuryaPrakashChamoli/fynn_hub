@@ -6,7 +6,7 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 8 (paid ads and SEO), 2026-12-15.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 9 (intake channels), 2026-12-15.
 
 ## Domain 1 — SaaS platform foundation
 
@@ -105,7 +105,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 8 (paid ads and SEO)
 | P12-02 | Website intake | Signed API with idempotency | Complete and verified | Website side not switched on (W1–W3) | Keep; external | `WebsiteLeadControllerTest` |
 | P12-03 | Meta Lead Ads intake | Webhook + Graph fetch + mapping | Implemented but unverified | Needs Meta App Review (M1); verified with fixtures only | Live verification after M1 | `MetaWebhookControllerTest`, `MetaLeadFetcherTest` |
 | P12-04 | Partner / third-party API intake | `POST /api/v1/leads` | Complete and verified | — | Keep | `PartnerLeadControllerTest` |
-| P12-05 | Google lead forms, WhatsApp, phone, email, referrals, events | Source drivers enum only | Missing | — | Adapters per source | — |
+| P12-05 | Google lead forms, WhatsApp, phone, email, referrals, events | **Google Ads lead forms:** `POST /api/webhooks/google-ads`; the `google_key` is an API client of kind Google Ads (hashed, linked to a source, removed before the lead is recorded); one inbox row per `lead_id` (repeat deliveries acknowledged, paused source → 503 for Google to retry, refused leads refused again); standard columns mapped, custom questions through the source's field mappings by `column_id`; campaign, ad group, creative and form IDs as attribution, click ID kept; test leads recorded without a lead; replayable. **Entered by the team:** Leads → Add lead for phone, walk-in, referral, event, email and WhatsApp enquiries (`ManualLeadEntry` through `LeadIntake`: duplicates, review, scoring and LMS rules apply; consent as the team member's statement; workspace limited to the member's own; audited); starter source "Phone, walk-in and events" | Partially complete | Google Ads never run against Google (G1). WhatsApp and email inboxes that create leads by themselves need provider accounts (C1); until then those leads are entered by the team | G1; WhatsApp Business / mailbox adapters when credentials exist (C1) | `GoogleAdsLeadControllerTest`, `ManualLeadEntryTest`, `ApiClientResourceTest` |
 | P12-06 | CSV/Excel import | Leads → Imports: upload CSV or .xlsx, automatic column mapping, every row through `LeadIntake`, per-row results, failed rows downloadable, resumable job (`ProcessLeadImport`, queue `imports`), file deleted after processing | Complete and verified | — | — | `LeadImportResourceTest` (CSV, Excel, duplicate file, consent, resume, row limit, failed-row download, permissions), `TenantIsolationTest`; MySQL copy run 2026-12-14 |
 | P12-07 | Source normalisation, validation | Field mappings, phone normalisation, product aliases | Complete and verified | — | Keep | API tests |
 | P12-08 | Identity resolution and duplicate detection | Contact blind index scoped per organisation; duplicate window per product | Complete and verified | — | Keep | `WebsiteLeadControllerTest`, `TenantIsolationTest` |

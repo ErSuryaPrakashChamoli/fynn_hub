@@ -25,4 +25,7 @@ enum ApiAbility: string
 
     /** Claim a pool lead for an employee. */
     case PoolClaim = 'pool:claim';
+
+    /** Deliver Google Ads lead form leads (the key is sent as `google_key`). */
+    case GoogleAdsLeads = 'google_ads:leads';
 }

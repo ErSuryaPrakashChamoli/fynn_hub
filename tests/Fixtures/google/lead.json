@@ -1,0 +1,20 @@
+{
+  "lead_id": "LEAD_ID",
+  "user_column_data": [
+    {"column_name": "Full Name", "string_value": "Ananya Rao", "column_id": "FULL_NAME"},
+    {"column_name": "User Phone", "string_value": "+91 98765 43210", "column_id": "PHONE_NUMBER"},
+    {"column_name": "User Email", "string_value": "Ananya.Rao@example.com", "column_id": "EMAIL"},
+    {"column_name": "City", "string_value": "Pune", "column_id": "CITY"},
+    {"column_name": "Postal Code", "string_value": "411001", "column_id": "POSTAL_CODE"},
+    {"string_value": "Home Loan", "column_id": "PRODUCT"},
+    {"column_name": "How much do you need?", "string_value": "25 lakh", "column_id": "LOAN_AMOUNT_NEEDED"}
+  ],
+  "api_version": "1.0",
+  "form_id": 40000000001,
+  "campaign_id": 20000000002,
+  "adgroup_id": 0,
+  "creative_id": 30000000003,
+  "gcl_id": "Cj0KCQiA-test-click",
+  "lead_submit_time": "2026-12-15T04:30:00Z",
+  "google_key": "KEY"
+}

@@ -68,6 +68,8 @@ tags:
     description: Events FYNN-ON sends to FynnHub (receiver implemented; sender pending in FYNN-ON).
   - name: Meta
     description: Meta Lead Ads webhook.
+  - name: Google Ads
+    description: Google Ads lead form webhook. Authenticated by the key in the body; no API key header.
   - name: Website analytics
     description: The snippet client websites load, and the events it reports. Public; no API key.
   - name: Utility
@@ -546,6 +548,61 @@ paths:
       responses:
         '200': { description: '`EVENT_RECEIVED`' }
         '403': { description: Missing or invalid signature. }
+
+  /api/webhooks/google-ads:
+    post:
+      tags: [Google Ads]
+      summary: Google Ads lead form leads.
+      description: |
+        Paste this URL and the key of an API client of kind "Google Ads lead
+        forms" into the lead form's webhook settings in Google Ads. Google
+        sends the key as `google_key` (some of its samples spell it
+        `Google_key`; both are read). The key decides the organization and
+        the lead source and is removed before the lead is recorded.
+
+        One lead per request, deduplicated by `lead_id` (Google may deliver
+        a lead more than once). Standard columns (`FULL_NAME`, `FIRST_NAME`,
+        `LAST_NAME`, `PHONE_NUMBER`, `EMAIL`, `CITY`, `REGION`,
+        `POSTAL_CODE`, `COMPANY_NAME`, `PRODUCT`, `SERVICE`, and `WORK_EMAIL`
+        / `WORK_PHONE` when the personal ones are missing) are mapped
+        automatically; custom questions use the source's field mappings by
+        `column_id`. A lead missing details is still stored and flagged for
+        review, because Google does not resend a refused lead.
+
+        A lead with `is_test: true` ("Send test data") is read and recorded
+        as an inbound message, but no lead is created.
+
+        Replies follow Google's contract: 200 with `{}` when stored; 4xx with
+        `message` when it must not be resent; 5xx when Google should retry.
+      security: []
+      operationId: receiveGoogleAdsLead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              lead_id: 'TeSter-123-ABCDEF'
+              user_column_data:
+                - { column_id: FULL_NAME, column_name: Full Name, string_value: Ananya Rao }
+                - { column_id: PHONE_NUMBER, column_name: User Phone, string_value: '+919876543210' }
+                - { column_id: EMAIL, column_name: User Email, string_value: ananya@example.com }
+              api_version: '1.0'
+              form_id: 40000000001
+              campaign_id: 20000000002
+              gcl_id: 'Cj0KCQiA...'
+              lead_submit_time: '2026-12-15T04:30:00Z'
+              google_key: '<the client key>'
+              is_test: false
+      responses:
+        '200': { description: 'Stored, already stored, or a readable test lead. Body `{}`.' }
+        '400': { description: 'Not a JSON object, no `lead_id`, or an unreadable test lead.' }
+        '401': { description: 'Missing or wrong `google_key`, revoked key, or suspended organization.' }
+        '403': { description: 'Address outside the key''s allow-list, or the key is not linked to a lead source.' }
+        '413': { description: 'Body over 64 KB.' }
+        '422': { description: 'The lead could not be read (for example `user_column_data` is not a list).' }
+        '429': { description: 'Too many requests from this address.' }
+        '500': { description: 'Unexpected error; recorded, Google retries.' }
+        '503': { description: 'The lead source is paused, or the same lead is being processed. Google retries; `Retry-After` is set.' }
 
   # ---------------------------------------------------------------------------
   # NOT IMPLEMENTED IN FYNN-ON: the API FynnHub calls. Base URL = FYNNHUB_LMS_URL.

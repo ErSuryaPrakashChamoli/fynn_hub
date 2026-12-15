@@ -75,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('meta-webhook', fn (Request $request): Limit => Limit::perMinute(600)->by($request->ip()));
+        RateLimiter::for('google-ads-webhook', fn (Request $request): Limit => Limit::perMinute(600)->by('google-ads:'.$request->ip()));
         RateLimiter::for('website-collect', fn (Request $request): Limit => Limit::perMinute((int) config('fynnhub.website.collect_rate_per_minute'))->by('collect:'.$request->ip()));
     }
 }

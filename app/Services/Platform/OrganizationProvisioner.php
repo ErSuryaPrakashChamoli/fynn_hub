@@ -105,6 +105,7 @@ class OrganizationProvisioner
             LeadSource::PartnerApi => ['Partner API', LeadChannel::PartnerApi, SourceDriver::PartnerApiV1, 'Other systems posting leads in FLI\'s canonical format.'],
             LeadSource::ManualImport => ['Manual import', LeadChannel::ManualImport, SourceDriver::CsvImport, 'Leads uploaded from spreadsheets.'],
             'referral' => ['Referral', LeadChannel::Referral, SourceDriver::PartnerApiV1, 'Customer and partner referrals.'],
+            LeadSource::Direct => ['Phone, walk-in and events', LeadChannel::Phone, SourceDriver::ManualEntry, 'Leads the team enters by hand from calls, visits, referrals and events.'],
         ];
 
         foreach ($sources as $code => [$name, $channel, $driver, $description]) {

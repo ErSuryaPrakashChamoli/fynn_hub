@@ -10,11 +10,13 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Issues, rotates and revokes machine-client credentials. API keys are
  * stored as SHA-256 hashes; signing secrets are stored encrypted (FynnHub
- * needs them to verify signatures). Rotation keeps the previous secret valid
+ * needs them to verify signatures). A kind that cannot sign requests
+ * (Google Ads) gets a key only. Rotation keeps the previous secret valid
  * for a grace period so the other system can switch without downtime.
  */
 class ApiClientIssuer
@@ -29,7 +31,8 @@ class ApiClientIssuer
     public function issue(string $name, ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = [], ?User $createdBy = null): IssuedCredentials
     {
         $plainKey = $this->newKey();
-        $plainSecret = $this->newSecret();
+        $plainSecret = $kind->signsRequests() ? $this->newSecret() : null;
+        $requireSignature = $requireSignature && $kind->signsRequests();
 
         $client = DB::transaction(function () use ($name, $kind, $source, $requireSignature, $allowedIps, $createdBy, $plainKey, $plainSecret): ApiClient {
             $client = ApiClient::query()->create([
@@ -44,7 +47,9 @@ class ApiClientIssuer
                 'created_by' => $createdBy?->getKey(),
             ]);
 
-            $this->storeSecret($client, $plainSecret);
+            if ($plainSecret !== null) {
+                $this->storeSecret($client, $plainSecret);
+            }
 
             return $client;
         });
@@ -71,6 +76,10 @@ class ApiClientIssuer
      */
     public function rotateSecret(ApiClient $client, ?User $user = null): IssuedCredentials
     {
+        if (! $client->kind->signsRequests()) {
+            throw new LogicException("A {$client->kind->getLabel()} client does not sign requests.");
+        }
+
         $plainSecret = $this->newSecret();
 
         DB::transaction(function () use ($client, $plainSecret): void {

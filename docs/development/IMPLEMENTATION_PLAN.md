@@ -109,3 +109,11 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 10. **Landing pages and forms are discovered, not registered.** Reports group events by path and by form key (`data-fli-form`, else the form's id or name), so a new page or form shows up without setup.
 11. **Experiments are honest about uncertainty.** Variants are assigned in the browser from the visitor ID (stable per visitor), exposure is recorded once per visitor, a conversion counts only after exposure, and a difference is called only with a two-sided p-value below 0.05 and at least 100 visitors per variant. Variants and goal cannot change once an experiment starts.
 12. **Website events are kept 400 days** (`FLI_WEBSITE_EVENT_RETENTION_DAYS`), then deleted by `fynnhub:prune`.
+
+## Phase 9 design decisions
+
+The live LMS work (P14-04, P14-05, P13-09) waits on L1–L8. Phase 9 closes what FLI can do without the LMS.
+
+1. **Google Ads lead forms need no Google credentials.** Google posts each lead to a webhook with a key chosen per form. The key is an API client of kind "Google Ads lead forms": hashed, linked to the source and organization, rotatable and revocable like every other key, without a signing secret (Google cannot sign). It is removed from the lead before anything is recorded.
+2. **Never lose a Google lead.** Google does not resend a lead it was refused, so a lead missing details is stored and flagged for review rather than refused. Only an unreadable body is refused (4xx); a paused source or an error asks Google to retry (5xx). Leads are deduplicated by `lead_id`; test leads are recorded but never become leads.
+3. **Leads taken by hand go through intake.** Phone, walk-in, referral, event, email and WhatsApp enquiries entered by the team follow the same duplicate, consent, scoring, review and LMS rules as any source, with the team member's statement as consent evidence. This covers WhatsApp and email until provider accounts exist (C1).

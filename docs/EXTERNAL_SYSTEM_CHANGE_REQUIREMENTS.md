@@ -43,6 +43,7 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | L7 | LMS | Honour FLI's assignment request (create-lead `assignment` block and lead.assign) | P2 | Every FLI distribution strategy |
 | L8 | LMS | Show pool leads to employees and forward their claims | P3 | Open and odd-hour pools |
 | M1 | Meta (not a FynnEdge app) | Meta app, business verification and App Review | P1 for social leads | Facebook and Instagram leads |
+| G1 | Google Ads (not a FynnEdge app) | Add FLI's webhook URL and key to each lead form | P1 for Google Ads leads | Google Ads lead form leads |
 
 Priorities: P1 needed for go-live of that channel; P2 needed for status
 tracking; P3 useful; P4 optional.
@@ -734,3 +735,49 @@ administrator.
     engagement refresh.
   - Tested with simulated webhooks and faked Graph API responses.
   - **Never run against Meta.**
+
+---
+
+## Google Ads (lead forms)
+
+Google Ads is not a FynnEdge application. No app review or API access is
+needed: Google posts each lead to a webhook URL with a key the advertiser
+chooses. The steps are for whoever manages each Google Ads account.
+
+### G1. Add FLI's webhook to each lead form
+
+- **Application:** Google Ads (each advertiser account with lead form assets).
+- **Required change:**
+  1. In FLI, activate the "Google Ads" lead source (or create one with
+     channel Google Ads and integration "Google Ads lead forms").
+  2. Under **Integrations → API clients**, issue a client of kind "Google Ads
+     lead forms" linked to that source. FLI shows the webhook URL
+     (`https://<fynnhub-host>/api/webhooks/google-ads`) and the key once.
+  3. In Google Ads, open each lead form → "Lead delivery option" / "Other
+     data integration options" → paste the URL and key → **Send test
+     data**. A green result means FLI read the test lead; the inbound
+     message in FLI lists the columns it read.
+  4. For custom questions, add field mappings on the FLI lead source by
+     `column_id` (the test lead's inbound message shows each one).
+- **Reason:** Google delivers leads only to the URL and key set on the form.
+- **Exact file/module:** FLI only (`app/Http/Controllers/Webhooks/GoogleAdsLeadController.php`,
+  `app/Services/Intake/Adapters/GoogleAdsLeadAdapter.php`).
+- **API/DB impact:** None outside FLI.
+- **Security implications:**
+  - The key is the only credential (Google does not sign requests). FLI
+    stores it hashed, removes it from the recorded lead, and limits
+    requests per address. Rotate it if it leaks, then update every form.
+  - An IP allow-list on the client is possible but not advised: Google
+    does not publish fixed addresses for lead form webhooks.
+- **Dependency:** FLI deployed on a public HTTPS host (P19-02).
+- **Testing requirement:**
+  1. "Send test data" from a lead form: green result, inbound message
+     recorded, no lead created.
+  2. A real test submission from an ad preview: a lead with channel Google
+     Ads, campaign and form IDs in its attribution.
+- **Priority:** P1 for Google Ads leads.
+- **Status:** FLI side implemented and tested with payloads built from
+  Google's documented format and samples (2026-12-15). **Never run against
+  Google.** Not verified: the longest key Google accepts (FLI keys are
+  43 characters) and the exact shape of custom-question
+  `column_id`s, which Google does not document.

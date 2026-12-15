@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Leads arrive only through intake: nobody creates or deletes them in the
- * panel. Operations may requeue them; revealing contact details and
- * reviewing leads are separate permissions.
+ * panel. A team member who may bring leads in can enter one taken by phone
+ * or in person, which goes through intake like any other. Operations may
+ * requeue them; revealing contact details and reviewing leads are separate
+ * permissions.
  */
 class LeadPolicy extends PermissionPolicy
 {
@@ -37,6 +39,15 @@ class LeadPolicy extends PermissionPolicy
     public function deleteAny(User $user): bool
     {
         return false;
+    }
+
+    /**
+     * Enter a lead taken by phone, at a walk-in, from a referral or at an
+     * event (it still goes through intake).
+     */
+    public function enter(User $user): bool
+    {
+        return $user->hasPermission(Permission::ImportLeads);
     }
 
     public function revealContact(User $user, Lead $lead): bool

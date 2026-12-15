@@ -34,6 +34,8 @@ class LeadSource extends Model
 
     public const string ManualImport = 'manual_import';
 
+    public const string Direct = 'direct';
+
     /**
      * @return array<string, string>
      */

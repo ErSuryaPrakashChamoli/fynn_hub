@@ -33,11 +33,12 @@ class ViewApiClient extends ViewRecord
                 Action::make('rotateSecret')
                     ->label('Rotate signing secret')
                     ->icon(Heroicon::OutlinedArrowPath)
+                    ->visible(fn (): bool => $this->record->kind->signsRequests())
                     ->requiresConfirmation()
                     ->modalDescription('A new secret is created. The current one keeps working for '.ApiClientIssuer::RotationGraceDays.' days so the other system can switch without downtime.')
                     ->action(fn (ApiClientIssuer $issuer) => $this->showCredentials($issuer->rotateSecret($this->authorizedRecord(), $this->user()))),
                 Action::make('rotateKey')
-                    ->label('Rotate API key')
+                    ->label(fn (): string => $this->record->kind->signsRequests() ? 'Rotate API key' : 'Rotate key')
                     ->icon(Heroicon::OutlinedKey)
                     ->color('warning')
                     ->requiresConfirmation()

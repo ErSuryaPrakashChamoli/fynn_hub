@@ -42,6 +42,7 @@ class ConsentLedger
                 'wording' => $statement->wording === null ? null : Str::limit($statement->wording, 2000, ''),
                 'evidence' => $statement->evidence === [] ? null : $statement->evidence,
                 'captured_at' => $statement->capturedAt === null || $statement->capturedAt->isFuture() ? now() : $statement->capturedAt->setTimezone((string) config('app.timezone')),
+                'recorded_by_user_id' => $statement->recordedByUserId,
             ]);
         }
     }

@@ -11,6 +11,7 @@ use App\Models\InboundMessage;
 use App\Models\LeadSource;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Intake\Adapters\GoogleAdsLeadAdapter;
 use App\Services\Intake\Adapters\PartnerApiAdapter;
 use App\Services\Intake\Adapters\WebsiteFynnOnAdapter;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,7 @@ class InboundReplayer
         private LeadIntake $intake,
         private WebsiteFynnOnAdapter $website,
         private PartnerApiAdapter $partner,
+        private GoogleAdsLeadAdapter $googleAds,
         private AuditLogger $audit,
     ) {}
 
@@ -43,7 +45,12 @@ class InboundReplayer
             return false;
         }
 
-        if (! in_array($message->channel, [InboundChannel::Website, InboundChannel::Partner, InboundChannel::LmsEvent, InboundChannel::MetaLead], true)) {
+        if (! in_array($message->channel, [InboundChannel::Website, InboundChannel::Partner, InboundChannel::LmsEvent, InboundChannel::MetaLead, InboundChannel::GoogleAdsLead], true)) {
+            return false;
+        }
+
+        // A Google Ads test lead never becomes a lead.
+        if ($message->channel === InboundChannel::GoogleAdsLead && $message->external_id === null) {
             return false;
         }
 
@@ -65,7 +72,7 @@ class InboundReplayer
         $this->audit->log('inbound.replayed', "Replayed inbound {$message->channel->getLabel()} message {$message->uuid}", $message, ['previous_status' => $message->status->value], $user);
 
         match ($message->channel) {
-            InboundChannel::Website, InboundChannel::Partner => $this->replayIntake($message),
+            InboundChannel::Website, InboundChannel::Partner, InboundChannel::GoogleAdsLead => $this->replayIntake($message),
             InboundChannel::LmsEvent => ProcessLmsEvent::dispatch($message->getKey(), acceptGap: true),
             InboundChannel::MetaLead => FetchMetaLead::dispatch($message->getKey()),
             default => null,
@@ -87,9 +94,13 @@ class InboundReplayer
                 throw ValidationException::withMessages(['body' => 'The recorded body is not a JSON object.']);
             }
 
-            $adapter = $message->channel === InboundChannel::Partner ? $this->partner : $this->website;
+            $incoming = match ($message->channel) {
+                InboundChannel::Partner => $this->partner->toIncomingLead($payload, $source),
+                InboundChannel::GoogleAdsLead => $this->googleAds->toIncomingLead($payload, $source),
+                default => $this->website->toIncomingLead($payload, $source),
+            };
 
-            return IntakeResponse::make($this->intake->ingest($adapter->toIncomingLead($payload, $source), $message));
+            return IntakeResponse::make($this->intake->ingest($incoming, $message));
         });
     }
 }
