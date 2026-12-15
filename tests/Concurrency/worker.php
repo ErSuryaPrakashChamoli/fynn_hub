@@ -3,17 +3,26 @@
 /**
  * One racer of the concurrency suite (see run.php). Waits for the common
  * start time, makes one request or call, and prints its outcome as JSON.
+ * A call that returns is status 200; one refused by validation is 422.
  *
  * Usage: php tests/Concurrency/worker.php <scenario> <racer> <start> <state file>
  */
 
+use App\Enums\UserRole;
+use App\Enums\WorkspaceAccess;
 use App\Models\ApiClient;
 use App\Models\Invoice;
+use App\Models\Membership;
+use App\Models\Organization;
+use App\Models\User;
 use App\Services\Finance\Invoicing;
+use App\Services\Platform\MembershipManager;
+use App\Services\Platform\WorkspaceManager;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Simulation\LocalApiSimulator;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Validation\ValidationException;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -53,6 +62,8 @@ $enquiry = fn (string $reference, string $mobile): array => [
     'repeat_submissions' => 1,
 ];
 
+$owners = $state['business']['owners'];
+
 $postEnquiry = function (string $reference, string $mobile) use ($credentials, $enquiry, $state): array {
     return app(LocalApiSimulator::class)->send($credentials($state['website']), 'POST', '/api/v1/website/leads', $enquiry($reference, $mobile), [
         'Idempotency-Key' => $reference.':lead.created',
@@ -81,7 +92,38 @@ try {
                 15,
             )->number],
         ],
+        'last_seat' => TenantContext::run((int) $state['trial']['organization'], fn (): array => [
+            'status' => 200,
+            'body' => ['invitation' => app(MembershipManager::class)->invite(
+                Organization::query()->findOrFail($state['trial']['organization']),
+                "racer{$racer}@concurrency.test",
+                UserRole::Employee,
+                WorkspaceAccess::All,
+                [],
+                User::query()->findOrFail($state['trial']['owner']),
+            )[0]->id],
+        ]),
+        'last_workspace' => TenantContext::run((int) $state['business']['organization'], fn (): array => [
+            'status' => 200,
+            'body' => ['workspace' => app(WorkspaceManager::class)->create(
+                Organization::query()->findOrFail($state['business']['organization']),
+                ['name' => 'Racer '.$racer],
+            )->id],
+        ]),
+        'owners' => TenantContext::run((int) $state['business']['organization'], fn (): array => [
+            'status' => 200,
+            'body' => ['membership' => app(MembershipManager::class)->update(
+                Membership::query()->where('organization_id', $state['business']['organization'])->where('user_id', $owners[$racer % count($owners)])->sole(),
+                UserRole::Admin,
+                WorkspaceAccess::All,
+                [],
+                true,
+                User::query()->findOrFail($owners[$racer - 1]),
+            )->id],
+        ]),
     };
+} catch (ValidationException $exception) {
+    $outcome = ['status' => 422, 'body' => $exception->errors()];
 } catch (Throwable $exception) {
     $outcome = ['status' => 'exception', 'body' => ['message' => $exception::class.': '.mb_substr($exception->getMessage(), 0, 300)]];
 }

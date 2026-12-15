@@ -85,6 +85,34 @@ it('counts pending invitations as seats and refuses invitations beyond the plan'
     expect(Invitation::query()->where('email', 'third@example.com')->whereNull('revoked_at')->sole()->role)->toBe(UserRole::Operations);
 });
 
+it('needs a free seat to reactivate a member', function () {
+    $this->organization->update(['plan' => Plan::Trial]);
+    $returning = User::factory()->role(UserRole::Analyst)->create();
+    $this->manager->update(membershipOf($returning), UserRole::Analyst, WorkspaceAccess::All, [], false, $this->owner);
+    [$invitation] = $this->manager->invite($this->organization, 'third@example.com', UserRole::Analyst, WorkspaceAccess::All, [], $this->owner);
+
+    expect(fn () => $this->manager->update(membershipOf($returning), UserRole::Analyst, WorkspaceAccess::All, [], true, $this->owner))
+        ->toThrow(ValidationException::class, 'no free seats')
+        ->and(membershipOf($returning)->is_active)->toBeFalse();
+
+    $invitation->forceFill(['revoked_at' => now()])->save();
+    $this->manager->update(membershipOf($returning), UserRole::Analyst, WorkspaceAccess::All, [], true, $this->owner);
+
+    expect(membershipOf($returning)->is_active)->toBeTrue();
+});
+
+it('does not let a deactivated owner act as an owner', function () {
+    $formerOwner = User::factory()->role(UserRole::Owner)->create();
+    $this->manager->update(membershipOf($formerOwner), UserRole::Owner, WorkspaceAccess::All, [], false, $this->owner);
+
+    expect(fn () => $this->manager->update(membershipOf($this->owner), UserRole::Analyst, WorkspaceAccess::All, [], true, $formerOwner))
+        ->toThrow(ValidationException::class, 'Only an owner')
+        ->and(fn () => $this->manager->remove(membershipOf($this->owner), $formerOwner))
+        ->toThrow(ValidationException::class, 'Only an owner');
+
+    expect(membershipOf($this->owner))->role->toBe(UserRole::Owner)->is_active->toBeTrue();
+});
+
 it('offers the client role only on plans with the client portal', function () {
     $this->organization->update(['plan' => Plan::Business]);
 

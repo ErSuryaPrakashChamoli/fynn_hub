@@ -48,6 +48,9 @@ class MembershipManager
         }
 
         [$invitation, $token] = DB::transaction(function () use ($organization, $email, $role, $access, $workspaceIds, $inviter): array {
+            $this->lockOrganization($organization->getKey());
+            $this->assertStillMayGrant($organization, $role, $inviter);
+
             Invitation::query()->withoutGlobalScopes()
                 ->where('organization_id', $organization->getKey())
                 ->where('email', $email)
@@ -158,11 +161,14 @@ class MembershipManager
         $this->assertCanGrant($organization, $role, $actor);
         $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
-        if (! $this->entitlements->canAddSeat($organization)) {
-            throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
-        }
-
         return DB::transaction(function () use ($organization, $identity, $email, $role, $access, $workspaceIds, $isActive, $actor): User {
+            $this->lockOrganization($organization->getKey());
+            $this->assertStillMayGrant($organization, $role, $actor);
+
+            if (! $this->entitlements->canAddSeat($organization)) {
+                throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+            }
+
             $user = User::query()->create([
                 'name' => $identity['name'],
                 'email' => $email,
@@ -194,7 +200,8 @@ class MembershipManager
     }
 
     /**
-     * Change a member's role, workspace access and status.
+     * Change a member's role, workspace access and status. Reactivating a
+     * member needs a free seat.
      *
      * @param  list<int>  $workspaceIds
      */
@@ -210,14 +217,28 @@ class MembershipManager
             $this->assertCanGrant($organization, $role, $actor);
         }
 
-        if ($membership->role === UserRole::Owner && ($role !== UserRole::Owner || ! $isActive)) {
-            $this->assertActorIsOwner($organization, $actor);
-            $this->assertNotLastOwner($membership);
-        }
-
         $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
-        DB::transaction(function () use ($membership, $role, $access, $workspaceIds, $isActive): void {
+        DB::transaction(function () use ($organization, $membership, $role, $access, $workspaceIds, $isActive, $actor): void {
+            $this->lockOrganization($organization->getKey());
+            $current = Membership::query()->whereKey($membership->getKey())->firstOrFail();
+
+            if ($role !== $current->role) {
+                $this->assertStillMayGrant($organization, $role, $actor);
+            }
+
+            if ($current->role === UserRole::Owner && ($role !== UserRole::Owner || ! $isActive)) {
+                $this->assertActorIsOwner($organization, $actor);
+
+                if ($current->is_active) {
+                    $this->assertNotLastOwner($current);
+                }
+            }
+
+            if ($isActive && ! $current->is_active && ! $this->entitlements->canAddSeat($organization)) {
+                throw ValidationException::withMessages(['is_active' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+            }
+
             $membership->forceFill(['role' => $role, 'workspace_access' => $access, 'is_active' => $isActive])->save();
             $membership->workspaces()->sync($access === WorkspaceAccess::Selected ? $workspaceIds : []);
         });
@@ -231,15 +252,30 @@ class MembershipManager
             throw ValidationException::withMessages(['member' => 'You cannot remove yourself.']);
         }
 
-        if ($membership->role === UserRole::Owner) {
-            $this->assertActorIsOwner($membership->organization, $actor);
-            $this->assertNotLastOwner($membership);
-        }
+        DB::transaction(function () use ($membership, $actor): void {
+            $this->lockOrganization($membership->organization_id);
 
-        $membership->workspaces()->detach();
-        $membership->delete();
+            if ($membership->role === UserRole::Owner) {
+                $this->assertActorIsOwner($membership->organization, $actor);
+                $this->assertNotLastOwner($membership);
+            }
+
+            $membership->workspaces()->detach();
+            $membership->delete();
+        });
 
         $this->audit->log('member.removed', 'Member removed from the organization', null, ['organization_id' => $membership->organization_id, 'user_id' => $membership->user_id], $actor);
+    }
+
+    /**
+     * Serialise changes to the organization's members, so seat and owner
+     * counts read after it in the same transaction are current: two admins
+     * acting at once cannot both take the last seat or remove the last
+     * owner (DEF-22).
+     */
+    private function lockOrganization(int $organizationId): void
+    {
+        Organization::query()->whereKey($organizationId)->lockForUpdate()->first();
     }
 
     private function assertCanGrant(Organization $organization, UserRole $role, User $actor): void
@@ -253,9 +289,30 @@ class MembershipManager
         }
     }
 
+    /**
+     * Repeat the owner check under the organization lock: an owner demoted
+     * while their request was on its way cannot grant the owner role.
+     */
+    private function assertStillMayGrant(Organization $organization, UserRole $role, User $actor): void
+    {
+        if ($role === UserRole::Owner) {
+            $this->assertActorIsOwner($organization, $actor);
+        }
+    }
+
+    /**
+     * Read afresh, not from the actor's cached memberships: an owner demoted
+     * or deactivated a moment ago no longer acts as one.
+     */
     private function assertActorIsOwner(Organization $organization, User $actor): void
     {
-        if ($actor->membershipIn($organization)?->role !== UserRole::Owner) {
+        $membership = Membership::query()
+            ->where('organization_id', $organization->getKey())
+            ->where('user_id', $actor->getKey())
+            ->where('is_active', true)
+            ->first();
+
+        if ($membership?->role !== UserRole::Owner) {
             throw ValidationException::withMessages(['role' => 'Only an owner can grant, change or remove the owner role.']);
         }
     }
