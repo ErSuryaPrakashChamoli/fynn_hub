@@ -150,6 +150,27 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Website analytics
+    |--------------------------------------------------------------------------
+    |
+    | The snippet on client websites reports page views, call-to-action
+    | clicks, form starts, submissions and abandonment, and A/B experiment
+    | views to the public collection endpoint. No IP address or form content
+    | is stored. Experiments need at least `experiment_min_visitors` per
+    | variant before a result can be called significant.
+    |
+    */
+
+    'website' => [
+        'collect_rate_per_minute' => (int) env('FLI_COLLECT_RATE_PER_MINUTE', 300),
+        'collect_max_body_bytes' => 32_768,
+        'experiment_min_visitors' => 100,
+        'experiment_significance' => 0.05,
+        'script_cache_seconds' => 300,
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,
@@ -306,6 +327,7 @@ return [
     'retention' => [
         'inbound_message_body_days' => 90,
         'resolved_alert_days' => 180,
+        'website_event_days' => (int) env('FLI_WEBSITE_EVENT_RETENTION_DAYS', 400),
     ],
 
     /*

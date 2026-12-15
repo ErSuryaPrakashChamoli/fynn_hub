@@ -33,6 +33,7 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | W3 | Website | Receive lead status from FynnHub (push endpoint or polling) | P3 | Status visible on the website |
 | W4 | Website | Count every repeat reopen of a lead (optional) | P4 | Nothing; reporting accuracy only |
 | W5 | Website | Send the customer's contact consent with each lead | P3 | Consent records for website leads |
+| W6 | Website | Load the FLI website snippet; mark calls to action and forms; pass analytics consent | P3 | Website analytics, funnels, form abandonment and A/B tests for the FynnEdge site |
 | L1 | LMS | Machine API foundation: API routes, FynnHub authentication | P1 | All LMS items |
 | L2 | LMS | Create-lead endpoint storing the Central Lead ID | P1 | Leads reaching the LMS |
 | L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |
@@ -238,6 +239,51 @@ Relevant files (read-only):
 - **Dependency:** W1.
 - **Testing requirement:** Submit a form with consent in staging and see the
   consent entry on the lead page in FLI.
+- **Priority:** P3.
+- **Status:** Not started.
+
+### W6. Load the FLI website snippet
+
+- **Application:** FynnEdge website.
+- **Required change:**
+  1. Add the website in FLI (Marketing → Websites) and copy its tag,
+     `<script src="https://<fli-host>/api/v1/collect/<site key>.js" async></script>`.
+  2. Render it from `App\Support\Analytics\TrackingScripts::head()`
+     (the only place the site renders head tags), only when
+     `CookieConsent::allowsAnalytics()` is true, with
+     `data-consent="granted"` so returning visitors are recognised. Without
+     analytics consent the tag can still load without the attribute: it then
+     counts per browser session and stores nothing that lasts (a site
+     decision).
+  3. Add the FLI host to `TrackingScripts::cspSources()` for `script-src`
+     and `connect-src`, or `SecurityHeaders`' Content-Security-Policy blocks
+     the script and its beacons.
+  4. Mark calls to action with `data-fli-cta="<label>"` (apply buttons,
+     call and WhatsApp links) and forms with `data-fli-form="<key>"`
+     (the Livewire application and enquiry forms); add `data-fli-ignore` to
+     forms that must not be measured (login, portal).
+  5. For an A/B test, put `data-fli-experiment="<key>"` on the tested
+     content and CSS keyed on `html[data-fli-<key>="<variant>"]`; load the
+     tag without `async` on those pages.
+- **Reason:** FLI's website analytics (P8-01, P8-03) need events from the
+  site: page views with campaign tags, CTA clicks, form starts, submissions
+  and abandonment, experiment views. Only paths, form keys and field names
+  are sent, never what a visitor typed.
+- **Exact file/module (verified):**
+  `app/Support/Analytics/TrackingScripts.php` (`head()`, `cspSources()`),
+  `app/Support/Privacy/CookieConsent.php` (`allowsAnalytics()`),
+  `resources/views/components/layouts/app.blade.php` (renders
+  `$trackingHead`); the forms and buttons to mark are not verified one by
+  one.
+- **API/DB impact:** None on the website; FLI's endpoints are in
+  `docs/api/openapi.yaml` (tag "Website analytics").
+- **Security implications:** One more script origin in the CSP. The script
+  sets no cookies, reads no form values and sends only to FLI; the site key
+  is public and accepted only from the site's own origins.
+- **Dependency:** FLI deployed on its production host (H1).
+- **Testing requirement:** In staging, open a page with a campaign link,
+  click a marked button, start and abandon a form, and see them on FLI's
+  Website analytics page; check the browser console for CSP errors.
 - **Priority:** P3.
 - **Status:** Not started.
 

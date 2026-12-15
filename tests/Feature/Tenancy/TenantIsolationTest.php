@@ -32,6 +32,8 @@ use App\Models\SeoProject;
 use App\Models\ServiceAgreement;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Models\Website;
+use App\Models\WebsiteEvent;
 use App\Models\Workspace;
 use App\Services\Ads\AdPerformanceReport;
 use App\Services\Consent\ConsentLedger;
@@ -346,4 +348,21 @@ it('does not show, audit or import into another organization\'s SEO projects', f
     $this->actingAs($member)->get(route('filament.admin.resources.seo-projects.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign site');
     $this->actingAs($member)->get(route('filament.admin.resources.seo-projects.view', ['tenant' => $this->organization, 'record' => $project]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.seo-audits.view', ['tenant' => $this->organization, 'record' => $audit]))->assertNotFound();
+});
+
+it('keeps each organization\'s websites and visitor events to itself', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn (): Website => Website::factory()->create(['name' => 'Foreign website', 'domain' => 'foreign.test']));
+
+    $this->call('POST', route('api.v1.collect.store'), server: ['HTTP_ORIGIN' => 'https://foreign.test', 'HTTP_USER_AGENT' => 'Mozilla/5.0'], content: json_encode([
+        'site' => $foreign->site_key,
+        'events' => [['type' => 'page_view', 'visitor' => 'visitor-0001', 'session' => 'session-0001', 'path' => '/foreign-page']],
+    ]))->assertNoContent();
+
+    expect(WebsiteEvent::query()->withoutGlobalScopes()->sole()->organization_id)->toBe($this->other->id)
+        ->and(WebsiteEvent::query()->count())->toBe(0);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.websites.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign website');
+    $this->actingAs($member)->get(route('filament.admin.resources.websites.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.pages.website-analytics', ['tenant' => $this->organization, 'website' => $foreign->id]))->assertOk()->assertDontSee('Foreign website')->assertDontSee('/foreign-page');
 });

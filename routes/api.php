@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\CollectController;
 use App\Http\Controllers\Api\V1\LeadController;
 use App\Http\Controllers\Api\V1\LmsEventController;
 use App\Http\Controllers\Api\V1\PartnerLeadController;
@@ -45,6 +46,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::post('pool/claims', [PoolController::class, 'claim'])
         ->middleware(['fynnhub.client:pool:claim', 'fynnhub.signature', 'throttle:fynnhub-api'])
         ->name('pool.claims.store');
+});
+
+/*
+| Website snippet: public, named by the site key, accepted only from the
+| site's own origins and rate limited per address.
+*/
+Route::prefix('v1/collect')->name('api.v1.collect.')->middleware('throttle:website-collect')->group(function (): void {
+    Route::get('{siteKey}.js', [CollectController::class, 'script'])->where('siteKey', 'site_[A-Za-z0-9]{24}')->name('script');
+    Route::post('/', [CollectController::class, 'store'])->name('store');
 });
 
 Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:meta-webhook')->group(function (): void {

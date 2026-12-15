@@ -19,7 +19,7 @@ info:
        `Website (required from the website)`): where FynnHub pushes status
        changes. **The website does not implement it yet** (item W2).
 
-    ## Authentication and signing (all `/api/v1` routes)
+    ## Authentication and signing (all `/api/v1` routes except `/api/v1/collect`)
 
     * `Authorization: Bearer <api key>`. Keys are issued in the FynnHub admin
       panel (Integrations → API clients) and shown once.
@@ -68,6 +68,8 @@ tags:
     description: Events FYNN-ON sends to FynnHub (receiver implemented; sender pending in FYNN-ON).
   - name: Meta
     description: Meta Lead Ads webhook.
+  - name: Website analytics
+    description: The snippet client websites load, and the events it reports. Public; no API key.
   - name: Utility
   - name: LMS API (required from FYNN-ON)
     description: NOT IMPLEMENTED IN FYNN-ON YET. The contract FynnHub's LMS client uses.
@@ -427,6 +429,77 @@ paths:
                   reason_code: { type: string, enum: [not_open, expired, already_claimed, daily_limit, pending_limit, busy] }
                   message: { type: string }
         '422': { description: Missing or invalid fields. }
+
+  /api/v1/collect/{siteKey}.js:
+    get:
+      tags: [Website analytics]
+      summary: The website snippet, with the site's configuration.
+      description: |
+        Paste the tag shown on the website's page in FynnHub (Marketing →
+        Websites) into every page. The script reports page views,
+        call-to-action clicks (`data-fli-cta`), form starts, submissions and
+        abandonment (`data-fli-form`; form keys and field names only, never
+        what was typed) and A/B experiment views to `POST /api/v1/collect`.
+        Cached for 5 minutes. Rate limited per address
+        (`FLI_COLLECT_RATE_PER_MINUTE`).
+      security: []
+      operationId: websiteSnippet
+      parameters:
+        - { name: siteKey, in: path, required: true, schema: { type: string, pattern: '^site_[A-Za-z0-9]{24}$' } }
+      responses:
+        '200': { description: 'The script (`application/javascript`).' }
+        '404': { description: 'Unknown or inactive site, suspended organization, or a plan without website analytics.' }
+        '429': { description: 'Too many requests from this address.' }
+
+  /api/v1/collect:
+    post:
+      tags: [Website analytics]
+      summary: Events reported by the website snippet.
+      description: |
+        Sent by the snippet as a `text/plain` beacon (no CORS preflight).
+        Accepted only for an active site, from its own origins (HTTPS on its
+        domain or a subdomain, or an origin listed on the website), of an
+        active organization whose plan includes website analytics. Each
+        event is checked on its own; malformed events are dropped. Requests
+        from bots are accepted and ignored. Only paths are stored (no query
+        string), only the referrer's host, and no IP address.
+      security: []
+      operationId: collectWebsiteEvents
+      parameters:
+        - { name: Origin, in: header, required: true, schema: { type: string, example: 'https://www.example.com' } }
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: object
+              required: [site, events]
+              properties:
+                site: { type: string, example: site_Ab12Cd34Ef56Gh78Ij90Kl12 }
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [type, visitor, session, path]
+                    properties:
+                      type: { type: string, enum: [page_view, cta_click, form_start, form_submit, form_abandon, experiment_view] }
+                      visitor: { type: string, pattern: '^[A-Za-z0-9_-]{8,40}$' }
+                      session: { type: string, pattern: '^[A-Za-z0-9_-]{8,40}$' }
+                      path: { type: string, example: /home-loans }
+                      utm: { type: object, properties: { source: { type: string }, medium: { type: string }, campaign: { type: string }, content: { type: string }, term: { type: string } } }
+                      referrer: { type: string, description: 'Page view only.' }
+                      label: { type: string, description: 'Call-to-action label; for an abandoned form, the last field used.' }
+                      form: { type: string, description: 'Form key (form events).' }
+                      experiment: { type: string }
+                      variant: { type: string }
+      responses:
+        '204': { description: 'Accepted.' }
+        '403': { description: 'Unknown or inactive site, origin not allowed, suspended organization or a plan without website analytics.' }
+        '413': { description: 'Body over 32 KB.' }
+        '422': { description: 'Not JSON, or no site key, or not 1–20 events.' }
+        '429': { description: 'Too many requests from this address.' }
 
   /api/webhooks/meta:
     get:
