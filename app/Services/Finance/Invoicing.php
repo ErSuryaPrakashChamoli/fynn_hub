@@ -6,9 +6,11 @@ use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\TaxMode;
 use App\Enums\UserRole;
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Membership;
+use App\Models\ProposalLine;
 use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
@@ -282,7 +284,8 @@ class Invoicing
 
     /**
      * Cancels an issued invoice nothing has been paid against. Its number
-     * stays used; a draft is deleted instead.
+     * stays used; a draft is deleted instead. The expenses and proposal
+     * charges it billed are freed, to be billed again.
      */
     public function void(Invoice $issued, string $reason, ?User $actor = null): Invoice
     {
@@ -298,6 +301,10 @@ class Invoicing
                 'voided_at' => now(),
                 'void_reason' => mb_substr(trim($reason), 0, 500),
             ])->save();
+
+            $lineIds = $invoice->lines()->pluck('id');
+            Expense::query()->whereIn('invoice_line_id', $lineIds)->update(['invoice_line_id' => null]);
+            ProposalLine::query()->whereIn('invoice_line_id', $lineIds)->update(['invoice_line_id' => null]);
 
             $this->audit->log('invoice.voided', "Voided invoice {$invoice->number}", $invoice, ['reason' => $invoice->void_reason], $actor);
 

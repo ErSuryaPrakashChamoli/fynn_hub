@@ -32,6 +32,7 @@ use App\Models\Contact;
 use App\Models\ContentItem;
 use App\Models\Deliverable;
 use App\Models\DistributionDecision;
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadImport;
@@ -40,6 +41,7 @@ use App\Models\LmsEmployee;
 use App\Models\MarketingMessage;
 use App\Models\Membership;
 use App\Models\Organization;
+use App\Models\Proposal;
 use App\Models\Prospect;
 use App\Models\Publication;
 use App\Models\ReportSchedule;
@@ -485,4 +487,22 @@ it('keeps invoices, and their numbering, within each organization', function () 
 
     $this->actingAs($member)->get(route('filament.admin.resources.invoices.index', ['tenant' => $this->organization]))->assertOk()->assertSee($ours->number)->assertDontSee('/0002');
     $this->actingAs($member)->get(route('filament.admin.resources.invoices.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+});
+
+it('keeps proposals and expenses within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$foreignProposal, $foreignExpense] = TenantContext::run($this->other, fn (): array => [
+        Proposal::factory()->withLine()->create(['title' => 'Foreign proposal']),
+        Expense::factory()->create(['description' => 'Foreign expense']),
+    ]);
+    $ourProposal = Proposal::factory()->withLine()->create(['title' => 'Our proposal']);
+    $ourExpense = Expense::factory()->create(['description' => 'Our expense']);
+
+    expect(TenantContext::run($this->organization, fn () => [Proposal::query()->pluck('id')->all(), Expense::query()->pluck('id')->all()]))
+        ->toBe([[$ourProposal->id], [$ourExpense->id]]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.proposals.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our proposal')->assertDontSee('Foreign proposal');
+    $this->actingAs($member)->get(route('filament.admin.resources.proposals.view', ['tenant' => $this->organization, 'record' => $foreignProposal]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.expenses.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our expense')->assertDontSee('Foreign expense');
+    $this->actingAs($member)->get(route('filament.admin.resources.expenses.edit', ['tenant' => $this->organization, 'record' => $foreignExpense]))->assertNotFound();
 });

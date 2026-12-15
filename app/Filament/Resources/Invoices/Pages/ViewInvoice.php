@@ -6,16 +6,19 @@ use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\DomainRules;
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\User;
 use App\Services\Finance\BillingProfile;
+use App\Services\Finance\ExpenseLedger;
 use App\Services\Finance\Invoicing;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -61,6 +64,26 @@ class ViewInvoice extends ViewRecord
                     $invoice = DomainRules::attempt(fn (): Invoice => app(Invoicing::class)->issue($this->record, (int) $data['due_in_days'], $this->user()));
                     $this->refreshRecord();
                     Notification::make()->title('Invoice '.$invoice->number.' issued')->success()->send();
+                }),
+            Action::make('addExpenses')
+                ->label('Add billable expenses')
+                ->icon(Heroicon::OutlinedReceiptPercent)
+                ->color('gray')
+                ->authorize('manage')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft && app(ExpenseLedger::class)->billableFor($this->record)->isNotEmpty())
+                ->modalDescription('Each expense is added as a line at what it cost less the tax claimed back, taxed at your default rate. Removing the line frees the expense again.')
+                ->schema([
+                    CheckboxList::make('expenses')
+                        ->hiddenLabel()
+                        ->options(fn (): array => app(ExpenseLedger::class)->billableFor($this->record)
+                            ->mapWithKeys(fn (Expense $expense): array => [$expense->getKey() => $expense->spent_on->format('d M Y').' · '.$expense->description.' · '.$this->money($expense->rebillMinor() / 100)])
+                            ->all())
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    $added = DomainRules::attempt(fn (): int => app(ExpenseLedger::class)->addToInvoice($this->record, array_values((array) $data['expenses']), $this->user()));
+                    $this->refreshRecord();
+                    Notification::make()->title("{$added} expense(s) added")->success()->send();
                 }),
             Action::make('recordPayment')
                 ->label('Record payment')

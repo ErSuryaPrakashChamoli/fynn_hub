@@ -7,6 +7,7 @@ use App\Enums\ProspectStage;
 use App\Models\ClientActivity;
 use App\Models\ClientContact;
 use App\Models\ClientDocument;
+use App\Models\Proposal;
 use App\Models\Prospect;
 use App\Models\User;
 use App\Models\Workspace;
@@ -85,6 +86,7 @@ class ProspectPipeline
 
             ClientDocument::query()->where('prospect_id', $locked->getKey())->update(['workspace_id' => $workspace->getKey()]);
             ClientActivity::query()->where('prospect_id', $locked->getKey())->update(['workspace_id' => $workspace->getKey()]);
+            Proposal::query()->where('prospect_id', $locked->getKey())->update(['workspace_id' => $workspace->getKey()]);
 
             $this->onboarding->start($workspace);
 

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Prospects\Pages;
 use App\Enums\Permission;
 use App\Enums\ProspectLostReason;
 use App\Enums\ProspectStage;
+use App\Filament\Resources\Proposals\ProposalResource;
 use App\Filament\Resources\Prospects\ProspectResource;
 use App\Filament\Resources\Workspaces\WorkspaceResource;
 use App\Filament\Support\DomainRules;
@@ -37,6 +38,12 @@ class ViewProspect extends ViewRecord
             $this->winAction(),
             $this->loseAction(),
             $this->reopenAction(),
+            Action::make('newProposal')
+                ->label('New proposal')
+                ->icon(Heroicon::OutlinedDocumentText)
+                ->color('gray')
+                ->visible(fn (): bool => $this->record->stage->isOpen() && ProposalResource::canCreate())
+                ->url(fn (): string => ProposalResource::getUrl('create', ['prospect' => $this->record->getKey()])),
             EditAction::make()->visible(fn (): bool => $this->record->stage->isOpen()),
         ];
     }

@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\ChargeFrequency;
 use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\ApiClient;
 use App\Models\AuditLog;
 use App\Models\Campaign;
+use App\Models\Expense;
 use App\Models\InboundMessage;
 use App\Models\Invoice;
 use App\Models\Lead;
@@ -14,6 +16,7 @@ use App\Models\LoanProduct;
 use App\Models\MetaConnection;
 use App\Models\MetaLeadForm;
 use App\Models\OutboundDelivery;
+use App\Models\Proposal;
 use App\Models\ReconciliationRun;
 use App\Models\ReportSchedule;
 use App\Models\User;
@@ -62,6 +65,8 @@ dataset('panel pages', [
     'lead routing' => ['filament.admin.pages.lead-routing', Permission::ViewDeliveries],
     'campaigns and workflows' => ['filament.admin.pages.marketing-performance', Permission::ViewMarketing],
     'billing settings' => ['filament.admin.pages.billing-settings', Permission::ManageFinance],
+    'proposals' => ['filament.admin.resources.proposals.index', Permission::ManageProspects],
+    'expenses' => ['filament.admin.resources.expenses.index', Permission::ViewFinance],
 ]);
 
 it('opens a page only for roles granted its permissions', function (string $route, Permission|array $permissions) {
@@ -130,6 +135,11 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.invoices.view', ['record' => $draft = Invoice::factory()->withLine()->create()]),
         route('filament.admin.resources.invoices.edit', ['record' => $draft]),
         route('filament.admin.resources.invoices.create'),
+        route('filament.admin.resources.proposals.view', ['record' => $proposal = Proposal::factory()->withLine()->withLine(ChargeFrequency::OneTime)->create()]),
+        route('filament.admin.resources.proposals.edit', ['record' => $proposal]),
+        route('filament.admin.resources.proposals.create'),
+        route('filament.admin.resources.expenses.edit', ['record' => Expense::factory()->create()]),
+        route('filament.admin.resources.expenses.create'),
     ];
 
     foreach ($urls as $url) {

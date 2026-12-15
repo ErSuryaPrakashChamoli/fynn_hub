@@ -109,6 +109,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Finance
+    |--------------------------------------------------------------------------
+    |
+    | Expense receipts live on a private disk (S3-compatible storage in
+    | production) and are served only through audited downloads.
+    |
+    */
+
+    'finance' => [
+        'receipts_disk' => env('FLI_RECEIPTS_DISK', 'local'),
+        'receipts_directory' => 'expense-receipts',
+        'max_receipt_kilobytes' => (int) env('FLI_RECEIPT_MAX_KB', 10_240),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Content studio and asset library
     |--------------------------------------------------------------------------
     |
