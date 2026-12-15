@@ -4,7 +4,10 @@ namespace App\Models;
 
 use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
+use App\Enums\AssetScanStatus;
 use App\Enums\ExpenseCategory;
+use App\Services\Content\Scanning\ScannedUpload;
+use App\Services\Content\Scanning\UploadScans;
 use Database\Factories\ExpenseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,14 +30,15 @@ use Illuminate\Support\Facades\Storage;
     'organization_id', 'workspace_id', 'category', 'description', 'vendor', 'spent_on', 'currency', 'amount', 'tax_amount', 'billable',
     'invoice_line_id', 'receipt_disk', 'receipt_path', 'receipt_name', 'notes', 'created_by_user_id',
 ])]
-class Expense extends Model
+class Expense extends Model implements ScannedUpload
 {
     /** @use HasFactory<ExpenseFactory> */
     use BelongsToOrganization, HasFactory, RecordsAuditTrail;
 
     /**
-     * A receipt is kept on the configured receipts disk; a replaced or
-     * removed receipt, or one whose expense is deleted, is deleted from it.
+     * A receipt is kept on the configured receipts disk and held back until
+     * its malware scan passes; a replaced or removed receipt, or one whose
+     * expense is deleted, is deleted from it.
      */
     protected static function booted(): void
     {
@@ -42,13 +46,24 @@ class Expense extends Model
             if ($expense->isDirty('receipt_path')) {
                 $expense->receipt_disk = filled($expense->receipt_path) ? (string) config('fynnhub.finance.receipts_disk') : null;
                 $expense->receipt_name = filled($expense->receipt_path) ? $expense->receipt_name : null;
+                $expense->fillScan(filled($expense->receipt_path) ? AssetScanStatus::Pending : null);
             }
         });
 
+        static::created(function (Expense $expense): void {
+            app(UploadScans::class)->queue($expense);
+        });
+
         static::updated(function (Expense $expense): void {
-            if ($expense->wasChanged('receipt_path') && filled($expense->getOriginal('receipt_path')) && filled($expense->getOriginal('receipt_disk'))) {
+            if (! $expense->wasChanged('receipt_path')) {
+                return;
+            }
+
+            if (filled($expense->getOriginal('receipt_path')) && filled($expense->getOriginal('receipt_disk'))) {
                 Storage::disk((string) $expense->getOriginal('receipt_disk'))->delete((string) $expense->getOriginal('receipt_path'));
             }
+
+            app(UploadScans::class)->queue($expense);
         });
 
         static::deleted(function (Expense $expense): void {
@@ -69,6 +84,8 @@ class Expense extends Model
             'amount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
             'billable' => 'boolean',
+            'receipt_scan_status' => AssetScanStatus::class,
+            'receipt_scanned_at' => 'datetime',
         ];
     }
 
@@ -80,6 +97,37 @@ class Expense extends Model
     protected function name(): Attribute
     {
         return Attribute::get(fn (): string => (string) $this->description);
+    }
+
+    /**
+     * @return array{disk: string, path: string, name: string}|null
+     */
+    public function scannedFile(): ?array
+    {
+        if (blank($this->receipt_path) || blank($this->receipt_disk)) {
+            return null;
+        }
+
+        return ['disk' => $this->receipt_disk, 'path' => $this->receipt_path, 'name' => $this->receipt_name ?? basename($this->receipt_path)];
+    }
+
+    public function scanStatus(): ?AssetScanStatus
+    {
+        return $this->receipt_scan_status;
+    }
+
+    public function fillScan(?AssetScanStatus $status, ?string $detail = null): void
+    {
+        $this->forceFill([
+            'receipt_scan_status' => $status,
+            'receipt_scan_detail' => $detail,
+            'receipt_scanned_at' => in_array($status, [null, AssetScanStatus::Pending], true) ? null : now(),
+        ]);
+    }
+
+    public function scannedFileLabel(): string
+    {
+        return "Receipt for \"{$this->description}\"";
     }
 
     /**

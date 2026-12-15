@@ -2,9 +2,11 @@
 
 namespace App\Services\Clients;
 
+use App\Enums\AssetScanStatus;
 use App\Models\ClientDocument;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Content\Scanning\UploadScans;
 use App\Services\Monitoring\AlertManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -13,12 +15,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Keeps client document records and their files together: records an
- * uploaded file with its size, type and checksum, serves it only through
- * an audited download, and deletes the file with the record.
+ * uploaded file with its size, type and checksum, holds it back until its
+ * malware scan passes, serves it only through an audited download, and
+ * deletes the file with the record.
  */
 class ClientDocumentStore
 {
-    public function __construct(private AuditLogger $audit, private AlertManager $alerts) {}
+    public function __construct(private AuditLogger $audit, private AlertManager $alerts, private UploadScans $scans) {}
 
     /**
      * Record a file the panel has already stored on the documents disk.
@@ -40,7 +43,7 @@ class ClientDocumentStore
             throw ValidationException::withMessages(['file' => 'The uploaded file could not be found. Upload it again.']);
         }
 
-        return ClientDocument::query()->create([
+        $document = ClientDocument::query()->make([
             ...$attributes,
             'disk' => $disk,
             'path' => $path,
@@ -50,6 +53,12 @@ class ClientDocumentStore
             'sha256' => hash('sha256', (string) $storage->get($path)),
             'uploaded_by_user_id' => $user->getKey(),
         ]);
+        $document->fillScan(AssetScanStatus::Pending);
+        $document->save();
+
+        $this->scans->queue($document);
+
+        return $document;
     }
 
     /**
@@ -72,8 +81,13 @@ class ClientDocumentStore
         return $document;
     }
 
+    /**
+     * @throws ValidationException when the file has not passed its malware scan
+     */
     public function download(ClientDocument $document, User $user): StreamedResponse
     {
+        $this->scans->ensureUsable($document);
+
         $this->audit->log('client_document.downloaded', "Document \"{$document->title}\" downloaded", $document, user: $user);
 
         return Storage::disk($document->disk)->download($document->path, $document->file_name);

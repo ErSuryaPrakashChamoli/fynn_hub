@@ -28,8 +28,8 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 ## Pending (not defects: scope not yet built)
 
 - Everything marked *Missing* in `ROADMAP_TRACEABILITY_MATRIX.md`, chiefly domains 2–11, finance and AI. Domain 13 is built on the FLI side and waits for L6–L8.
-- CI pipeline, container image, deployment runbook, backup and restore procedure.
-- Malware scanning of client documents and expense receipts (only the asset library scans uploads today); Phase 14.
+- Container image. The CI pipeline, the deployment guide (`docs/DEPLOYMENT.md`) and the backup and restore procedure were added in Phase 14.
+- Malware scanning of client documents and expense receipts: **done** in Phase 14 (scanned like assets; needs clamd on the host, H1).
 
 ## External dependencies (owner action required)
 

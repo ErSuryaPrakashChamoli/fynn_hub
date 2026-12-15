@@ -45,4 +45,17 @@ enum AssetScanStatus: string implements HasColor, HasLabel
         return $this === self::Clean
             || ($this === self::NotScanned && (bool) config('fynnhub.assets.allow_unscanned'));
     }
+
+    /**
+     * The results whose files may be served.
+     *
+     * @return list<string>
+     */
+    public static function usableValues(): array
+    {
+        return array_values(array_map(
+            fn (self $status): string => $status->value,
+            array_filter(self::cases(), fn (self $status): bool => $status->isUsable()),
+        ));
+    }
 }

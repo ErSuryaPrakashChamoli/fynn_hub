@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AssetScanStatus;
 use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Resources\Workspaces\Pages\ManageWorkspaces;
@@ -16,6 +17,7 @@ use App\Models\ClientRequest;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Clients\ClientOnboarding;
+use App\Services\Content\Scanning\ScanResult;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -85,6 +87,7 @@ it('lets account managers edit a client but not archive it', function () {
 
 it('keeps client documents on private storage and serves them only through an audited download', function () {
     Storage::fake('local');
+    scansAs(ScanResult::clean());
     $workspace = Workspace::factory()->create();
     $this->actingAs(User::factory()->role(UserRole::AccountManager)->create());
 
@@ -113,6 +116,27 @@ it('keeps client documents on private storage and serves them only through an au
     $component->callAction(TestAction::make('delete')->table($document));
     Storage::disk('local')->assertMissing($document->path);
     expect(ClientDocument::query()->count())->toBe(0);
+});
+
+it('serves a client document only once its malware scan passes', function () {
+    Storage::fake('local');
+    $workspace = Workspace::factory()->create();
+    $scanning = ClientDocument::factory()->create(['workspace_id' => $workspace->id, 'file_name' => 'proposal.pdf', 'scan_status' => AssetScanStatus::Pending]);
+    $infected = ClientDocument::factory()->create(['workspace_id' => $workspace->id, 'scan_status' => AssetScanStatus::Infected]);
+    Storage::disk('local')->put($scanning->path, '%PDF-1.4 proposal');
+    $this->actingAs(User::factory()->role(UserRole::AccountManager)->create());
+
+    $component = Livewire::test(DocumentsRelationManager::class, ['ownerRecord' => $workspace, 'pageClass' => ViewWorkspace::class])
+        ->assertActionVisible(TestAction::make('download')->table($scanning))
+        ->assertActionHidden(TestAction::make('download')->table($infected))
+        ->callAction(TestAction::make('download')->table($scanning))
+        ->assertNotified('Not available')
+        ->assertNoFileDownloaded();
+
+    $scanning->forceFill(['scan_status' => AssetScanStatus::Clean])->save();
+
+    $component->callAction(TestAction::make('download')->table($scanning))->assertFileDownloaded('proposal.pdf');
+    expect(AuditLog::query()->where('action', 'client_document.downloaded')->count())->toBe(1);
 });
 
 it('renders every tab of a client with data in it', function () {

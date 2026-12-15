@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Workspaces\RelationManagers;
 
+use App\Enums\AssetScanStatus;
 use App\Enums\ClientDocumentStatus;
 use App\Enums\ClientDocumentType;
 use App\Filament\Support\DomainRules;
@@ -135,6 +136,11 @@ class DocumentsRelationManager extends RelationManager
                     ->sortable()
                     ->color(fn (ClientDocument $record): ?string => self::expiryColor($record)),
                 TextColumn::make('value')->money('INR')->placeholder('—')->toggleable(),
+                TextColumn::make('scan_status')
+                    ->label('Malware scan')
+                    ->badge()
+                    ->tooltip(fn (ClientDocument $record): ?string => $record->scan_detail)
+                    ->toggleable(),
                 IconColumn::make('shared_with_client')->label('Client can see')->boolean()->visible($this->getOwnerRecord() instanceof Workspace),
                 TextColumn::make('size')->formatStateUsing(fn (int $state): string => Number::fileSize($state))->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('uploadedBy.name')->label('Uploaded by')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
@@ -167,7 +173,9 @@ class DocumentsRelationManager extends RelationManager
     }
 
     /**
-     * Download through the panel: authorized per document and audited.
+     * Download through the panel: authorized per document, audited, and
+     * only once the file has passed its malware scan. An infected file was
+     * deleted, so there is nothing to download.
      */
     public static function downloadAction(): Action
     {
@@ -175,11 +183,12 @@ class DocumentsRelationManager extends RelationManager
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->color('gray')
             ->authorize('view')
+            ->visible(fn (ClientDocument $record): bool => $record->scanStatus() !== AssetScanStatus::Infected)
             ->action(function (ClientDocument $record): StreamedResponse {
                 $user = Auth::user();
                 assert($user instanceof User);
 
-                return app(ClientDocumentStore::class)->download($record, $user);
+                return DomainRules::attempt(fn (): StreamedResponse => app(ClientDocumentStore::class)->download($record, $user), 'Not available');
             });
     }
 

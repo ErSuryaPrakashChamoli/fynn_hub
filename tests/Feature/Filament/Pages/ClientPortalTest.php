@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AssetScanStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Pages\ClientPortal;
@@ -22,11 +23,13 @@ beforeEach(function () {
     Membership::query()->where('user_id', $this->client->id)->sole()->workspaces()->sync([$this->workspace->id]);
 });
 
-it('shows a client user their workspace and only the documents shared with them', function () {
+it('shows a client user their workspace and only the documents shared with them that passed their malware scan', function () {
     Brand::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Home Loans']);
     $shared = ClientDocument::factory()->sharedWithClient()->create(['workspace_id' => $this->workspace->id, 'title' => 'Signed retainer']);
     $internal = ClientDocument::factory()->create(['workspace_id' => $this->workspace->id, 'title' => 'Margin sheet']);
     $otherClients = ClientDocument::factory()->sharedWithClient()->create(['workspace_id' => Workspace::factory()->create()->id]);
+    $scanning = ClientDocument::factory()->sharedWithClient()->create(['workspace_id' => $this->workspace->id, 'scan_status' => AssetScanStatus::Pending]);
+    $unscanned = ClientDocument::factory()->sharedWithClient()->create(['workspace_id' => $this->workspace->id, 'scan_status' => AssetScanStatus::NotScanned]);
     $this->actingAs($this->client);
     TenantContext::restrictToWorkspaces([$this->workspace->id]);
 
@@ -34,7 +37,11 @@ it('shows a client user their workspace and only the documents shared with them'
         ->assertSee('Acme Housing Finance')
         ->assertSee('Acme Home Loans')
         ->assertCanSeeTableRecords([$shared])
-        ->assertCanNotSeeTableRecords([$internal, $otherClients]);
+        ->assertCanNotSeeTableRecords([$internal, $otherClients, $scanning, $unscanned]);
+
+    config(['fynnhub.assets.allow_unscanned' => true]);
+
+    Livewire::test(ClientPortal::class)->assertCanSeeTableRecords([$shared, $unscanned])->assertCanNotSeeTableRecords([$scanning]);
 });
 
 it('lets a client user download a document shared with them', function () {

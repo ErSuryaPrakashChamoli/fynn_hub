@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Expenses;
 
+use App\Enums\AssetScanStatus;
 use App\Enums\ExpenseCategory;
 use App\Enums\Feature;
 use App\Enums\TaxMode;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Expenses\Pages\CreateExpense;
 use App\Filament\Resources\Expenses\Pages\EditExpense;
 use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Filament\Support\DomainRules;
 use App\Models\Expense;
 use App\Models\User;
 use App\Services\Finance\BillingProfile;
@@ -166,6 +168,12 @@ class ExpenseResource extends Resource
                     })
                     ->color(fn (?string $state): string => $state === 'To bill' ? 'warning' : 'success')
                     ->placeholder('—'),
+                TextColumn::make('receipt_scan_status')
+                    ->label('Receipt scan')
+                    ->badge()
+                    ->tooltip(fn (Expense $record): ?string => $record->receipt_scan_detail)
+                    ->placeholder('—')
+                    ->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('workspace_id')
@@ -187,12 +195,12 @@ class ExpenseResource extends Resource
                     ->icon(Heroicon::OutlinedArrowDownTray)
                     ->color('gray')
                     ->authorize('view')
-                    ->visible(fn (Expense $record): bool => filled($record->receipt_path))
+                    ->visible(fn (Expense $record): bool => filled($record->receipt_path) && $record->scanStatus() !== AssetScanStatus::Infected)
                     ->action(function (Expense $record): StreamedResponse {
                         $user = Auth::user();
                         abort_unless($user instanceof User, 403);
 
-                        return app(ExpenseLedger::class)->downloadReceipt($record, $user);
+                        return DomainRules::attempt(fn (): StreamedResponse => app(ExpenseLedger::class)->downloadReceipt($record, $user), 'Not available');
                     }),
                 EditAction::make(),
                 DeleteAction::make(),

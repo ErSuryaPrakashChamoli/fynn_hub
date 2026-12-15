@@ -6,6 +6,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Content\Scanning\UploadScans;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,12 +17,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Expenses and their receipts: billable expenses are charged on to the
  * client at cost, one line each, on one of the client's draft invoices;
- * receipts are served only through an audited download and removed with
- * their expense.
+ * receipts are served only through an audited download once their
+ * malware scan passes, and removed with their expense.
  */
 class ExpenseLedger
 {
-    public function __construct(private Invoicing $invoicing, private AuditLogger $audit) {}
+    public function __construct(private Invoicing $invoicing, private AuditLogger $audit, private UploadScans $scans) {}
 
     /**
      * The client's billable expenses in the invoice's currency that are on
@@ -94,9 +95,14 @@ class ExpenseLedger
         });
     }
 
+    /**
+     * @throws ValidationException when the receipt has not passed its malware scan
+     */
     public function downloadReceipt(Expense $expense, User $user): StreamedResponse
     {
         abort_if(blank($expense->receipt_path) || blank($expense->receipt_disk), 404);
+
+        $this->scans->ensureUsable($expense);
 
         $this->audit->log('expense.receipt_downloaded', "Receipt for \"{$expense->description}\" downloaded", $expense, user: $user);
 

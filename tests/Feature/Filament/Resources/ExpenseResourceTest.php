@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AssetScanStatus;
 use App\Enums\ExpenseCategory;
 use App\Enums\Plan;
 use App\Enums\TaxMode;
@@ -17,6 +18,7 @@ use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -52,9 +54,31 @@ it('records an expense for a client with its receipt', function () {
     $expense = Expense::query()->sole();
     expect($expense)->workspace_id->toBe($this->client->id)->billable->toBeTrue()->amount->toBe('11800.00')->tax_amount->toBe('1800.00')
         ->receipt_disk->toBe('local')->receipt_name->toBe('studio-nine.pdf')->created_by_user_id->toBe($this->admin->id)
+        ->receipt_scan_status->toBe(AssetScanStatus::NotScanned)
         ->and($expense->receipt_path)->toStartWith('expense-receipts/'.$this->organization->id.'/');
 
     Storage::disk('local')->assertExists($expense->receipt_path);
+});
+
+it('serves a receipt from the list only once its malware scan passes', function () {
+    Storage::fake('local');
+    $this->actingAs($this->admin);
+    Storage::disk('local')->put('expense-receipts/1/shoot.pdf', '%PDF-1.4 receipt');
+    Queue::fake();
+    $scanning = Expense::factory()->create(['receipt_path' => 'expense-receipts/1/shoot.pdf', 'receipt_name' => 'shoot.pdf']);
+    $infected = Expense::factory()->create(['receipt_path' => 'expense-receipts/1/infected.pdf']);
+    $infected->forceFill(['receipt_scan_status' => AssetScanStatus::Infected])->saveQuietly();
+
+    $list = Livewire::test(ListExpenses::class)
+        ->assertTableActionVisible('receipt', $scanning)
+        ->assertTableActionHidden('receipt', $infected)
+        ->callTableAction('receipt', $scanning)
+        ->assertNotified('Not available')
+        ->assertNoFileDownloaded();
+
+    $scanning->forceFill(['receipt_scan_status' => AssetScanStatus::Clean])->saveQuietly();
+
+    $list->callTableAction('receipt', $scanning)->assertFileDownloaded('shoot.pdf');
 });
 
 it('never makes the organization\'s own expense billable, nor claims back more tax than was paid', function () {

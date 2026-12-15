@@ -5,10 +5,13 @@ namespace App\Models;
 use App\Concerns\BelongsToOrganization;
 use App\Concerns\BelongsToWorkspace;
 use App\Concerns\RecordsAuditTrail;
+use App\Enums\AssetScanStatus;
 use App\Enums\ClientDocumentStatus;
 use App\Enums\ClientDocumentType;
+use App\Services\Content\Scanning\ScannedUpload;
 use Database\Factories\ClientDocumentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,14 +22,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * contract, agreement, brief, guidelines... stored on a private disk and
  * served only through an authorized download. Client users see a document
  * only when it is shared with them. Documents with an expiry date raise a
- * renewal alert `renewal_notice_days` before it.
+ * renewal alert `renewal_notice_days` before it. The file is held back
+ * until its malware scan passes.
  */
 #[Fillable([
     'organization_id', 'workspace_id', 'prospect_id', 'brand_id', 'type', 'title', 'status', 'disk', 'path', 'file_name',
     'mime_type', 'size', 'sha256', 'shared_with_client', 'effective_on', 'expires_on', 'renewal_notice_days',
     'renewal_alerted_at', 'value', 'currency', 'notes', 'uploaded_by_user_id',
 ])]
-class ClientDocument extends Model
+class ClientDocument extends Model implements ScannedUpload
 {
     /** @use HasFactory<ClientDocumentFactory> */
     use BelongsToOrganization, BelongsToWorkspace, HasFactory, RecordsAuditTrail;
@@ -46,6 +50,8 @@ class ClientDocument extends Model
             'renewal_notice_days' => 'integer',
             'renewal_alerted_at' => 'datetime',
             'value' => 'decimal:2',
+            'scan_status' => AssetScanStatus::class,
+            'scanned_at' => 'datetime',
         ];
     }
 
@@ -57,6 +63,44 @@ class ClientDocument extends Model
     protected function name(): Attribute
     {
         return Attribute::get(fn (): string => (string) $this->title);
+    }
+
+    /**
+     * @return array{disk: string, path: string, name: string}
+     */
+    public function scannedFile(): array
+    {
+        return ['disk' => (string) $this->disk, 'path' => (string) $this->path, 'name' => (string) $this->file_name];
+    }
+
+    public function scanStatus(): AssetScanStatus
+    {
+        return $this->scan_status ?? AssetScanStatus::NotScanned;
+    }
+
+    public function fillScan(?AssetScanStatus $status, ?string $detail = null): void
+    {
+        $this->forceFill([
+            'scan_status' => $status ?? AssetScanStatus::NotScanned,
+            'scan_detail' => $detail,
+            'scanned_at' => $status === AssetScanStatus::Pending ? null : now(),
+        ]);
+    }
+
+    public function scannedFileLabel(): string
+    {
+        return "Document \"{$this->title}\"";
+    }
+
+    /**
+     * Documents whose file may be served: clean, or unscanned where
+     * unscanned files are allowed.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithUsableFile(Builder $query): void
+    {
+        $query->whereIn('scan_status', AssetScanStatus::usableValues());
     }
 
     /**

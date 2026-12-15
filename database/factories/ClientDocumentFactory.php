@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AssetScanStatus;
 use App\Enums\ClientDocumentStatus;
 use App\Enums\ClientDocumentType;
 use App\Models\ClientDocument;
@@ -33,6 +34,7 @@ class ClientDocumentFactory extends Factory
             'mime_type' => 'application/pdf',
             'size' => 1024,
             'sha256' => hash('sha256', fake()->uuid()),
+            'scan_status' => AssetScanStatus::Clean,
         ];
     }
 

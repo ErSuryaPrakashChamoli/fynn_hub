@@ -146,6 +146,7 @@ class ClientPortal extends Page implements HasTable
             ->query(fn (): Builder => ClientDocument::query()
                 ->with('workspace')
                 ->where('shared_with_client', true)
+                ->withUsableFile()
                 ->whereIn('workspace_id', TenantContext::workspaceIds() ?? []))
             ->defaultSort('created_at', 'desc')
             ->columns([

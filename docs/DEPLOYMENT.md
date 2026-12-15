@@ -17,7 +17,7 @@ and credentials are still to come (H1 in
 | Scheduler | Relays, pools, campaigns, workflows, reports, monitoring, syncs, pruning (`routes/console.php`) | Cron every minute; runs on one server only |
 | S3-compatible storage | Client documents, expense receipts, the asset library | Private buckets; files are served through the app |
 | SMTP | Invitations, campaigns, workflow and report emails, invoices, proposals | The sending domain needs SPF and DKIM |
-| ClamAV (`clamd`) | Malware scanning of uploads | Without it, uploads stay quarantined |
+| ClamAV (`clamd`) | Malware scanning of assets, client documents and expense receipts | Without it, uploads stay quarantined |
 | FFmpeg (`ffprobe`) | Reads video length and codec for platform limits | Optional |
 
 PHP extensions: ctype, curl, dom, fileinfo, filter, iconv, intl, mbstring,
@@ -96,6 +96,10 @@ Each release links `shared/.env` to `.env` and `shared/storage` to
    (add `--ip=` to restrict the source addresses). The key and signing
    secret are shown once: hand them over through a password manager.
 8. Run the checks in section 11.
+
+Files uploaded while no scanner was configured stay held back as "Not
+scanned". Once clamd runs, `php artisan fynnhub:assets-rescan` queues a scan
+of each of them, and of every file whose scan failed.
 
 ## 6. Releasing a new version
 

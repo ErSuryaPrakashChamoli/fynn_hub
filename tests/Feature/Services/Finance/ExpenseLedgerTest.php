@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Content\Scanning\ScanResult;
 use App\Services\Finance\ExpenseLedger;
 use App\Services\Finance\Invoicing;
 use Carbon\CarbonImmutable;
@@ -115,9 +116,10 @@ it('keeps a billed expense as it was billed', function () {
 
 it('serves a receipt through an audited download, and deletes it with its expense or when replaced', function () {
     Storage::fake('local');
+    scansAs(ScanResult::clean());
     Storage::disk('local')->put('expense-receipts/1/shoot.pdf', '%PDF-1.4 receipt');
     Storage::disk('local')->put('expense-receipts/1/shoot-corrected.pdf', '%PDF-1.4 corrected');
-    $expense = Expense::factory()->create(['receipt_path' => 'expense-receipts/1/shoot.pdf', 'receipt_name' => 'Studio Nine invoice.pdf']);
+    $expense = Expense::factory()->create(['receipt_path' => 'expense-receipts/1/shoot.pdf', 'receipt_name' => 'Studio Nine invoice.pdf'])->refresh();
 
     expect($expense->receipt_disk)->toBe('local');
 

@@ -129,9 +129,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | Asset files live on a private disk (S3-compatible in production) and
-    | are quarantined until a malware scan passes. Without a scanner
-    | ('none'), files stay quarantined unless FLI_ASSETS_ALLOW_UNSCANNED is
-    | true. clamd's StreamMaxLength must be at least max_asset_kilobytes.
+    | are quarantined until a malware scan passes; so are client documents
+    | and expense receipts. Without a scanner ('none'), files stay
+    | quarantined unless FLI_ASSETS_ALLOW_UNSCANNED is true. clamd's
+    | StreamMaxLength must be at least max_asset_kilobytes.
     |
     */
 
