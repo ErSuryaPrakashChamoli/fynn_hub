@@ -13,6 +13,7 @@ enum ConsentSource: string implements HasLabel
     case MetaLeadForm = 'meta_lead_form';
     case Import = 'import';
     case Operator = 'operator';
+    case Unsubscribe = 'unsubscribe';
 
     public function getLabel(): string
     {
@@ -21,6 +22,7 @@ enum ConsentSource: string implements HasLabel
             self::MetaLeadForm => 'Meta lead form',
             self::Import => 'Spreadsheet import',
             self::Operator => 'Recorded by a team member',
+            self::Unsubscribe => 'Unsubscribe link',
         };
     }
 }

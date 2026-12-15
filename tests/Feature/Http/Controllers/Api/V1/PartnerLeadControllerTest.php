@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentStatus;
 use App\Enums\ReviewStatus;
@@ -41,6 +42,30 @@ it('records the partner\'s consent statement with its wording and time', functio
         ->source->toBe(ConsentSource::PartnerApi)
         ->wording->toBe('I agree to be contacted about loan offers.')
         ->captured_at->toIso8601String()->toBe('2026-12-04T03:29:00+00:00');
+});
+
+it('records the customer\'s separate answer to marketing', function (bool $marketing, ConsentStatus $status) {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent'] += ['marketing' => $marketing, 'marketing_text' => 'Send me offers and news.'];
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)->assertCreated();
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::Marketing)->sole())
+        ->status->toBe($status)
+        ->wording->toBe('Send me offers and news.')
+        ->captured_at->toIso8601String()->toBe('2026-12-04T03:29:00+00:00')
+        ->and(ConsentRecord::query()->where('purpose', ConsentPurpose::LeadContact)->sole()->status)->toBe(ConsentStatus::Granted)
+        ->and(Lead::query()->sole()->distribution_reason)->not->toBe('no_consent');
+})->with([
+    'yes' => [true, ConsentStatus::Granted],
+    'no' => [false, ConsentStatus::Denied],
+]);
+
+it('refuses a marketing answer that is not yes or no', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent']['marketing'] = 'maybe';
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)->assertUnprocessable()->assertJsonValidationErrors(['consent.marketing']);
 });
 
 it('keeps a lead out of the LMS when the partner says the customer did not consent', function () {

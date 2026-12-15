@@ -11,6 +11,7 @@ Schedule::command('fynnhub:deliveries-relay')->everyMinute()->withoutOverlapping
 Schedule::command('fynnhub:distribution-expire-pools')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-release-held')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:publish-due')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:campaigns-dispatch')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();

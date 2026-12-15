@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentStatus;
 use App\Enums\DistributionStatus;
@@ -173,6 +174,25 @@ it('keeps a lead whose row refuses consent out of the LMS and puts it in the rev
         ->review_status->toBe(ReviewStatus::Pending)
         ->review_reason->toBe(ReviewReason::NoConsent)
         ->and(ConsentRecord::query()->sole()->status)->toBe(ConsentStatus::Denied);
+});
+
+it('records marketing consent only from its own column, not from the uploader\'s declaration', function () {
+    Storage::fake('local');
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $import = uploadSpreadsheet(csvFile("Name,Mobile,Marketing consent\nAsha Verma,9876543210,Yes\nRavi Kumar,9876543211,\nMeena Iyer,9876543212,perhaps\n"), spreadsheetSource());
+
+    expect($import->column_map)->toMatchArray(['marketing_consent' => 'Marketing consent']);
+
+    startImport($import, ['consent_declared' => true, 'consent_wording' => 'I agree to be called about my loan enquiry.']);
+
+    $asha = Lead::query()->where('customer_name', 'Asha Verma')->sole();
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::Marketing)->sole())
+        ->status->toBe(ConsentStatus::Granted)
+        ->source->toBe(ConsentSource::Import)
+        ->lead_id->toBe($asha->id)
+        ->and(ConsentRecord::query()->where('purpose', ConsentPurpose::LeadContact)->count())->toBe(2)
+        ->and($import->fresh()->failed_rows)->toBe(1);
 });
 
 it('refuses to start without a name column or a mobile or email column', function () {

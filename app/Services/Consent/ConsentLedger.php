@@ -10,6 +10,7 @@ use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\LeadSubmission;
+use App\Models\MarketingMessage;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Str;
@@ -72,6 +73,36 @@ class ConsentLedger
             ['purpose' => $purpose->value, 'channel' => $channel->value, 'status' => $status->value],
             $user,
         );
+
+        return $record;
+    }
+
+    /**
+     * The person used the unsubscribe link of a marketing message: their
+     * marketing consent on that channel is withdrawn. Repeated clicks add
+     * nothing.
+     */
+    public function recordUnsubscribe(MarketingMessage $message): ?ConsentRecord
+    {
+        $channel = $message->channel->consentChannel();
+        $current = $this->current($message->contact_id, ConsentPurpose::Marketing, $channel);
+
+        if ($current !== null && ! $current->status->allows()) {
+            return null;
+        }
+
+        $record = ConsentRecord::query()->create([
+            'contact_id' => $message->contact_id,
+            'lead_id' => $message->lead_id,
+            'purpose' => ConsentPurpose::Marketing,
+            'channel' => $channel,
+            'status' => ConsentStatus::Withdrawn,
+            'source' => ConsentSource::Unsubscribe,
+            'evidence' => array_filter(['marketing_message_id' => $message->getKey(), 'campaign_id' => $message->campaign_id]),
+            'captured_at' => now(),
+        ]);
+
+        $this->audit->log('consent.unsubscribed', 'Unsubscribed from '.$message->channel->getLabel().' marketing through a message link', $record, ['marketing_message_id' => $message->getKey()]);
 
         return $record;
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\CampaignStatus;
 use App\Enums\ConsentPurpose;
 use App\Enums\ImportStatus;
 use App\Enums\OperatingMode;
@@ -14,6 +15,8 @@ use App\Models\AdAccount;
 use App\Models\AdSpendSnapshot;
 use App\Models\Asset;
 use App\Models\AssetCollection;
+use App\Models\AudienceSegment;
+use App\Models\Campaign;
 use App\Models\ClientDocument;
 use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
@@ -42,6 +45,8 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Imports\LeadImportManager;
+use App\Services\Marketing\AudienceResolver;
+use App\Services\Marketing\CampaignManager;
 use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
@@ -56,7 +61,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -365,4 +372,25 @@ it('keeps each organization\'s websites and visitor events to itself', function 
     $this->actingAs($member)->get(route('filament.admin.resources.websites.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign website');
     $this->actingAs($member)->get(route('filament.admin.resources.websites.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.pages.website-analytics', ['tenant' => $this->organization, 'website' => $foreign->id]))->assertOk()->assertDontSee('Foreign website')->assertDontSee('/foreign-page');
+});
+
+it('keeps each organization\'s campaigns, audiences and recipients to itself', function () {
+    Mail::fake();
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, function (): Campaign {
+        Lead::factory()->create(['customer_name' => 'Foreign customer']);
+
+        return Campaign::factory()->create(['name' => 'Foreign campaign']);
+    });
+    $ours = Lead::factory()->create();
+    $segment = AudienceSegment::factory()->create();
+
+    expect(app(AudienceResolver::class)->recipients($segment)->pluck('contact_id')->all())->toBe([$ours->contact_id])
+        ->and(fn () => app(CampaignManager::class)->schedule($foreign, null, $member))->toThrow(ValidationException::class)
+        ->and(Campaign::query()->withoutGlobalScopes()->find($foreign->id)->status)->toBe(CampaignStatus::Draft);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.campaigns.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign campaign');
+    $this->actingAs($member)->get(route('filament.admin.resources.campaigns.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.audience-segments.view', ['tenant' => $this->organization, 'record' => $foreign->audience_segment_id]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.message-templates.edit', ['tenant' => $this->organization, 'record' => $foreign->message_template_id]))->assertNotFound();
 });

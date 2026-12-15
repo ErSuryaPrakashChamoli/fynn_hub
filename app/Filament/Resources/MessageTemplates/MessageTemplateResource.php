@@ -1,0 +1,242 @@
+<?php
+
+namespace App\Filament\Resources\MessageTemplates;
+
+use App\Enums\Feature;
+use App\Enums\MessageChannel;
+use App\Enums\MessagePurpose;
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\MessageTemplates\Pages\CreateMessageTemplate;
+use App\Filament\Resources\MessageTemplates\Pages\EditMessageTemplate;
+use App\Filament\Resources\MessageTemplates\Pages\ListMessageTemplates;
+use App\Filament\Support\DomainRules;
+use App\Models\MessageTemplate;
+use App\Models\User;
+use App\Services\Marketing\CampaignManager;
+use App\Services\Marketing\TemplateRenderer;
+use App\Services\Platform\Entitlements;
+use App\Support\Tenancy\TenantContext;
+use BackedEnum;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ReplicateAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+use UnitEnum;
+
+/**
+ * Messages written once and sent by campaigns: an email (subject and
+ * body) or an SMS or WhatsApp text, with merge fields.
+ */
+class MessageTemplateResource extends Resource
+{
+    protected static ?string $model = MessageTemplate::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Marketing';
+
+    protected static ?int $navigationSort = 9;
+
+    protected static ?string $navigationLabel = 'Message templates';
+
+    protected static ?string $modelLabel = 'message template';
+
+    /**
+     * The longest body each channel carries.
+     *
+     * @var array<string, int>
+     */
+    public const array BodyLimits = [
+        'email' => 20000,
+        'sms' => 1000,
+        'whatsapp' => 4096,
+    ];
+
+    public static function canAccess(): bool
+    {
+        return app(Entitlements::class)->allows(Feature::MarketingAutomation) && parent::canAccess();
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                    ->required()
+                    ->in(fn (): array => array_keys(ClientRequestResource::workspaceOptions()))
+                    ->disabledOn('edit'),
+                TextInput::make('name')->required()->maxLength(150),
+                Radio::make('channel')
+                    ->options(MessageChannel::class)
+                    ->default(MessageChannel::Email->value)
+                    ->required()
+                    ->inline()
+                    ->live()
+                    ->disabledOn('edit'),
+                Radio::make('purpose')
+                    ->options(MessagePurpose::class)
+                    ->default(MessagePurpose::Marketing->value)
+                    ->required()
+                    ->disabledOn('edit')
+                    ->descriptions([
+                        MessagePurpose::Marketing->value => 'Offers and news. Sent only to people who agreed to marketing on this channel, with an unsubscribe link.',
+                        MessagePurpose::Service->value => 'About the person\'s own enquiry, such as documents still needed. Sent unless they refused contact.',
+                    ]),
+                TextInput::make('subject')
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::Email)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::Email)
+                    ->maxLength(200)
+                    ->rules([fn (): Closure => self::mergeFieldRule()])
+                    ->columnSpanFull(),
+                Textarea::make('body')
+                    ->label('Message')
+                    ->required()
+                    ->rows(10)
+                    ->maxLength(fn (Get $get): int => self::BodyLimits[self::channel($get)?->value ?? 'email'])
+                    ->rules([fn (): Closure => self::mergeFieldRule()])
+                    ->helperText('Merge fields: '.collect(TemplateRenderer::Fields)->map(fn (string $label, string $field): string => '{{'.$field.'}} '.mb_strtolower($label))->implode(', ').'. Email is sent as plain text; blank lines start a new paragraph.')
+                    ->columnSpanFull(),
+                TextInput::make('provider_template')
+                    ->label(fn (Get $get): string => self::channel($get) === MessageChannel::WhatsApp ? 'Approved WhatsApp template name' : 'DLT template ID')
+                    ->required(fn (Get $get): bool => self::channel($get) !== null && self::channel($get) !== MessageChannel::Email)
+                    ->visible(fn (Get $get): bool => self::channel($get) !== null && self::channel($get) !== MessageChannel::Email)
+                    ->maxLength(150)
+                    ->helperText('The text must match the template registered with the operator or approved by WhatsApp, or the message is refused.'),
+                Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit')
+                    ->helperText('Switched-off templates cannot be chosen for new campaigns.'),
+            ])
+            ->columns(2);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('workspace')->withCount('campaigns'))
+            ->defaultSort('updated_at', 'desc')
+            ->columns([
+                TextColumn::make('name')->searchable()
+                    ->description(fn (MessageTemplate $record): string => $record->channel->getLabel().' · '.$record->purpose->getLabel().($record->subject !== null ? ' · '.Str::limit($record->subject, 60) : '')),
+                TextColumn::make('workspace.name')->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace'),
+                TextColumn::make('campaigns_count')->label('Campaigns')->numeric(),
+                IconColumn::make('is_active')->label('Active')->boolean(),
+                TextColumn::make('updated_at')->label('Changed')->since(),
+            ])
+            ->filters([
+                SelectFilter::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions()),
+                SelectFilter::make('channel')->options(MessageChannel::class),
+            ])
+            ->recordActions([
+                Action::make('preview')
+                    ->icon(Heroicon::OutlinedEye)
+                    ->color('gray')
+                    ->modalHeading(fn (MessageTemplate $record): string => "Preview: {$record->name}")
+                    ->modalDescription('With sample values in the merge fields.')
+                    ->modalContent(fn (MessageTemplate $record) => view('filament.marketing.template-preview', [
+                        'message' => app(TemplateRenderer::class)->preview($record),
+                        'purpose' => $record->purpose,
+                    ]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
+                Action::make('sendTest')
+                    ->label('Send test')
+                    ->icon(Heroicon::OutlinedPaperAirplane)
+                    ->color('gray')
+                    ->authorize('sendTest')
+                    ->visible(fn (MessageTemplate $record): bool => $record->channel === MessageChannel::Email)
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (): string => 'Sends the email, with sample values, to '.self::user()->email.'.')
+                    ->action(function (MessageTemplate $record): void {
+                        DomainRules::attempt(fn () => app(CampaignManager::class)->sendTest($record, self::user()));
+                        Notification::make()->title('Test email sent')->success()->send();
+                    }),
+                EditAction::make(),
+                ReplicateAction::make()
+                    ->label('Duplicate')
+                    ->excludeAttributes(['campaigns_count'])
+                    ->modalDescription('Makes an editable copy, for example to change a template a campaign already used.')
+                    ->beforeReplicaSaved(function (MessageTemplate $replica): void {
+                        $replica->name = self::copyName($replica);
+                        $replica->is_active = true;
+                        $replica->created_by_user_id = Filament::auth()->id();
+                    })
+                    ->successRedirectUrl(fn (MessageTemplate $replica): string => self::getUrl('edit', ['record' => $replica])),
+                DeleteAction::make(),
+            ]);
+    }
+
+    /**
+     * Merge fields must be ones the renderer fills.
+     */
+    public static function mergeFieldRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $unknown = TemplateRenderer::unknownFields(is_string($value) ? $value : null);
+
+            if ($unknown !== []) {
+                $fail('Unknown merge field: '.collect($unknown)->map(fn (string $field): string => '{{'.$field.'}}')->implode(', ').'. Use one of: '.collect(array_keys(TemplateRenderer::Fields))->map(fn (string $field): string => '{{'.$field.'}}')->implode(', ').'.');
+            }
+        };
+    }
+
+    /**
+     * "Copy of …", numbered when that name is taken in the workspace.
+     */
+    private static function copyName(MessageTemplate $replica): string
+    {
+        $base = Str::limit('Copy of '.$replica->name, 140, '');
+
+        for ($number = 1; ; $number++) {
+            $name = $number === 1 ? $base : "{$base} ({$number})";
+
+            if (! MessageTemplate::query()->where('workspace_id', $replica->workspace_id)->where('name', $name)->exists()) {
+                return $name;
+            }
+        }
+    }
+
+    private static function channel(Get $get): ?MessageChannel
+    {
+        $channel = $get('channel');
+
+        return $channel instanceof MessageChannel ? $channel : MessageChannel::tryFrom((string) $channel);
+    }
+
+    private static function user(): User
+    {
+        $user = Filament::auth()->user();
+        assert($user instanceof User);
+
+        return $user;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListMessageTemplates::route('/'),
+            'create' => CreateMessageTemplate::route('/create'),
+            'edit' => EditMessageTemplate::route('/{record}/edit'),
+        ];
+    }
+}

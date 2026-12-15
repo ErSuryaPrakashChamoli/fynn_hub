@@ -36,6 +36,7 @@ final class ImportFields
         'utm_medium' => ['UTM medium', ['utm medium']],
         'utm_campaign' => ['Campaign', ['utm campaign', 'campaign', 'campaign name']],
         'consent' => ['Consent to contact (yes / no)', ['consent', 'opt in', 'optin', 'agreed', 'consent given', 'consent to contact']],
+        'marketing_consent' => ['Consent to marketing (yes / no)', ['marketing consent', 'consent to marketing', 'marketing opt in', 'marketing optin', 'promotional consent']],
         'notes' => ['Notes', ['notes', 'note', 'remarks', 'comment', 'comments', 'message']],
     ];
 

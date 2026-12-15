@@ -171,6 +171,28 @@ return [
         'script_cache_seconds' => 300,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Marketing messages
+    |--------------------------------------------------------------------------
+    |
+    | Campaigns go only to people whose consent allows them. A person gets
+    | at most `weekly_cap` marketing messages per channel in 7 days. SMS and
+    | WhatsApp are sent only between `quiet_hours_end` and
+    | `quiet_hours_start` (organization time), as TRAI requires for
+    | promotional messages. `send_per_minute` throttles each campaign.
+    |
+    */
+
+    'marketing' => [
+        'weekly_cap' => (int) env('FLI_MARKETING_WEEKLY_CAP', 3),
+        'quiet_hours_start' => 21,
+        'quiet_hours_end' => 9,
+        'send_per_minute' => (int) env('FLI_MARKETING_SEND_PER_MINUTE', 300),
+        'max_attempts' => 3,
+        'test_sends_per_hour' => 20,
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,

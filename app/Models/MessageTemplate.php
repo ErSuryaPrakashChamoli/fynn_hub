@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use App\Concerns\BelongsToOrganization;
+use App\Concerns\BelongsToWorkspace;
+use App\Concerns\RecordsAuditTrail;
+use App\Enums\MessageChannel;
+use App\Enums\MessagePurpose;
+use Database\Factories\MessageTemplateFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A message written once and sent to many: an email (subject and body) or a
+ * text for SMS or WhatsApp, with merge fields such as {{first_name}}.
+ * `provider_template` names the template registered with the provider where
+ * one is required (a WhatsApp template, an SMS DLT template ID).
+ */
+#[Fillable(['organization_id', 'workspace_id', 'name', 'channel', 'purpose', 'subject', 'body', 'provider_template', 'is_active', 'created_by_user_id'])]
+class MessageTemplate extends Model
+{
+    /** @use HasFactory<MessageTemplateFactory> */
+    use BelongsToOrganization, BelongsToWorkspace, HasFactory, RecordsAuditTrail;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'channel' => MessageChannel::class,
+            'purpose' => MessagePurpose::class,
+            'is_active' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return HasMany<Campaign, $this>
+     */
+    public function campaigns(): HasMany
+    {
+        return $this->hasMany(Campaign::class);
+    }
+}

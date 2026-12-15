@@ -87,7 +87,7 @@ class ManualLeadForm
                     Textarea::make('notes')->rows(3)->maxLength(5000)->columnSpanFull(),
                 ])
                 ->columns(3),
-            Section::make('Consent to be contacted')
+            Section::make('Consent')
                 ->schema([
                     Radio::make('consent')
                         ->label('Did the customer agree to be contacted about this enquiry?')
@@ -103,6 +103,22 @@ class ManualLeadForm
                         ->rows(2)
                         ->maxLength(2000)
                         ->visible(fn (Get $get): bool => in_array($get('consent'), [ManualLeadEntry::ConsentGranted, ManualLeadEntry::ConsentDenied], true)),
+                    Radio::make('marketing_consent')
+                        ->label('Did they agree to receive offers and news (marketing)?')
+                        ->helperText('Asked separately. Marketing campaigns reach only people who said yes.')
+                        ->options([
+                            ManualLeadEntry::ConsentGranted => 'Yes, they agreed',
+                            ManualLeadEntry::ConsentDenied => 'No, they refused',
+                            ManualLeadEntry::ConsentNotAsked => 'Not asked',
+                        ])
+                        ->default(ManualLeadEntry::ConsentNotAsked)
+                        ->required()
+                        ->live(),
+                    Textarea::make('marketing_consent_wording')
+                        ->label('What they were told or agreed to about marketing')
+                        ->rows(2)
+                        ->maxLength(2000)
+                        ->visible(fn (Get $get): bool => in_array($get('marketing_consent'), [ManualLeadEntry::ConsentGranted, ManualLeadEntry::ConsentDenied], true)),
                 ]),
         ];
     }

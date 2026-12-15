@@ -5,6 +5,7 @@ use App\Enums\UserRole;
 use App\Models\Alert;
 use App\Models\ApiClient;
 use App\Models\AuditLog;
+use App\Models\Campaign;
 use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadSource;
@@ -48,6 +49,9 @@ dataset('panel pages', [
     'websites' => ['filament.admin.resources.websites.index', Permission::ViewMarketing],
     'website analytics' => ['filament.admin.pages.website-analytics', Permission::ViewMarketing],
     'campaign links' => ['filament.admin.resources.utm-links.index', Permission::ViewMarketing],
+    'campaigns' => ['filament.admin.resources.campaigns.index', Permission::ViewMarketing],
+    'message templates' => ['filament.admin.resources.message-templates.index', Permission::ViewMarketing],
+    'audiences' => ['filament.admin.resources.audience-segments.index', Permission::ViewMarketing],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {
@@ -74,6 +78,7 @@ it('renders every record page for a Super Admin', function () {
     $delivery = OutboundDelivery::factory()->for($lead)->create();
     $source = LeadSource::factory()->create();
     $form = MetaLeadForm::factory()->create();
+    $campaign = Campaign::factory()->create();
 
     $urls = [
         route('filament.admin.pages.dashboard'),
@@ -96,6 +101,14 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.lead-sources.view', ['record' => $source]),
         route('filament.admin.resources.lead-sources.edit', ['record' => $source]),
         route('filament.admin.resources.loan-products.edit', ['record' => LoanProduct::factory()->create()]),
+        route('filament.admin.resources.campaigns.view', ['record' => $campaign]),
+        route('filament.admin.resources.campaigns.edit', ['record' => $campaign]),
+        route('filament.admin.resources.campaigns.create'),
+        route('filament.admin.resources.message-templates.edit', ['record' => $campaign->template]),
+        route('filament.admin.resources.message-templates.create'),
+        route('filament.admin.resources.audience-segments.view', ['record' => $campaign->segment]),
+        route('filament.admin.resources.audience-segments.edit', ['record' => $campaign->segment]),
+        route('filament.admin.resources.audience-segments.create'),
     ];
 
     foreach ($urls as $url) {

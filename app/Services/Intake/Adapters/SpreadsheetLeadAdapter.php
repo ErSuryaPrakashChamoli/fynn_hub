@@ -96,6 +96,10 @@ class SpreadsheetLeadAdapter
             if (filled($values['consent'] ?? null) && $this->consentAnswer($values['consent']) === null) {
                 $validator->errors()->add('consent', 'Consent must be yes or no.');
             }
+
+            if (filled($values['marketing_consent'] ?? null) && $this->consentAnswer($values['marketing_consent']) === null) {
+                $validator->errors()->add('marketing_consent', 'Consent to marketing must be yes or no.');
+            }
         });
 
         $validator->validate();
@@ -146,7 +150,8 @@ class SpreadsheetLeadAdapter
 
     /**
      * A consent column answers per row; otherwise the uploader's declaration
-     * covers every row.
+     * covers every row. Marketing consent comes only from its own column:
+     * the declaration is about contact for the enquiry.
      *
      * @param  array<string, string>  $values
      * @return list<ConsentStatement>
@@ -154,12 +159,23 @@ class SpreadsheetLeadAdapter
     private function consents(array $values, LeadImport $import, int $rowNumber, ?CarbonImmutable $submittedAt): array
     {
         $answer = filled($values['consent'] ?? null) ? $this->consentAnswer($values['consent']) : null;
+        $marketing = filled($values['marketing_consent'] ?? null) ? $this->consentAnswer($values['marketing_consent']) : null;
 
-        if ($answer === null && ! $import->consent_declared) {
-            return [];
-        }
+        return array_values(array_filter([
+            $answer !== null || $import->consent_declared ? $this->contactConsent($answer, $import, $rowNumber, $submittedAt) : null,
+            $marketing === null ? null : new ConsentStatement(
+                purpose: ConsentPurpose::Marketing,
+                status: $marketing ? ConsentStatus::Granted : ConsentStatus::Denied,
+                source: ConsentSource::Import,
+                capturedAt: $submittedAt,
+                evidence: ['import_id' => $import->getKey(), 'row' => $rowNumber],
+            ),
+        ]));
+    }
 
-        return [new ConsentStatement(
+    private function contactConsent(?bool $answer, LeadImport $import, int $rowNumber, ?CarbonImmutable $submittedAt): ConsentStatement
+    {
+        return new ConsentStatement(
             purpose: ConsentPurpose::LeadContact,
             status: $answer === false ? ConsentStatus::Denied : ConsentStatus::Granted,
             source: ConsentSource::Import,
@@ -170,7 +186,7 @@ class SpreadsheetLeadAdapter
                 'row' => $rowNumber,
                 'declared_by_uploader' => $answer === null ? true : null,
             ]),
-        )];
+        );
     }
 
     private function consentAnswer(string $value): ?bool

@@ -6,7 +6,7 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 9 (intake channels), 2026-12-15.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 10a (campaigns), 2026-12-15.
 
 ## Domain 1 — SaaS platform foundation
 
@@ -91,9 +91,9 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 9 (intake channels),
 
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
-| P9-01 | Email, WhatsApp, SMS campaigns with templates and segments | None | Missing | Needs provider accounts | Channel adapters, templates | — |
+| P9-01 | Email, WhatsApp, SMS campaigns with templates and segments | Marketing → Message templates (email subject and body, SMS/WhatsApp text with DLT ID or approved template name; fixed merge fields, never compiled; preview; test email to oneself; locked once a campaign is scheduled with it, duplicate to change), Audiences (rules on source, channel, product, progress, outcome, recency, quality, city; each person once with their latest enquiry; junk never included; size shown), Campaigns (draft, send now or schedule in the organisation's timezone, cancel; audience fixed at start, one message per person, paced per minute by the scheduler, retries, per-person delivery list with skip reasons; audited). Email sends through the platform mailer under the organisation's name | Partially complete | SMS and WhatsApp have no provider adapter (C1), so campaigns on them cannot be scheduled; email delivery in production needs SMTP (H1); open/click tracking not built | Add SMS (DLT) and WhatsApp Business adapters when accounts exist | `CampaignManagerTest`, `AudienceResolverTest`, `MarketingResourcesTest`; MySQL migration forward/rollback/forward and campaign smoke run on a scratch copy |
 | P9-02 | Workflow engine (triggers, conditions, delays, branching) | None | Missing | — | Workflow definitions executed by queued steps | — |
-| P9-03 | Consent, unsubscribe, frequency caps | Consent ledger per person, purpose and channel (Phase 3) | Partially complete | Unsubscribe and frequency caps belong to the messaging engine | Phase 10 | `ConsentLedgerTest` |
+| P9-03 | Consent, unsubscribe, frequency caps | Consent ledger per person, purpose and channel; marketing consent captured separately at intake (partner API `consent.marketing`, Add lead, spreadsheet column); marketing sent only on a current yes for that channel, service messages unless contact was refused, checked when the audience is fixed and again before each message; signed unsubscribe link per message with confirmation page and RFC 8058 one-click, recorded as a withdrawal; weekly cap per channel (`FLI_MARKETING_WEEKLY_CAP`, default 3) under a per-person lock; SMS and WhatsApp only 09:00–21:00 in the organisation's timezone | Complete and verified | — | Keep | `SendingRulesTest`, `UnsubscribeControllerTest`, `CampaignManagerTest`, `PartnerLeadControllerTest`, `ManualLeadEntryTest`, `LeadImportResourceTest`, `ConsentLedgerTest` |
 | P10-01 | Reviews, mentions, sentiment, response workflow | None | Missing | Provider limits | Review sources per workspace | — |
 | P11-01 | Creator database, campaigns, contracts, deliverables, ROI | None | Missing | — | Creator records; reported vs verified metrics | — |
 

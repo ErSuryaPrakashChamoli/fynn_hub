@@ -1054,6 +1054,8 @@ components:
             given: { type: boolean }
             text: { type: string, maxLength: 2000, description: The wording the customer agreed to. }
             captured_at: { type: string, format: date-time, description: 'With a timezone offset, for example 2026-12-04T08:59:00+05:30.' }
+            marketing: { type: boolean, description: "The customer's separate answer to marketing messages (offers and news). Marketing campaigns reach only people whose latest answer is yes. Leave it out when they were not asked." }
+            marketing_text: { type: string, maxLength: 2000, description: The marketing wording the customer was shown. }
         notes: { type: string, maxLength: 5000 }
 
     IntakeResult:

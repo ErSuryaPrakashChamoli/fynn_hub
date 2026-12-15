@@ -68,6 +68,8 @@ class ManualLeadEntry
             'notes' => ['nullable', 'string', 'max:5000'],
             'consent' => ['required', Rule::in([self::ConsentGranted, self::ConsentDenied, self::ConsentNotAsked])],
             'consent_wording' => ['nullable', 'string', 'max:2000'],
+            'marketing_consent' => ['nullable', Rule::in([self::ConsentGranted, self::ConsentDenied, self::ConsentNotAsked])],
+            'marketing_consent_wording' => ['nullable', 'string', 'max:2000'],
         ], [], [
             'lead_source_id' => 'lead source',
             'workspace_id' => 'workspace',
@@ -114,7 +116,7 @@ class ManualLeadEntry
             attribution: ['campaign_name' => $this->filled($valid, 'campaign')],
             extra: ['entered_by_user_id' => $user->getKey()],
             snapshot: [
-                ...Arr::except(array_filter($valid, fn (mixed $value): bool => $value !== null && $value !== ''), ['consent_wording']),
+                ...Arr::except(array_filter($valid, fn (mixed $value): bool => $value !== null && $value !== ''), ['consent_wording', 'marketing_consent_wording']),
                 'entered_by_user_id' => $user->getKey(),
             ],
             consents: $this->consents($valid, $user),
@@ -134,26 +136,31 @@ class ManualLeadEntry
     }
 
     /**
-     * What the customer said about being contacted, as the team member
-     * recorded it. "Not asked" records nothing.
+     * What the customer said about being contacted, and separately about
+     * marketing messages, as the team member recorded it. "Not asked"
+     * records nothing.
      *
      * @param  array<string, mixed>  $valid
      * @return list<ConsentStatement>
      */
     private function consents(array $valid, User $user): array
     {
-        if ($valid['consent'] === self::ConsentNotAsked) {
-            return [];
-        }
+        $answers = [
+            [ConsentPurpose::LeadContact, $valid['consent'], $this->filled($valid, 'consent_wording')],
+            [ConsentPurpose::Marketing, $valid['marketing_consent'] ?? self::ConsentNotAsked, $this->filled($valid, 'marketing_consent_wording')],
+        ];
 
-        return [new ConsentStatement(
-            purpose: ConsentPurpose::LeadContact,
-            status: $valid['consent'] === self::ConsentGranted ? ConsentStatus::Granted : ConsentStatus::Denied,
-            source: ConsentSource::Operator,
-            wording: $this->filled($valid, 'consent_wording'),
-            evidence: ['entry' => 'manual', 'channel' => (string) $valid['channel']],
-            recordedByUserId: $user->getKey(),
-        )];
+        return array_values(array_map(
+            fn (array $answer): ConsentStatement => new ConsentStatement(
+                purpose: $answer[0],
+                status: $answer[1] === self::ConsentGranted ? ConsentStatus::Granted : ConsentStatus::Denied,
+                source: ConsentSource::Operator,
+                wording: $answer[2],
+                evidence: ['entry' => 'manual', 'channel' => (string) $valid['channel']],
+                recordedByUserId: $user->getKey(),
+            ),
+            array_filter($answers, fn (array $answer): bool => $answer[1] !== self::ConsentNotAsked),
+        ));
     }
 
     private function source(int $id): ?LeadSource

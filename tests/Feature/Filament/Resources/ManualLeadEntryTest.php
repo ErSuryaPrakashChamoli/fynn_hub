@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConsentPurpose;
 use App\Enums\ConsentSource;
 use App\Enums\ConsentStatus;
 use App\Enums\LeadChannel;
@@ -113,6 +114,19 @@ it('records no consent when the customer was not asked', function () {
 
     expect(Lead::query()->count())->toBe(1)
         ->and(ConsentRecord::query()->count())->toBe(0);
+});
+
+it('records the customer\'s answer to marketing separately', function () {
+    Livewire::test(ListLeads::class)
+        ->callAction('enterLead', data: manualLead(['marketing_consent' => ManualLeadEntry::ConsentDenied, 'marketing_consent_wording' => 'Did not want offers by SMS or email.']))
+        ->assertHasNoActionErrors();
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::Marketing)->sole())
+        ->status->toBe(ConsentStatus::Denied)
+        ->wording->toBe('Did not want offers by SMS or email.')
+        ->recorded_by_user_id->toBe($this->member->id)
+        ->and(ConsentRecord::query()->where('purpose', ConsentPurpose::LeadContact)->sole()->status)->toBe(ConsentStatus::Granted)
+        ->and(Lead::query()->sole()->distribution_reason)->not->toBe('no_consent');
 });
 
 it('needs a name and a valid mobile or email', function (array $overrides, array $errors) {

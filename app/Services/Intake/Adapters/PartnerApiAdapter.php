@@ -63,6 +63,8 @@ class PartnerApiAdapter
             'consent.given' => ['nullable', 'boolean'],
             'consent.text' => ['nullable', 'string', 'max:2000'],
             'consent.captured_at' => ['nullable', 'date'],
+            'consent.marketing' => ['nullable', 'boolean'],
+            'consent.marketing_text' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
@@ -111,27 +113,29 @@ class PartnerApiAdapter
 
     /**
      * A `consent.given` of true or false is the customer's answer to being
-     * contacted about this enquiry, with the wording they were shown.
+     * contacted about this enquiry, with the wording they were shown;
+     * `consent.marketing` their separate answer to marketing messages.
      *
      * @param  array<string, mixed>  $payload
      * @return list<ConsentStatement>
      */
     private function consents(array $payload): array
     {
-        $given = Arr::get($payload, 'consent.given');
+        $capturedAt = Timestamp::parse(Arr::get($payload, 'consent.captured_at'));
+        $answers = [
+            [ConsentPurpose::LeadContact, Arr::get($payload, 'consent.given'), Arr::get($payload, 'consent.text')],
+            [ConsentPurpose::Marketing, Arr::get($payload, 'consent.marketing'), Arr::get($payload, 'consent.marketing_text')],
+        ];
 
-        if (! is_bool($given)) {
-            return [];
-        }
-
-        $capturedAt = Arr::get($payload, 'consent.captured_at');
-
-        return [new ConsentStatement(
-            purpose: ConsentPurpose::LeadContact,
-            status: $given ? ConsentStatus::Granted : ConsentStatus::Denied,
-            source: ConsentSource::PartnerApi,
-            wording: Arr::get($payload, 'consent.text'),
-            capturedAt: Timestamp::parse($capturedAt),
-        )];
+        return array_values(array_map(
+            fn (array $answer): ConsentStatement => new ConsentStatement(
+                purpose: $answer[0],
+                status: $answer[1] ? ConsentStatus::Granted : ConsentStatus::Denied,
+                source: ConsentSource::PartnerApi,
+                wording: $answer[2],
+                capturedAt: $capturedAt,
+            ),
+            array_filter($answers, fn (array $answer): bool => is_bool($answer[1])),
+        ));
     }
 }

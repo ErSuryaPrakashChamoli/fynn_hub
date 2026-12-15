@@ -25,6 +25,7 @@ enum Feature: string implements HasLabel
     case PaidAds = 'paid_ads';
     case Seo = 'seo';
     case WebsiteAnalytics = 'website_analytics';
+    case MarketingAutomation = 'marketing_automation';
 
     public function getLabel(): string
     {
@@ -44,6 +45,7 @@ enum Feature: string implements HasLabel
             self::PaidAds => 'Ad spend and cost per lead',
             self::Seo => 'SEO projects, rankings and audits',
             self::WebsiteAnalytics => 'Website analytics, funnels and A/B tests',
+            self::MarketingAutomation => 'Campaigns, templates and audiences',
         };
     }
 }
