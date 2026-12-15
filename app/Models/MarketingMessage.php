@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One message to one person: sent, skipped (with the reason) or failed.
  * The address it went to is kept encrypted, as it was at sending time.
  */
-#[Fillable(['organization_id', 'workspace_id', 'campaign_id', 'contact_id', 'lead_id', 'channel', 'purpose', 'recipient', 'status', 'skip_reason', 'provider', 'provider_message_id', 'error', 'attempts', 'not_before', 'sent_at'])]
+#[Fillable(['organization_id', 'workspace_id', 'campaign_id', 'workflow_run_id', 'workflow_step', 'contact_id', 'lead_id', 'channel', 'purpose', 'recipient', 'status', 'skip_reason', 'provider', 'provider_message_id', 'error', 'attempts', 'not_before', 'sent_at'])]
 #[Hidden(['recipient'])]
 class MarketingMessage extends Model
 {
@@ -45,6 +45,14 @@ class MarketingMessage extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /**
+     * @return BelongsTo<WorkflowRun, $this>
+     */
+    public function workflowRun(): BelongsTo
+    {
+        return $this->belongsTo(WorkflowRun::class);
     }
 
     /**

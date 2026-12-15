@@ -36,6 +36,6 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 | W6 | Website: load the FLI snippet, mark calls to action and forms, pass analytics consent | Website analytics for the FynnEdge site |
 | M1 | Meta app, business verification, App Review for `leads_retrieval` and `pages_manage_metadata`; for publishing `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`; for ad spend `ads_read` | Live Meta Lead Ads; automatic Facebook and Instagram posting and insights; Meta ad spend sync |
 | G1 | Google Ads: paste FLI's webhook URL and key into each lead form and send test data | Live Google Ads lead form leads |
-| H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis, ClamAV (clamd) and FFmpeg on the host | Go-live; malware scanning of uploads; video checks; media links for automatic posting; delivery of invitation and campaign emails (the sending domain needs SPF and DKIM) |
-| C1 | Credentials for any social, ads, SEO, messaging or AI provider | The corresponding integrations, including SMS (DLT-registered sender and templates) and WhatsApp Business campaigns |
+| H1 | Production server or platform, domain, TLS, SMTP, object storage, Redis, ClamAV (clamd) and FFmpeg on the host | Go-live; malware scanning of uploads; video checks; media links for automatic posting; delivery of invitation, campaign and workflow emails (the sending domain needs SPF and DKIM) |
+| C1 | Credentials for any social, ads, SEO, messaging or AI provider | The corresponding integrations, including SMS (DLT-registered sender and templates) and WhatsApp Business campaigns and workflow steps |
 | R1 | The owner's FLI roadmap document (announced, not yet received) | Reconciling scope priorities |

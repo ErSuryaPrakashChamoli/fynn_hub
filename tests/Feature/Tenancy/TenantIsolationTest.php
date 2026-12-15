@@ -7,7 +7,9 @@ use App\Enums\ImportStatus;
 use App\Enums\OperatingMode;
 use App\Enums\PublicationStatus;
 use App\Enums\SeoAuditStatus;
+use App\Enums\StatusHistoryKind;
 use App\Enums\UserRole;
+use App\Enums\WorkflowTrigger;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
@@ -37,6 +39,8 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
+use App\Models\Workflow;
+use App\Models\WorkflowRun;
 use App\Models\Workspace;
 use App\Services\Ads\AdPerformanceReport;
 use App\Services\Consent\ConsentLedger;
@@ -45,8 +49,10 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Imports\LeadImportManager;
+use App\Services\Leads\LeadTimeline;
 use App\Services\Marketing\AudienceResolver;
 use App\Services\Marketing\CampaignManager;
+use App\Services\Marketing\Workflows\WorkflowEngine;
 use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
@@ -393,4 +399,19 @@ it('keeps each organization\'s campaigns, audiences and recipients to itself', f
     $this->actingAs($member)->get(route('filament.admin.resources.campaigns.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.audience-segments.view', ['tenant' => $this->organization, 'record' => $foreign->audience_segment_id]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.message-templates.edit', ['tenant' => $this->organization, 'record' => $foreign->message_template_id]))->assertNotFound();
+});
+
+it('starts only an organization\'s own workflows for its leads', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn (): Workflow => Workflow::factory()->active()->create(['name' => 'Foreign workflow']));
+    $ours = Workflow::factory()->active()->create();
+    $lead = Lead::factory()->create();
+
+    app(LeadTimeline::class)->record($lead, StatusHistoryKind::Intake, 'Lead received', null, 'received');
+
+    expect(WorkflowRun::query()->withoutGlobalScopes()->pluck('workflow_id')->all())->toBe([$ours->id])
+        ->and(app(WorkflowEngine::class)->enroll($lead, WorkflowTrigger::LeadReceived))->toBe([]);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.workflows.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign workflow');
+    $this->actingAs($member)->get(route('filament.admin.resources.workflows.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
 });

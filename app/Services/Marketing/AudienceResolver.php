@@ -109,10 +109,29 @@ class AudienceResolver
      */
     public function leads(AudienceSegment $segment): Builder
     {
-        $rules = $segment->rules ?? [];
+        return $this->leadsIn($segment->workspace_id, $segment->rules ?? []);
+    }
 
+    /**
+     * Whether one lead matches rules (workflow entry, exit and conditions).
+     *
+     * @param  array<string, mixed>  $rules
+     */
+    public function matches(Lead $lead, array $rules): bool
+    {
+        return $this->leadsIn($lead->workspace_id, $rules)->whereKey($lead->getKey())->exists();
+    }
+
+    /**
+     * The workspace's leads that match rules.
+     *
+     * @param  array<string, mixed>  $rules
+     * @return Builder<Lead>
+     */
+    public function leadsIn(int $workspaceId, array $rules): Builder
+    {
         return Lead::query()
-            ->where('workspace_id', $segment->workspace_id)
+            ->where('workspace_id', $workspaceId)
             ->where(fn (Builder $query) => $query->whereNull('review_status')->orWhere('review_status', '!=', ReviewStatus::Rejected->value))
             ->when($rules['sources'] ?? null, fn (Builder $query, array $ids) => $query->whereIn('lead_source_id', $ids))
             ->when($rules['channels'] ?? null, fn (Builder $query, array $channels) => $query->whereIn('channel', $channels))

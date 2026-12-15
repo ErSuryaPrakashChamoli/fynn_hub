@@ -15,6 +15,7 @@ use App\Models\MetaLeadForm;
 use App\Models\OutboundDelivery;
 use App\Models\ReconciliationRun;
 use App\Models\User;
+use App\Models\Workflow;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
 uses(LazilyRefreshDatabase::class);
@@ -52,6 +53,7 @@ dataset('panel pages', [
     'campaigns' => ['filament.admin.resources.campaigns.index', Permission::ViewMarketing],
     'message templates' => ['filament.admin.resources.message-templates.index', Permission::ViewMarketing],
     'audiences' => ['filament.admin.resources.audience-segments.index', Permission::ViewMarketing],
+    'workflows' => ['filament.admin.resources.workflows.index', Permission::ViewMarketing],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {
@@ -79,6 +81,7 @@ it('renders every record page for a Super Admin', function () {
     $source = LeadSource::factory()->create();
     $form = MetaLeadForm::factory()->create();
     $campaign = Campaign::factory()->create();
+    $workflow = Workflow::factory()->create(['steps' => [['type' => 'send', 'message_template_id' => $campaign->message_template_id]]]);
 
     $urls = [
         route('filament.admin.pages.dashboard'),
@@ -109,6 +112,9 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.audience-segments.view', ['record' => $campaign->segment]),
         route('filament.admin.resources.audience-segments.edit', ['record' => $campaign->segment]),
         route('filament.admin.resources.audience-segments.create'),
+        route('filament.admin.resources.workflows.view', ['record' => $workflow]),
+        route('filament.admin.resources.workflows.edit', ['record' => $workflow]),
+        route('filament.admin.resources.workflows.create'),
     ];
 
     foreach ($urls as $url) {

@@ -28,6 +28,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -75,21 +76,32 @@ class AudienceSegmentResource extends Resource
                 Section::make('Who is included')
                     ->description('People with at least one enquiry for this client that matches every rule you set. Leave a rule empty to ignore it. Enquiries rejected as junk never count.')
                     ->statePath('rules')
-                    ->schema([
-                        Select::make('sources')->label('Source')->multiple()->options(fn (): array => LeadSource::query()->orderBy('name')->pluck('name', 'id')->all()),
-                        Select::make('channels')->label('Channel')->multiple()->options(LeadChannel::class),
-                        Select::make('products')->label('Loan product')->multiple()->options(fn (): array => LoanProduct::query()->orderBy('name')->pluck('name', 'id')->all()),
-                        Select::make('min_milestone')->label('Reached at least')->options(LmsMilestone::class)->placeholder('Any progress'),
-                        Toggle::make('open_only')->label('Still open (no outcome yet)')->inline(false),
-                        Select::make('outcomes')->label('Outcome')->multiple()->options(LmsOutcome::class),
-                        TextInput::make('received_within_days')->label('Enquired in the last')->integer()->minValue(1)->maxValue(3650)->suffix('days'),
-                        TextInput::make('min_quality_score')->label('Quality score at least')->integer()->minValue(0)->maxValue(100),
-                        TagsInput::make('cities')->label('City')->placeholder('Add a city')->columnSpanFull(),
-                    ])
+                    ->schema(self::ruleFields())
                     ->columns(3)
                     ->columnSpanFull(),
             ])
             ->columns(2);
+    }
+
+    /**
+     * The audience rule fields (see AudienceResolver), also used for
+     * workflow entry and exit rules and conditions.
+     *
+     * @return list<Component>
+     */
+    public static function ruleFields(): array
+    {
+        return [
+            Select::make('sources')->label('Source')->multiple()->options(fn (): array => LeadSource::query()->orderBy('name')->pluck('name', 'id')->all()),
+            Select::make('channels')->label('Channel')->multiple()->options(LeadChannel::class),
+            Select::make('products')->label('Loan product')->multiple()->options(fn (): array => LoanProduct::query()->orderBy('name')->pluck('name', 'id')->all()),
+            Select::make('min_milestone')->label('Reached at least')->options(LmsMilestone::class)->placeholder('Any progress'),
+            Toggle::make('open_only')->label('Still open (no outcome yet)')->inline(false),
+            Select::make('outcomes')->label('Outcome')->multiple()->options(LmsOutcome::class),
+            TextInput::make('received_within_days')->label('Enquired in the last')->integer()->minValue(1)->maxValue(3650)->suffix('days'),
+            TextInput::make('min_quality_score')->label('Quality score at least')->integer()->minValue(0)->maxValue(100),
+            TagsInput::make('cities')->label('City')->placeholder('Add a city')->columnSpanFull(),
+        ];
     }
 
     public static function infolist(Schema $schema): Schema
