@@ -44,6 +44,22 @@ enum Metric: string implements HasDescription, HasLabel
     case FormAbandonment = 'form_abandonment';
     case FunnelConversion = 'funnel_conversion';
     case ExperimentResult = 'experiment_result';
+    case MessagesPrepared = 'messages_prepared';
+    case MessagesSent = 'messages_sent';
+    case MessagesSkipped = 'messages_skipped';
+    case MessagesFailed = 'messages_failed';
+    case Unsubscribes = 'unsubscribes';
+    case UnsubscribeRate = 'unsubscribe_rate';
+    case WorkflowRunsStarted = 'workflow_runs_started';
+    case WorkflowGoalReached = 'workflow_goal_reached';
+    case RoutingDecisions = 'routing_decisions';
+    case ConfirmationRate = 'confirmation_rate';
+    case PoolClaims = 'pool_claims';
+    case PoolClaimRate = 'pool_claim_rate';
+    case TimeToClaim = 'time_to_claim';
+    case DeliverablesDone = 'deliverables_done';
+    case PostsPublished = 'posts_published';
+    case OpenRequests = 'open_requests';
 
     public function getLabel(): string
     {
@@ -80,6 +96,22 @@ enum Metric: string implements HasDescription, HasLabel
             self::FormAbandonment => 'Form abandonment rate',
             self::FunnelConversion => 'Funnel step rate',
             self::ExperimentResult => 'Experiment result',
+            self::MessagesPrepared => 'Messages prepared',
+            self::MessagesSent => 'Sent',
+            self::MessagesSkipped => 'Not sent',
+            self::MessagesFailed => 'Failed',
+            self::Unsubscribes => 'Unsubscribes',
+            self::UnsubscribeRate => 'Unsubscribe rate',
+            self::WorkflowRunsStarted => 'Workflow runs started',
+            self::WorkflowGoalReached => 'Reached the goal',
+            self::RoutingDecisions => 'Routing decisions',
+            self::ConfirmationRate => 'Confirmation rate',
+            self::PoolClaims => 'Pool claims',
+            self::PoolClaimRate => 'Pool claim rate',
+            self::TimeToClaim => 'Median time to claim',
+            self::DeliverablesDone => 'Delivered against promised',
+            self::PostsPublished => 'Posts published',
+            self::OpenRequests => 'Open requests',
         };
     }
 
@@ -120,6 +152,22 @@ enum Metric: string implements HasDescription, HasLabel
             self::Sessions => 'Visits in the period; a visit ends after 30 minutes without activity.',
             self::FormAbandonment => 'Of the visits that started filling a form, the share that did not send it.',
             self::FunnelConversion => 'Visitors reaching each step of a funnel, counted only after they reached the step before it, as a share of the previous step and of the first.',
+            self::MessagesPrepared => 'Messages prepared in the period: one per person when a campaign\'s audience is fixed, one per run when a workflow reaches a send step. Shown by their state now.',
+            self::MessagesSent => 'Of the messages prepared in the period, those the provider accepted.',
+            self::MessagesSkipped => 'Of the messages prepared in the period, those not sent, with the reason: no marketing consent, refused or unsubscribed, no address for the channel, already messaged enough that week, or cancelled (campaign cancelled or workflow archived).',
+            self::MessagesFailed => 'Of the messages prepared in the period, those the provider refused or that failed after the retries.',
+            self::Unsubscribes => 'People who used a message\'s unsubscribe link in the period, credited to the campaign or workflow that sent the message.',
+            self::UnsubscribeRate => 'Unsubscribes in the period per 100 marketing messages sent in the period.',
+            self::WorkflowRunsStarted => 'Leads that started a workflow in the period, by where their run stands now: in progress, completed, left when they reached the goal (the exit rules), or stopped when the workflow was archived.',
+            self::WorkflowGoalReached => 'Of the runs started in the period, those that ended because the lead matched the workflow\'s exit rules.',
+            self::RoutingDecisions => 'Routing decisions made in the period, by strategy (FCFS, weighted, pools, manual, left to the LMS) and by what became of them.',
+            self::ConfirmationRate => 'Of the assignments FynnHub asked the LMS for in the period, per employee, the share the LMS confirmed, out of those it answered (confirmed, refused, or assigned to someone else).',
+            self::PoolClaims => 'Leads an employee claimed from a pool in the period.',
+            self::PoolClaimRate => 'Of the pool entries opened in the period that are closed, the share claimed (the rest expired or were withdrawn).',
+            self::TimeToClaim => 'For pool entries opened in the period and claimed, the median minutes from opening to claim.',
+            self::DeliverablesDone => 'For the month, deliverables approved or published against the quantities the active service agreements promise.',
+            self::PostsPublished => 'Posts published to social accounts in the period.',
+            self::OpenRequests => 'Requests open now (open, in progress or waiting on the client), whatever the period.',
             self::ExperimentResult => 'Per variant, the visitors who saw it and then reached the goal. Each variant is compared with the first (the control) by a two-sided two-proportion z-test, and called significant only below the configured p-value (0.05 unless changed) with enough visitors in both variants (100 unless changed).',
         };
     }
@@ -132,6 +180,11 @@ enum Metric: string implements HasDescription, HasLabel
             self::Assigned, self::Processing, self::Approved, self::Disbursed, self::DisbursedAmount, self::Qualified, self::Lost => DataSource::LmsProgress,
             self::Spend, self::PlatformLeads, self::ClickThroughRate, self::CostPerClick, self::CostPerLead, self::CostPerQualifiedLead => DataSource::AdSpend,
             self::Visitors, self::Sessions, self::FormAbandonment, self::FunnelConversion, self::ExperimentResult => DataSource::Website,
+            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => DataSource::MarketingMessages,
+            self::RoutingDecisions, self::ConfirmationRate, self::PoolClaims, self::PoolClaimRate, self::TimeToClaim => DataSource::Distribution,
+            self::DeliverablesDone => DataSource::ServiceDelivery,
+            self::PostsPublished => DataSource::SocialPublishing,
+            self::OpenRequests => DataSource::ClientRequests,
         };
     }
 
@@ -148,6 +201,9 @@ enum Metric: string implements HasDescription, HasLabel
             self::AttributionCredit => 'Attribution',
             self::Spend, self::PlatformLeads, self::ClickThroughRate, self::CostPerClick, self::CostPerLead, self::CostPerQualifiedLead => 'Advertising',
             self::Visitors, self::Sessions, self::FormAbandonment, self::FunnelConversion, self::ExperimentResult => 'Website',
+            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => 'Campaigns and workflows',
+            self::RoutingDecisions, self::ConfirmationRate, self::PoolClaims, self::PoolClaimRate, self::TimeToClaim => 'Lead routing',
+            self::DeliverablesDone, self::PostsPublished, self::OpenRequests => 'Clients',
         };
     }
 }

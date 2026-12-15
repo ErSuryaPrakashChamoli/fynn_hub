@@ -6,9 +6,14 @@ use App\Enums\DataSource;
 use App\Enums\StatusHistoryKind;
 use App\Models\AdAccount;
 use App\Models\AdSpendImport;
+use App\Models\ClientRequest;
+use App\Models\Deliverable;
+use App\Models\DistributionDecision;
 use App\Models\Lead;
 use App\Models\LeadStatusChange;
+use App\Models\MarketingMessage;
 use App\Models\OutboundDelivery;
+use App\Models\Publication;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
 use App\Support\Tenancy\TenantContext;
@@ -40,6 +45,11 @@ class DataFreshness
                 AdAccount::query()->max('last_synced_at'),
                 AdSpendImport::query()->max('completed_at'),
             ])->filter()->max(),
+            DataSource::MarketingMessages => MarketingMessage::query()->max('sent_at'),
+            DataSource::Distribution => $this->ofVisibleLeads(DistributionDecision::query())->max('decided_at'),
+            DataSource::ServiceDelivery => Deliverable::query()->max('updated_at'),
+            DataSource::SocialPublishing => Publication::query()->max('published_at'),
+            DataSource::ClientRequests => ClientRequest::query()->max('updated_at'),
             DataSource::Website => Website::query()->pluck('id')
                 ->map(fn (int $id): mixed => WebsiteEvent::query()->where('website_id', $id)->max('occurred_at'))
                 ->filter()

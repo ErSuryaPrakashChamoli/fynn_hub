@@ -125,7 +125,7 @@ it('does nothing before the scheduled time, or for drafts and cancelled campaign
 
     Mail::assertNothingSent();
 })->with([
-    'scheduled later' => [['status' => CampaignStatus::Scheduled, 'scheduled_for' => CarbonImmutable::now()->addMinutes(5)]],
+    'scheduled later' => [['status' => CampaignStatus::Scheduled, 'scheduled_for' => CarbonImmutable::now()->addDay()]],
     'draft' => [['status' => CampaignStatus::Draft]],
     'cancelled' => [['status' => CampaignStatus::Cancelled, 'scheduled_for' => CarbonImmutable::now()->subMinute()]],
 ]);

@@ -3,7 +3,11 @@
 use App\Enums\ApiClientKind;
 use App\Enums\CampaignStatus;
 use App\Enums\ConsentPurpose;
+use App\Enums\DecisionOutcome;
+use App\Enums\DistributionStrategy;
 use App\Enums\ImportStatus;
+use App\Enums\MarketingMessageStatus;
+use App\Enums\MessagePurpose;
 use App\Enums\OperatingMode;
 use App\Enums\PublicationStatus;
 use App\Enums\SeoAuditStatus;
@@ -27,9 +31,12 @@ use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\ContentItem;
 use App\Models\Deliverable;
+use App\Models\DistributionDecision;
 use App\Models\Lead;
 use App\Models\LeadImport;
 use App\Models\LeadSource;
+use App\Models\LmsEmployee;
+use App\Models\MarketingMessage;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Prospect;
@@ -440,4 +447,20 @@ it('starts only an organization\'s own workflows for its leads', function () {
 
     $this->actingAs($member)->get(route('filament.admin.resources.workflows.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign workflow');
     $this->actingAs($member)->get(route('filament.admin.resources.workflows.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+});
+
+it('keeps another organization\'s brands, routing and messages off the report dashboards', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    TenantContext::run($this->other, function (): void {
+        $campaign = Campaign::factory()->create(['name' => 'Foreign campaign']);
+        $campaign->workspace->update(['name' => 'Foreign brand']);
+        $lead = Lead::factory()->create(['workspace_id' => $campaign->workspace_id]);
+        LmsEmployee::query()->create(['lms_employee_id' => 'X1', 'name' => 'Foreign employee']);
+        DistributionDecision::query()->create(['lead_id' => $lead->id, 'strategy' => DistributionStrategy::Weighted, 'outcome' => DecisionOutcome::Confirmed, 'requested_lms_employee_id' => 'X1', 'decided_at' => now()]);
+        MarketingMessage::query()->create(['workspace_id' => $lead->workspace_id, 'campaign_id' => $campaign->id, 'contact_id' => $lead->contact_id, 'lead_id' => $lead->id, 'channel' => 'email', 'purpose' => MessagePurpose::Marketing, 'status' => MarketingMessageStatus::Sent, 'sent_at' => now()]);
+    });
+
+    $this->actingAs($member)->get(route('filament.admin.pages.clients-overview', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign brand');
+    $this->actingAs($member)->get(route('filament.admin.pages.lead-routing', ['tenant' => $this->organization]))->assertOk()->assertSee('No routing decisions in this period.')->assertDontSee('Foreign employee');
+    $this->actingAs($member)->get(route('filament.admin.pages.marketing-performance', ['tenant' => $this->organization]))->assertOk()->assertSee('No campaign messages in this period.')->assertDontSee('Foreign campaign');
 });

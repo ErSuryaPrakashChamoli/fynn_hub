@@ -110,3 +110,12 @@ it('is closed to members who cannot export reports', function () {
         ->get(route('filament.admin.resources.report-schedules.index'))
         ->assertForbidden();
 });
+
+it('is closed to client users, who would otherwise see the organization\'s members and schedules', function () {
+    $schedule = ReportSchedule::factory()->create();
+    $this->actingAs(User::factory()->role(UserRole::Client)->create());
+
+    $this->get(route('filament.admin.resources.report-schedules.index'))->assertForbidden();
+    $this->get(route('filament.admin.resources.report-schedules.create'))->assertForbidden();
+    $this->get(route('filament.admin.resources.report-schedules.edit', ['record' => $schedule]))->assertForbidden();
+});

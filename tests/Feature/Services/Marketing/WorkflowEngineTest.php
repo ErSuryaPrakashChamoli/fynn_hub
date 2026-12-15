@@ -219,7 +219,8 @@ it('holds a text message until the morning', function () {
         ->history->{1}->note->toBe('Sending failed: No SMS provider is connected.');
 });
 
-it('branches on a condition, only forwards', function (LmsMilestone $milestone, WorkflowRunStatus $status, array $notes) {
+it('branches on a condition, only forwards', function (LmsMilestone $milestone, WorkflowRunStatus $status, array $notes, bool $waits) {
+    $this->freezeTime();
     $workflow = activeWorkflow(['steps' => [
         ['type' => 'condition', 'rules' => ['min_milestone' => 'qualified'], 'then' => 3, 'else' => 'stop'],
         ['type' => 'notify', 'user_ids' => [$this->manager->id], 'message' => 'Skipped when qualified'],
@@ -229,11 +230,11 @@ it('branches on a condition, only forwards', function (LmsMilestone $milestone, 
     [$run] = app(WorkflowEngine::class)->enroll(Lead::factory()->create(['lms_milestone' => $milestone]), WorkflowTrigger::LeadReceived);
 
     expect($run->fresh())->status->toBe($status)
-        ->and(collect($run->fresh()->history)->pluck('note')->slice(1)->values()->all())->toBe($notes)
+        ->and(collect($run->fresh()->history)->pluck('note')->slice(1)->values()->all())->toBe($waits ? [...$notes, 'Waiting until '.CarbonImmutable::now()->addDay()->setTimezone('Asia/Kolkata')->format('d M Y, H:i').'.'] : $notes)
         ->and(DatabaseNotification::query()->count())->toBe(0);
 })->with([
-    'qualified' => [LmsMilestone::Approved, WorkflowRunStatus::Active, ['Condition met: on to step 3.', 'Waiting until '.CarbonImmutable::now()->addDay()->setTimezone('Asia/Kolkata')->format('d M Y, H:i').'.']],
-    'not yet' => [LmsMilestone::Contacted, WorkflowRunStatus::Completed, ['Condition not met: the workflow ends here.']],
+    'qualified' => [LmsMilestone::Approved, WorkflowRunStatus::Active, ['Condition met: on to step 3.'], true],
+    'not yet' => [LmsMilestone::Contacted, WorkflowRunStatus::Completed, ['Condition not met: the workflow ends here.'], false],
 ]);
 
 it('leaves the workflow when the lead matches its exit rules', function () {

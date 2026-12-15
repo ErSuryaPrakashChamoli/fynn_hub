@@ -56,18 +56,23 @@ dataset('panel pages', [
     'audiences' => ['filament.admin.resources.audience-segments.index', Permission::ViewMarketing],
     'workflows' => ['filament.admin.resources.workflows.index', Permission::ViewMarketing],
     'metric definitions' => ['filament.admin.pages.metric-definitions', Permission::ViewReports],
-    'scheduled reports' => ['filament.admin.resources.report-schedules.index', Permission::ExportReports],
+    'scheduled reports' => ['filament.admin.resources.report-schedules.index', [Permission::ExportReports, Permission::ViewClients]],
+    'clients overview' => ['filament.admin.pages.clients-overview', Permission::ViewReports],
+    'lead routing' => ['filament.admin.pages.lead-routing', Permission::ViewDeliveries],
+    'campaigns and workflows' => ['filament.admin.pages.marketing-performance', Permission::ViewMarketing],
 ]);
 
-it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {
+it('opens a page only for roles granted its permissions', function (string $route, Permission|array $permissions) {
     $roles = array_filter(UserRole::cases(), fn (UserRole $role): bool => $role->canAccessPanel());
+    $required = is_array($permissions) ? $permissions : [$permissions];
 
     foreach ($roles as $role) {
         $user = User::factory()->role($role)->create();
+        $granted = collect($required)->every(fn (Permission $permission): bool => $role->grants($permission));
 
         $this->actingAs($user)
             ->get(route($route))
-            ->assertStatus($role->grants($permission) ? 200 : 403);
+            ->assertStatus($granted ? 200 : 403);
     }
 })->with('panel pages');
 

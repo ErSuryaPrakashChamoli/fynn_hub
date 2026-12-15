@@ -98,6 +98,17 @@ class LeadReport
     }
 
     /**
+     * The stages per workspace (client or brand), keyed by workspace ID.
+     *
+     * @return Collection<int, array<string, int>>
+     */
+    public function byWorkspace(ReportFilters $filters): Collection
+    {
+        return $this->grouped($filters, 'workspace_id')
+            ->mapWithKeys(fn (array $row): array => [(int) $row['group'] => array_diff_key($row, ['group' => true])]);
+    }
+
+    /**
      * Leads received per day of the organization's calendar, with every day
      * in the range present. Counted per UTC minute in SQL (portable, and
      * every timezone offset is whole minutes), then moved to local days.

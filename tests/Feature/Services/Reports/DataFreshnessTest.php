@@ -1,8 +1,17 @@
 <?php
 
 use App\Enums\DataSource;
+use App\Enums\DecisionOutcome;
+use App\Enums\DistributionStrategy;
+use App\Enums\MarketingMessageStatus;
+use App\Enums\PublicationStatus;
 use App\Enums\StatusHistoryKind;
+use App\Models\ClientRequest;
+use App\Models\Deliverable;
+use App\Models\DistributionDecision;
 use App\Models\Lead;
+use App\Models\MarketingMessage;
+use App\Models\Publication;
 use App\Models\Workspace;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Reports\DataFreshness;
@@ -28,5 +37,33 @@ it('says when each source last received data, within the clients a member can se
         ['source' => DataSource::Leads, 'label' => 'Last lead received', 'as_of' => '10 Dec 2026, 14:30'],
         ['source' => DataSource::LmsProgress, 'label' => 'Last LMS update', 'as_of' => '11 Dec 2026, 14:30'],
         ['source' => DataSource::Website, 'label' => 'Last event received', 'as_of' => null],
+    ]);
+});
+
+it('says when routing, messages, delivery, posts and requests last changed', function () {
+    $at = fn (string $time): CarbonImmutable => CarbonImmutable::parse($time, 'UTC');
+    $ours = Lead::factory()->create();
+    $theirs = Lead::factory()->create(['workspace_id' => Workspace::factory()->create()->id]);
+    $this->travelTo($at('2026-12-01 09:00'));
+    Deliverable::factory()->create();
+    $this->travelTo($at('2026-12-06 09:00'));
+    ClientRequest::factory()->create();
+    $this->travelBack();
+    MarketingMessage::query()->create(['workspace_id' => $ours->workspace_id, 'contact_id' => $ours->contact_id, 'lead_id' => $ours->id, 'channel' => 'email', 'purpose' => 'marketing', 'status' => MarketingMessageStatus::Sent, 'sent_at' => $at('2026-12-02 09:00')]);
+    Publication::factory()->create(['status' => PublicationStatus::Published, 'published_at' => $at('2026-12-03 09:00')]);
+    $decide = fn (Lead $lead, string $time): DistributionDecision => DistributionDecision::query()->create(['lead_id' => $lead->id, 'strategy' => DistributionStrategy::Fcfs, 'outcome' => DecisionOutcome::Confirmed, 'decided_at' => $at($time)]);
+    $decide($ours, '2026-12-04 09:00');
+    $decide($theirs, '2026-12-05 09:00');
+
+    expect(app(DataFreshness::class)->latest(DataSource::Distribution)?->toDateString())->toBe('2026-12-05');
+
+    TenantContext::restrictToWorkspaces([$ours->workspace_id]);
+
+    expect(collect(app(DataFreshness::class)->describe([DataSource::ServiceDelivery, DataSource::MarketingMessages, DataSource::SocialPublishing, DataSource::Distribution, DataSource::ClientRequests]))->pluck('as_of', 'label')->all())->toBe([
+        'Last deliverable update' => '01 Dec 2026, 14:30',
+        'Last message sent' => '02 Dec 2026, 14:30',
+        'Last post published' => '03 Dec 2026, 14:30',
+        'Last routing decision' => '04 Dec 2026, 14:30',
+        'Last request update' => '06 Dec 2026, 14:30',
     ]);
 });
