@@ -4,9 +4,12 @@ namespace App\Filament\Resources\Leads\Pages;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
+use App\Enums\LmsMilestone;
+use App\Enums\LmsOutcome;
 use App\Enums\ReviewStatus;
 use App\Filament\Resources\Leads\Actions\LeadReviewActions;
 use App\Filament\Resources\Leads\LeadResource;
+use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Support\DomainRules;
 use App\Models\AuditLog;
 use App\Models\Lead;
@@ -15,13 +18,17 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Distribution\DistributionEngine;
 use App\Services\Distribution\LeadDistributor;
+use App\Services\Leads\SalesOutcomeRecorder;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -43,11 +50,68 @@ class ViewLead extends ViewRecord
             $this->revealContactAction(),
             $this->queueForLmsAction(),
             $this->requestAssignmentAction(),
+            $this->recordProgressAction(),
             ActionGroup::make([
                 LeadReviewActions::correct($refresh),
                 LeadReviewActions::recordConsent($refresh),
             ])->label('More')->button()->color('gray'),
         ];
+    }
+
+    /**
+     * Sales progress for a lead no LMS holds (see SalesOutcomeRecorder):
+     * the step reached, an outcome, and the approved or disbursed amount.
+     */
+    protected function recordProgressAction(): Action
+    {
+        return Action::make('recordProgress')
+            ->label('Record progress')
+            ->icon(Heroicon::OutlinedFlag)
+            ->color('gray')
+            ->visible(fn (SalesOutcomeRecorder $recorder): bool => Gate::allows('update', $this->record) && $recorder->canRecord($this->record))
+            ->modalHeading('Record sales progress')
+            ->modalDescription('No LMS holds this lead, so its progress is recorded here. It counts in the qualified-lead, quality and attribution reports.')
+            ->schema(fn (SalesOutcomeRecorder $recorder): array => [
+                Select::make('milestone')
+                    ->label('Step reached')
+                    ->options(collect($recorder->nextMilestones($this->record))->mapWithKeys(fn (LmsMilestone $milestone): array => [$milestone->value => $milestone->getLabel()])->all())
+                    ->placeholder('No change')
+                    ->live(),
+                TextInput::make('amount')
+                    ->label(fn (Get $get): string => $get('milestone') === LmsMilestone::Disbursed->value ? 'Disbursed amount (₹)' : 'Approved amount (₹)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(99_999_999_999)
+                    ->visible(fn (Get $get): bool => in_array($get('milestone'), [LmsMilestone::Approved->value, LmsMilestone::Disbursed->value], true)),
+                Select::make('outcome')
+                    ->options(fn (): array => [
+                        ...collect(SalesOutcomeRecorder::Outcomes)
+                            ->reject(fn (LmsOutcome $outcome): bool => $outcome === $this->record->lms_outcome)
+                            ->mapWithKeys(fn (LmsOutcome $outcome): array => [$outcome->value => $outcome->getLabel()])
+                            ->all(),
+                        ...($this->record->lms_outcome === null ? [] : [SalesOutcomeRecorder::Reopen => 'Reopen (clear the outcome)']),
+                    ])
+                    ->placeholder('No change'),
+                DateTimePicker::make('occurred_at')
+                    ->label('When')
+                    ->timezone(PublicationResource::timezone())
+                    ->seconds(false)
+                    ->default(now())
+                    ->maxDate(now()->addDay()),
+                Textarea::make('note')->rows(2)->maxLength(1000),
+            ])
+            ->action(function (array $data, SalesOutcomeRecorder $recorder): void {
+                abort_unless(Gate::allows('update', $this->record), 403);
+
+                /** @var User $user */
+                $user = Auth::user();
+
+                DomainRules::attempt(fn () => $recorder->record($this->record, $data, $user));
+
+                Notification::make()->title('Progress recorded')->success()->send();
+
+                $this->refreshFormData(['lms_milestone', 'lms_outcome', 'lms_status_label']);
+            });
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Enums\DeliveryTarget;
 use App\Enums\DistributionStatus;
 use App\Enums\DistributionStrategy;
 use App\Enums\IntegrationProvider;
+use App\Enums\LmsMilestone;
 use App\Enums\ReviewReason;
 use App\Enums\ReviewStatus;
 use App\Enums\UserRole;
@@ -227,3 +228,28 @@ it('hides review actions from members who may not review leads', function () {
         ->assertActionHidden('approveReview')
         ->assertActionHidden('rejectReview');
 });
+
+it('records sales progress from the lead page when no LMS holds the lead', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = Lead::factory()->create(['received_at' => now()->subDay()]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('recordProgress', ['milestone' => LmsMilestone::Approved->value, 'amount' => '1500000', 'note' => 'Sanction letter issued'])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Progress recorded');
+
+    expect($lead->refresh()->lms_milestone)->toBe(LmsMilestone::Approved)
+        ->and($lead->lmsState->approved_amount)->toEqual(1_500_000);
+});
+
+it('offers recording progress only to lead managers, and only for leads no LMS holds', function (UserRole $role, Closure $lead, bool $visible) {
+    $this->actingAs(User::factory()->role($role)->create());
+
+    $page = Livewire::test(ViewLead::class, ['record' => $lead()->getRouteKey()]);
+
+    $visible ? $page->assertActionVisible('recordProgress') : $page->assertActionHidden('recordProgress');
+})->with([
+    'operations, no LMS' => [UserRole::Operations, fn () => Lead::factory()->create(), true],
+    'operations, delivered to the LMS' => [UserRole::Operations, fn () => Lead::factory()->delivered()->create(), false],
+    'analyst' => [UserRole::Analyst, fn () => Lead::factory()->create(), false],
+]);

@@ -6,6 +6,7 @@ use App\Enums\StatusHistoryKind;
 use App\Events\LeadStatusChanged;
 use App\Models\Lead;
 use App\Models\LeadStatusChange;
+use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 
@@ -24,6 +25,7 @@ class LeadTimeline
         ?string $description = null,
         ?string $lmsEventId = null,
         ?CarbonInterface $occurredAt = null,
+        ?User $user = null,
     ): LeadStatusChange {
         $change = $lead->statusChanges()->create([
             'kind' => $kind,
@@ -32,7 +34,7 @@ class LeadTimeline
             'label' => $label,
             'description' => $description,
             'lms_event_id' => $lmsEventId,
-            'user_id' => Auth::id(),
+            'user_id' => $user?->getKey() ?? Auth::id(),
             'occurred_at' => $occurredAt ?? now(),
         ]);
 

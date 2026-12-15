@@ -139,6 +139,7 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 9 (intake channels),
 | P14-03 | Events: acceptance, assignment, status, approval, disbursement | Inbox, ordering, gap hold, state mirror | Complete and verified (FLI side) | LMS must send them (L4) | External | `LmsEventControllerTest` |
 | P14-04 | Reconciliation | `LmsReconciler`, runs and items | Implemented but unverified | Needs LMS L3 | External | — |
 | P14-05 | Fynn-ON adapter mapped to the real Fynn-ON API | Contract drafted in EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md | Blocked by external dependency | L1–L5 not started | Build after LMS endpoints exist | — |
+| P14-06 | Sales feedback for leads no LMS holds (organisations without an LMS, leads never sent) | `SalesOutcomeRecorder`; lead page → Record progress: step reached (contacted to disbursed, forward only), outcome (or reopen), approved/disbursed amount, time and note; same fields, timeline and website status push as LMS events, so quality, attribution and cost-per-qualified-lead reports work without an LMS; audited; refused for a lead the LMS holds or will receive | Complete and verified | Bulk feedback (spreadsheet of outcomes) not built | — | `SalesOutcomeRecorderTest`, `LeadResourceTest` |
 
 ## Sections 9–11 — Analytics, finance, AI
 

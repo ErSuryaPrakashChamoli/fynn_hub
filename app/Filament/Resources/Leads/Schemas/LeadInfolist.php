@@ -117,8 +117,10 @@ class LeadInfolist
                         TextEntry::make('lmsState.lms_application_id')->label('LMS application ID')->placeholder('-'),
                     ])
                     ->columnSpan(1),
-                Section::make('LMS progress')
-                    ->description('Reported by FYNN-ON. The LMS is the source of truth.')
+                Section::make('Sales progress')
+                    ->description(fn (Lead $record): string => $record->lms_record_id !== null
+                        ? 'Reported by the LMS, which is the source of truth.'
+                        : 'Reported by the LMS once the lead is in one; until then, recorded by the team.')
                     ->schema([
                         TextEntry::make('lms_milestone')->label('Milestone')->badge()->placeholder('-'),
                         TextEntry::make('lms_outcome')->label('Outcome')->badge()->placeholder('-'),
