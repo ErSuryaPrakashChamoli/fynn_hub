@@ -65,7 +65,7 @@ jobs:
         run: npm run test:js
 
   mysql-migrations:
-    name: Migrations on MySQL (forward, back, forward)
+    name: MySQL (migrations forward, back, forward; concurrency suite)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -121,3 +121,6 @@ jobs:
 
       - name: Migrate again
         run: php artisan migrate --force --no-interaction
+
+      - name: Concurrency suite (racing requests on MySQL row locks)
+        run: php tests/Concurrency/run.php

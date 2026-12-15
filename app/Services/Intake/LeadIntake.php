@@ -29,7 +29,10 @@ use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * The central intake pipeline every source goes through:
@@ -47,6 +50,10 @@ use Illuminate\Support\Facades\DB;
  */
 class LeadIntake
 {
+    use DetectsConcurrencyErrors;
+
+    private const Attempts = 3;
+
     public function __construct(
         private ContactResolver $contacts,
         private ProductResolver $products,
@@ -74,7 +81,7 @@ class LeadIntake
             throw new TenantOwnershipException('Lead intake must run inside the organization that owns the lead source.');
         }
 
-        $result = DB::transaction(fn (): IntakeResult => $this->process($incoming, $message), attempts: 3);
+        $result = $this->transaction(fn (): IntakeResult => $this->process($incoming, $message));
 
         foreach ($result->deliveries as $delivery) {
             $this->dispatcher->dispatch($delivery);
@@ -91,6 +98,32 @@ class LeadIntake
      * Over the plan's monthly allowance, leads keep flowing (never lose a
      * customer's lead); the organization is alerted instead.
      */
+    /**
+     * Runs intake in one transaction, retried after a deadlock. On MySQL it
+     * reads committed data: once the person's contact row is locked, the
+     * check for their open lead must see a lead that a concurrent intake has
+     * just committed, not the snapshot taken when this transaction first
+     * read, or the same person gets two leads (DEF-20).
+     *
+     * @param  Closure(): IntakeResult  $process
+     */
+    private function transaction(Closure $process): IntakeResult
+    {
+        for ($attempt = 1; ; $attempt++) {
+            if (DB::transactionLevel() === 0 && in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+                DB::statement('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            }
+
+            try {
+                return DB::transaction($process);
+            } catch (Throwable $exception) {
+                if ($attempt >= self::Attempts || DB::transactionLevel() > 0 || ! $this->causedByConcurrencyError($exception)) {
+                    throw $exception;
+                }
+            }
+        }
+    }
+
     private function checkLeadAllowance(): void
     {
         $organization = TenantContext::organization();

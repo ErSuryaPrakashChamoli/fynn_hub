@@ -156,7 +156,8 @@ class Invoicing
 
     /**
      * Numbers and dates a draft, keeps the seller's and buyer's details as
-     * they are now, and fixes it.
+     * they are now, and fixes it. Retried after a deadlock, which two
+     * invoices taking the first number of a new series can still meet.
      */
     public function issue(Invoice $draft, int $dueInDays, ?User $actor = null): Invoice
     {
@@ -218,7 +219,7 @@ class Invoicing
             ], $actor);
 
             return $invoice;
-        });
+        }, attempts: 3);
     }
 
     public function recordPayment(Invoice $issued, mixed $amount, CarbonImmutable $receivedOn, PaymentMethod $method, ?string $reference = null, ?string $notes = null, ?User $actor = null): InvoicePayment

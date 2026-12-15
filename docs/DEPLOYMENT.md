@@ -35,7 +35,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `APP_KEY` | `php artisan key:generate` once. **Keep a copy outside the server**: contact details, tokens and keys are encrypted with it, and a backup cannot be read without it |
 | `FYNNHUB_BLIND_INDEX_KEY` | A separate random value (`php -r 'echo bin2hex(random_bytes(32));'`), set once. Changing it later breaks duplicate detection until contacts are re-indexed. Keep a copy with `APP_KEY` |
 | `DB_*` | `mysql`, host, database, a user with rights on that database only |
-| `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER` | `redis`, `redis`, `redis` |
+| `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER` | `redis`, `redis`, `redis` (not `database` for the cache: its rate-limit counters deadlock under concurrent API traffic) |
 | `SESSION_SECURE_COOKIE` | `true` |
 | `MAIL_*` | The SMTP account; `MAIL_FROM_ADDRESS` on the verified domain |
 | `FLI_CLIENT_DOCUMENTS_DISK`, `FLI_RECEIPTS_DISK`, `FLI_ASSETS_DISK` | `s3`, with `AWS_*` for the bucket |
