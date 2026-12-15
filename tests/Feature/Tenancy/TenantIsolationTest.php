@@ -70,6 +70,7 @@ use App\Services\Marketing\AudienceResolver;
 use App\Services\Marketing\CampaignManager;
 use App\Services\Marketing\Workflows\WorkflowEngine;
 use App\Services\Outbound\DeliveryProcessor;
+use App\Services\Privacy\PersonalDataRequests;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportScheduler;
@@ -528,4 +529,19 @@ it('keeps time entries and team costs within each organization', function () {
     $this->actingAs($member)->get(route('filament.admin.resources.time-entries.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our time')->assertDontSee('Foreign time');
     $this->actingAs($member)->get(route('filament.admin.pages.team-costs', ['tenant' => $this->organization]))->assertOk()->assertSee('Our owner')->assertDontSee('Foreign owner');
     expect($foreignEntry->fresh())->not->toBeNull();
+});
+
+it('handles privacy requests only for the organization\'s own people', function () {
+    $owner = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$foreignLead, $foreignContact] = TenantContext::run($this->other, function (): array {
+        $lead = Lead::factory()->create(['customer_name' => 'Foreign person']);
+
+        return [$lead, $lead->contact];
+    });
+
+    expect(fn () => TenantContext::run($this->organization, fn (): array => app(PersonalDataRequests::class)->erase($foreignContact, $owner, 'Asked by email')))
+        ->toThrow(ModelNotFoundException::class)
+        ->and(TenantContext::run($this->other, fn (): ?string => $foreignLead->fresh()->customer_name))->toBe('Foreign person');
+
+    $this->actingAs($owner)->get(route('filament.admin.resources.leads.view', ['tenant' => $this->organization, 'record' => $foreignLead]))->assertNotFound();
 });

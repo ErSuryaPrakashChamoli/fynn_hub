@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\Permission;
+use App\Models\OutboundDelivery;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,8 +34,12 @@ class OutboundDeliveryPolicy extends PermissionPolicy
         return false;
     }
 
+    /**
+     * Not for a lead whose person had their data erased: there is nothing
+     * left to send.
+     */
     public function retry(User $user, Model $model): bool
     {
-        return $this->canManage($user);
+        return $this->canManage($user) && ! ($model instanceof OutboundDelivery && $model->lead?->isErased() === true);
     }
 }

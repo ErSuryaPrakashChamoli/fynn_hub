@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\Permission;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
  * panel. A team member who may bring leads in can enter one taken by phone
  * or in person, which goes through intake like any other. Operations may
  * requeue them; revealing contact details and reviewing leads are separate
- * permissions.
+ * permissions. Once the person's data is erased, the lead is read-only.
  */
 class LeadPolicy extends PermissionPolicy
 {
@@ -42,6 +43,14 @@ class LeadPolicy extends PermissionPolicy
     }
 
     /**
+     * A lead whose person had their data erased is kept as it is.
+     */
+    public function update(User $user, Model $model): bool
+    {
+        return parent::update($user, $model) && ! ($model instanceof Lead && $model->isErased());
+    }
+
+    /**
      * Enter a lead taken by phone, at a walk-in, from a referral or at an
      * event (it still goes through intake).
      */
@@ -52,7 +61,16 @@ class LeadPolicy extends PermissionPolicy
 
     public function revealContact(User $user, Lead $lead): bool
     {
-        return $user->hasPermission(Permission::RevealContactDetails);
+        return $user->hasPermission(Permission::RevealContactDetails) && ! $lead->isErased();
+    }
+
+    /**
+     * Export or erase the person's data at their request. Their leads may sit
+     * under several clients, so it takes a member who sees every client.
+     */
+    public function handlePrivacyRequest(User $user, Lead $lead): bool
+    {
+        return $user->hasPermission(Permission::HandlePrivacyRequests) && TenantContext::workspaceIds() === null && $lead->contact !== null;
     }
 
     /**
@@ -60,6 +78,6 @@ class LeadPolicy extends PermissionPolicy
      */
     public function review(User $user, Lead $lead): bool
     {
-        return $user->hasPermission(Permission::ReviewLeads);
+        return $user->hasPermission(Permission::ReviewLeads) && ! $lead->isErased();
     }
 }

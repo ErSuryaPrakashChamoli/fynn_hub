@@ -84,6 +84,12 @@ class LeadInfolist
                     ->columnSpanFull(),
                 Section::make('Customer')
                     ->schema([
+                        TextEntry::make('contact.erased_at')
+                            ->label('Personal data erased')
+                            ->dateTime()
+                            ->color('danger')
+                            ->visible(fn (Lead $record): bool => $record->isErased())
+                            ->columnSpanFull(),
                         TextEntry::make('customer_name')->label('Name')->placeholder('-'),
                         TextEntry::make('masked_mobile')
                             ->label('Mobile')

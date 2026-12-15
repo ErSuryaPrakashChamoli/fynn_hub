@@ -18,7 +18,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 11 | Analytics (**done**: 11a organisation-timezone days (DEF-14), metric registry with data freshness, Excel export, print layout, scheduled reports; 11b clients overview, campaigns and workflows, and lead routing dashboards) | Cross-domain dashboards, metric registry with provenance, PDF/Excel/scheduled reports | 2–8 | — |
 | 12 | Finance and operations (12a invoices, tax and payments **done**; 12b proposals and expenses **done**; 12c time, utilisation and profitability **done**) | Proposals, contracts, invoices, payments, expenses, profitability, utilisation | 4, 5 | Accountant review of the invoice format (F1) |
 | 13 | AI | Provider-independent gateway, tenant-scoped retrieval, human review | 1 | AI provider decision and key |
-| 14 | Hardening | Security review, isolation and concurrency suites, performance, CI | all | — |
+| 14 | Hardening (CI, deployment guide, privacy requests, upload and proxy fixes **done**) | Security review, isolation and concurrency suites, performance, CI | all | — |
 | 15 | Go-live | Infrastructure, deployment, backups, smoke tests, GO_LIVE_REPORT | 14 | Hosting, domain, credentials (H1, C1) |
 
 ## Phase 1 design decisions
@@ -168,3 +168,10 @@ The live LMS work (P14-04, P14-05, P13-09) waits on L1–L8. Phase 9 closes what
 16. **Utilisation is billable time over capacity.** Capacity is the member's weekly hours (40 when not set) spread over the month's weekdays. FynnHub has no leave or holiday calendar, so neither is taken off; the page says so. A member limited to some clients sees time on those clients only.
 17. **Logging time is its own permission.** Every staff role can log time; client users and employees cannot. Team costs need the permission to manage finance; profitability and utilisation the permission to view it; all three need the Finance module.
 
+## Phase 14 design decisions
+
+1. **Every push is checked the same way.** CI runs Pint, `composer audit`, the PHP suite, the snippet tests, and every migration forward, back and forward on MySQL 8.4, the version in production, because SQLite misses MySQL-only failures (DEF-12). The test job builds its environment from `.env.example` alone, so the suite cannot depend on a developer's settings.
+2. **Erasure removes the person, not the records.** A person's leads, deliveries and messages stay, so counts, reports and the audit trail stay whole, but every field that identifies them (name, mobile, email, address details, form answers, request bodies, page URLs, notes, consent evidence, message addresses, LMS payloads) is cleared, and their blind indexes with it, so a later enquiry starts a new contact. What was still pending for them (LMS deliveries, queued messages, running workflows, open pool entries) is cancelled, and the lead becomes read-only. The audit entry records the lead references and the reason, never the person's details.
+3. **Privacy requests belong to those who see everything.** Exporting or erasing a person's data needs the new "handle privacy requests" permission (owners and admins) and a member who sees every client, since one person's leads can sit under several clients. The export is a JSON file of everything held, including decrypted contact details, and is audited.
+4. **Other systems erase their own copies.** FynnHub names the LMS records to erase; the LMS, the website and the ad platforms keep their own copies and erase them in their own systems (P1).
+5. **Uploads follow FynnHub's own limits.** Livewire's 12 MB default no longer caps uploads (DEF-17); each field keeps its own limit (assets 100 MB, documents 20 MB, receipts and imports 10 MB). Behind a proxy, `FLI_TRUSTED_PROXIES` names the addresses whose forwarded headers are believed (DEF-18).

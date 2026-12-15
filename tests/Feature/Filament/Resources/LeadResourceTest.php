@@ -4,6 +4,7 @@ use App\Enums\AssignmentStatus;
 use App\Enums\ConsentChannel;
 use App\Enums\ConsentPurpose;
 use App\Enums\DecisionOutcome;
+use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
 use App\Enums\DistributionStatus;
 use App\Enums\DistributionStrategy;
@@ -20,9 +21,11 @@ use App\Models\Contact;
 use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LmsEmployee;
+use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\DistributionEngine;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -252,4 +255,63 @@ it('offers recording progress only to lead managers, and only for leads no LMS h
     'operations, no LMS' => [UserRole::Operations, fn () => Lead::factory()->create(), true],
     'operations, delivered to the LMS' => [UserRole::Operations, fn () => Lead::factory()->delivered()->create(), false],
     'analyst' => [UserRole::Analyst, fn () => Lead::factory()->create(), false],
+]);
+
+it('erases a person\'s data from the lead page once the reference is typed, then keeps the lead read-only', function () {
+    $this->actingAs(User::factory()->role(UserRole::Owner)->create());
+    $lead = leadWithMobile('9876543210', ['customer_name' => 'Riya Sen']);
+    $delivery = OutboundDelivery::factory()->create(['lead_id' => $lead->id, 'status' => DeliveryStatus::Failed]);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('erasePersonalData', ['reason' => 'Asked by email on 12 Dec', 'confirmation' => 'FH-00-000000'])
+        ->assertHasActionErrors(['confirmation']);
+
+    expect($lead->contact->fresh()->isErased())->toBeFalse();
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('erasePersonalData', ['reason' => 'Asked by email on 12 Dec', 'confirmation' => $lead->reference])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Personal data erased')
+        ->assertRedirect();
+
+    expect($lead->fresh())->customer_name->toBeNull()->isErased()->toBeTrue();
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertSee('Personal data erased')
+        ->assertDontSee('Riya Sen')
+        ->assertActionHidden('erasePersonalData')
+        ->assertActionHidden('revealContact')
+        ->assertActionVisible('exportPersonalData');
+
+    expect(auth()->user()->can('update', $lead->fresh()))->toBeFalse()
+        ->and(auth()->user()->can('review', $lead->fresh()))->toBeFalse()
+        ->and(auth()->user()->can('retry', $delivery->fresh()))->toBeFalse();
+});
+
+it('downloads a person\'s data as a file', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+    $lead = leadWithMobile('9876543210', ['customer_name' => 'Riya Sen']);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('exportPersonalData')
+        ->assertFileDownloaded('personal-data-'.$lead->reference.'.json');
+
+    expect(AuditLog::query()->where('action', 'contact.data_exported')->exists())->toBeTrue();
+});
+
+it('leaves privacy requests to owners and admins who see every client', function (Closure $member) {
+    $lead = leadWithMobile('9876543210');
+    $this->actingAs($member($lead));
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->assertActionHidden('exportPersonalData')
+        ->assertActionHidden('erasePersonalData');
+})->with([
+    'operations' => [fn (): User => User::factory()->role(UserRole::Operations)->create()],
+    'an account manager' => [fn (): User => User::factory()->role(UserRole::AccountManager)->create()],
+    'an admin limited to some clients' => [function (Lead $lead): User {
+        TenantContext::restrictToWorkspaces([$lead->workspace_id]);
+
+        return User::factory()->role(UserRole::Admin)->create();
+    }],
 ]);

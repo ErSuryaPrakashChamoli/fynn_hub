@@ -86,6 +86,14 @@ class Lead extends Model
     }
 
     /**
+     * Whether the person behind the lead had their data erased.
+     */
+    public function isErased(): bool
+    {
+        return $this->contact?->isErased() === true;
+    }
+
+    /**
      * @return BelongsTo<Contact, $this>
      */
     public function contact(): BelongsTo

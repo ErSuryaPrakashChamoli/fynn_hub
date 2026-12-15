@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
  * Mobile and email are encrypted at rest; the *_hash columns are keyed HMAC
  * blind indexes used for lookups and duplicate detection.
  */
-#[Fillable(['name', 'mobile', 'mobile_hash', 'mobile_last4', 'email', 'email_hash'])]
+#[Fillable(['name', 'mobile', 'mobile_hash', 'mobile_last4', 'email', 'email_hash', 'erased_at'])]
 #[Hidden(['mobile', 'email', 'mobile_hash', 'email_hash'])]
 class Contact extends Model
 {
@@ -31,7 +31,16 @@ class Contact extends Model
         return [
             'mobile' => 'encrypted',
             'email' => 'encrypted',
+            'erased_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether the person's data was erased at their request.
+     */
+    public function isErased(): bool
+    {
+        return $this->erased_at !== null;
     }
 
     public function maskedMobile(): ?string
