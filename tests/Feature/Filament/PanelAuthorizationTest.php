@@ -44,6 +44,7 @@ dataset('panel pages', [
     'ad accounts' => ['filament.admin.resources.ad-accounts.index', Permission::ViewMarketing],
     'spend imports' => ['filament.admin.resources.ad-spend-imports.index', Permission::ViewMarketing],
     'cost per lead' => ['filament.admin.pages.cost-per-lead', Permission::ViewMarketing],
+    'seo' => ['filament.admin.resources.seo-projects.index', Permission::ViewMarketing],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {

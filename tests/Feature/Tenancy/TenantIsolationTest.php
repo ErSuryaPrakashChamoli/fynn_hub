@@ -5,6 +5,7 @@ use App\Enums\ConsentPurpose;
 use App\Enums\ImportStatus;
 use App\Enums\OperatingMode;
 use App\Enums\PublicationStatus;
+use App\Enums\SeoAuditStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
@@ -26,6 +27,8 @@ use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Prospect;
 use App\Models\Publication;
+use App\Models\SeoAudit;
+use App\Models\SeoProject;
 use App\Models\ServiceAgreement;
 use App\Models\SocialAccount;
 use App\Models\User;
@@ -41,6 +44,7 @@ use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Security\IssuedCredentials;
+use App\Services\Seo\SeoProjects;
 use App\Services\Social\PublishingEngine;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
@@ -326,4 +330,20 @@ it('does not show or count another organization\'s ad accounts, spend or leads',
     $this->actingAs($member)->get(route('filament.admin.pages.cost-per-lead', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign campaign');
 
     expect(app(AdPerformanceReport::class)->campaigns(now()->subMonth()->toImmutable(), now()->toImmutable()))->toBeEmpty();
+});
+
+it('does not show, audit or import into another organization\'s SEO projects', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$project, $audit] = TenantContext::run($this->other, function (): array {
+        $project = SeoProject::factory()->create(['name' => 'Foreign site']);
+
+        return [$project, SeoAudit::query()->create(['seo_project_id' => $project->id, 'status' => SeoAuditStatus::Completed, 'max_pages' => 10])];
+    });
+
+    expect(fn () => app(SeoProjects::class)->requestAudit($project, $member))->toThrow(ModelNotFoundException::class)
+        ->and(SeoAudit::query()->withoutGlobalScopes()->where('seo_project_id', $project->id)->count())->toBe(1);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.seo-projects.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign site');
+    $this->actingAs($member)->get(route('filament.admin.resources.seo-projects.view', ['tenant' => $this->organization, 'record' => $project]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.seo-audits.view', ['tenant' => $this->organization, 'record' => $audit]))->assertNotFound();
 });

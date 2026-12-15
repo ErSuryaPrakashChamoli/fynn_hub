@@ -140,6 +140,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | SEO
+    |--------------------------------------------------------------------------
+    |
+    | Site audits crawl a client's site from its start page and sitemap,
+    | following links on the same domain, page by page with a pause, and
+    | never to private or internal addresses. Ranking imports read rank
+    | tracker or Search Console exports.
+    |
+    */
+
+    'seo' => [
+        'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
+        'audit_timeout_seconds' => 10,
+        'audit_delay_ms' => 250,
+        'audit_max_html_kilobytes' => 3072,
+        'ranking_import_max_rows' => 5000,
+        'user_agent' => 'FynnHubSiteAudit/1.0 (+https://fynnedge.com)',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Social publishing
     |--------------------------------------------------------------------------
     |
