@@ -60,6 +60,12 @@ enum Metric: string implements HasDescription, HasLabel
     case DeliverablesDone = 'deliverables_done';
     case PostsPublished = 'posts_published';
     case OpenRequests = 'open_requests';
+    case Revenue = 'revenue';
+    case TimeCost = 'time_cost';
+    case ClientExpenses = 'client_expenses';
+    case GrossMargin = 'gross_margin';
+    case HoursLogged = 'hours_logged';
+    case Utilisation = 'utilisation';
 
     public function getLabel(): string
     {
@@ -112,6 +118,12 @@ enum Metric: string implements HasDescription, HasLabel
             self::DeliverablesDone => 'Delivered against promised',
             self::PostsPublished => 'Posts published',
             self::OpenRequests => 'Open requests',
+            self::Revenue => 'Revenue',
+            self::TimeCost => 'Cost of time',
+            self::ClientExpenses => 'Expenses',
+            self::GrossMargin => 'Margin',
+            self::HoursLogged => 'Hours logged',
+            self::Utilisation => 'Utilisation',
         };
     }
 
@@ -168,6 +180,12 @@ enum Metric: string implements HasDescription, HasLabel
             self::DeliverablesDone => 'For the month, deliverables approved or published against the quantities the active service agreements promise.',
             self::PostsPublished => 'Posts published to social accounts in the period.',
             self::OpenRequests => 'Requests open now (open, in progress or waiting on the client), whatever the period.',
+            self::Revenue => 'Invoiced amounts before tax, by the day each invoice was issued in the organisation\'s calendar, in the organisation\'s billing currency. Drafts and voided invoices are left out; invoices in other currencies are counted but not converted.',
+            self::TimeCost => 'Time members logged in the period, each entry at the cost per hour the member had when it was logged. Time logged without a rate is shown as hours not costed.',
+            self::ClientExpenses => 'Expenses spent in the period, at what was paid less any tax claimed back, in the billing currency.',
+            self::GrossMargin => 'Revenue less the cost of time and expenses, for the client, and as a share of revenue. The organisation\'s own time and expenses (overhead) are shown apart, with what is left once they are paid.',
+            self::HoursLogged => 'Time members logged in the period: all of it, on clients, and billable client work.',
+            self::Utilisation => 'Billable client hours as a share of capacity: the member\'s weekly hours (40 unless set) spread over the month\'s weekdays. Public holidays and leave are not known to FynnHub.',
             self::ExperimentResult => 'Per variant, the visitors who saw it and then reached the goal. Each variant is compared with the first (the control) by a two-sided two-proportion z-test, and called significant only below the configured p-value (0.05 unless changed) with enough visitors in both variants (100 unless changed).',
         };
     }
@@ -185,6 +203,9 @@ enum Metric: string implements HasDescription, HasLabel
             self::DeliverablesDone => DataSource::ServiceDelivery,
             self::PostsPublished => DataSource::SocialPublishing,
             self::OpenRequests => DataSource::ClientRequests,
+            self::Revenue, self::GrossMargin => DataSource::Invoicing,
+            self::TimeCost, self::HoursLogged, self::Utilisation => DataSource::Timesheets,
+            self::ClientExpenses => DataSource::Expenses,
         };
     }
 
@@ -204,6 +225,8 @@ enum Metric: string implements HasDescription, HasLabel
             self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => 'Campaigns and workflows',
             self::RoutingDecisions, self::ConfirmationRate, self::PoolClaims, self::PoolClaimRate, self::TimeToClaim => 'Lead routing',
             self::DeliverablesDone, self::PostsPublished, self::OpenRequests => 'Clients',
+            self::Revenue, self::TimeCost, self::ClientExpenses, self::GrossMargin => 'Profitability',
+            self::HoursLogged, self::Utilisation => 'Team time',
         };
     }
 }

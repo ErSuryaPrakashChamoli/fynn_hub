@@ -52,6 +52,7 @@ enum Permission: string implements HasLabel
     case ManageMarketing = 'marketing.manage';
     case ViewFinance = 'finance.view';
     case ManageFinance = 'finance.manage';
+    case LogTime = 'time.log';
 
     /**
      * Permissions meant for an agency's client users only. Staff roles never

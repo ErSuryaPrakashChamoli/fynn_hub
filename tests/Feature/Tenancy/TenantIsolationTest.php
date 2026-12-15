@@ -49,6 +49,7 @@ use App\Models\SeoAudit;
 use App\Models\SeoProject;
 use App\Models\ServiceAgreement;
 use App\Models\SocialAccount;
+use App\Models\TimeEntry;
 use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
@@ -62,6 +63,7 @@ use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Finance\Invoicing;
+use App\Services\Finance\TimeTracker;
 use App\Services\Imports\LeadImportManager;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Marketing\AudienceResolver;
@@ -505,4 +507,25 @@ it('keeps proposals and expenses within each organization', function () {
     $this->actingAs($member)->get(route('filament.admin.resources.proposals.view', ['tenant' => $this->organization, 'record' => $foreignProposal]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.expenses.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our expense')->assertDontSee('Foreign expense');
     $this->actingAs($member)->get(route('filament.admin.resources.expenses.edit', ['tenant' => $this->organization, 'record' => $foreignExpense]))->assertNotFound();
+});
+
+it('keeps time entries and team costs within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create(['name' => 'Our owner']);
+    $foreignMember = User::factory()->role(UserRole::Owner, $this->other)->create(['name' => 'Foreign owner']);
+    [$foreignEntry, $foreignClient] = TenantContext::run($this->other, fn (): array => [
+        TimeEntry::factory()->create(['user_id' => $foreignMember->id, 'worked_on' => now()->toDateString(), 'description' => 'Foreign time']),
+        Workspace::factory()->create(),
+    ]);
+    $ourEntry = TimeEntry::factory()->create(['user_id' => $member->id, 'description' => 'Our time']);
+
+    expect(TenantContext::run($this->organization, fn (): array => TimeEntry::query()->pluck('id')->all()))->toBe([$ourEntry->id])
+        ->and(fn () => TenantContext::run($this->organization, fn (): TimeEntry => app(TimeTracker::class)->log($foreignMember, ['worked_on' => now()->toDateString(), 'minutes' => 30])))
+        ->toThrow(ValidationException::class)
+        ->and(fn () => TenantContext::run($this->organization, fn (): TimeEntry => app(TimeTracker::class)->log($member, ['workspace_id' => $foreignClient->id, 'worked_on' => now()->toDateString(), 'minutes' => 30])))
+        ->toThrow(ValidationException::class, 'Choose one of your clients');
+
+    $this->actingAs($member)->get(route('filament.admin.pages.utilisation', ['tenant' => $this->organization]))->assertOk()->assertSee('Our owner')->assertDontSee('Foreign owner');
+    $this->actingAs($member)->get(route('filament.admin.resources.time-entries.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our time')->assertDontSee('Foreign time');
+    $this->actingAs($member)->get(route('filament.admin.pages.team-costs', ['tenant' => $this->organization]))->assertOk()->assertSee('Our owner')->assertDontSee('Foreign owner');
+    expect($foreignEntry->fresh())->not->toBeNull();
 });

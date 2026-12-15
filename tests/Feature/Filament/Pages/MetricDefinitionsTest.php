@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Metric;
+use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\User;
@@ -33,3 +34,17 @@ it('is closed to members who cannot see reports', function () {
         ->get(route('filament.admin.pages.metric-definitions'))
         ->assertForbidden();
 });
+
+it('keeps finance metrics from members without finance access, and from plans without finance', function (UserRole $role, Plan $plan) {
+    $this->organization->update(['plan' => $plan]);
+
+    $this->actingAs(User::factory()->role($role)->create())
+        ->get(route('filament.admin.pages.metric-definitions'))
+        ->assertOk()
+        ->assertSee(Metric::CostPerQualifiedLead->getLabel())
+        ->assertDontSee([Metric::GrossMargin->getLabel(), Metric::Utilisation->getDescription(), 'Last invoice issued', 'Last time logged', 'Last expense recorded']);
+})->with([
+    'an operations member' => [UserRole::Operations, Plan::Enterprise],
+    'a client user' => [UserRole::Client, Plan::Enterprise],
+    'an owner on the Business plan' => [UserRole::Owner, Plan::Business],
+]);

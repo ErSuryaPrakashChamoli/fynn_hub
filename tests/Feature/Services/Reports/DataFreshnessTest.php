@@ -9,9 +9,12 @@ use App\Enums\StatusHistoryKind;
 use App\Models\ClientRequest;
 use App\Models\Deliverable;
 use App\Models\DistributionDecision;
+use App\Models\Expense;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\MarketingMessage;
 use App\Models\Publication;
+use App\Models\TimeEntry;
 use App\Models\Workspace;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Reports\DataFreshness;
@@ -65,5 +68,34 @@ it('says when routing, messages, delivery, posts and requests last changed', fun
         'Last post published' => '03 Dec 2026, 14:30',
         'Last routing decision' => '04 Dec 2026, 14:30',
         'Last request update' => '06 Dec 2026, 14:30',
+    ]);
+});
+
+it('says when invoices were issued and time and expenses last recorded, within the clients a member can see', function () {
+    $at = fn (string $time): CarbonImmutable => CarbonImmutable::parse($time, 'UTC');
+    $ours = Workspace::factory()->create();
+    $theirs = Workspace::factory()->create();
+    Invoice::factory()->create(['workspace_id' => $ours->id, 'status' => 'issued', 'number' => 'INV/1', 'issued_at' => $at('2026-12-01 09:00')]);
+    Invoice::factory()->create(['workspace_id' => $theirs->id, 'status' => 'issued', 'number' => 'INV/2', 'issued_at' => $at('2026-12-08 09:00')]);
+    $this->travelTo($at('2026-12-02 09:00'));
+    TimeEntry::factory()->forClient($ours->id)->create();
+    $this->travelTo($at('2026-12-03 09:00'));
+    Expense::factory()->create(['workspace_id' => $ours->id]);
+    $this->travelTo($at('2026-12-09 09:00'));
+    TimeEntry::factory()->forClient($theirs->id)->create();
+    TimeEntry::factory()->create();
+    Expense::factory()->create(['workspace_id' => $theirs->id]);
+    Expense::factory()->create(['workspace_id' => null]);
+    $this->travelBack();
+
+    expect(app(DataFreshness::class)->latest(DataSource::Timesheets)?->toDateString())->toBe('2026-12-09')
+        ->and(app(DataFreshness::class)->latest(DataSource::Expenses)?->toDateString())->toBe('2026-12-09');
+
+    TenantContext::restrictToWorkspaces([$ours->id]);
+
+    expect(collect(app(DataFreshness::class)->describe([DataSource::Invoicing, DataSource::Timesheets, DataSource::Expenses]))->pluck('as_of', 'label')->all())->toBe([
+        'Last invoice issued' => '01 Dec 2026, 14:30',
+        'Last time logged' => '02 Dec 2026, 14:30',
+        'Last expense recorded' => '03 Dec 2026, 14:30',
     ]);
 });

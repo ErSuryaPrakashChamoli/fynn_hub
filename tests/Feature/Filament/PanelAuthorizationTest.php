@@ -67,6 +67,9 @@ dataset('panel pages', [
     'billing settings' => ['filament.admin.pages.billing-settings', Permission::ManageFinance],
     'proposals' => ['filament.admin.resources.proposals.index', Permission::ManageProspects],
     'expenses' => ['filament.admin.resources.expenses.index', Permission::ViewFinance],
+    'team costs' => ['filament.admin.pages.team-costs', Permission::ManageFinance],
+    'profitability' => ['filament.admin.pages.profitability', Permission::ViewFinance],
+    'utilisation' => ['filament.admin.pages.utilisation', Permission::ViewFinance],
 ]);
 
 it('opens a page only for roles granted its permissions', function (string $route, Permission|array $permissions) {

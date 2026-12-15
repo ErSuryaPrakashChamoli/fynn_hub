@@ -9,11 +9,14 @@ use App\Models\AdSpendImport;
 use App\Models\ClientRequest;
 use App\Models\Deliverable;
 use App\Models\DistributionDecision;
+use App\Models\Expense;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadStatusChange;
 use App\Models\MarketingMessage;
 use App\Models\OutboundDelivery;
 use App\Models\Publication;
+use App\Models\TimeEntry;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
 use App\Support\Tenancy\TenantContext;
@@ -50,6 +53,9 @@ class DataFreshness
             DataSource::ServiceDelivery => Deliverable::query()->max('updated_at'),
             DataSource::SocialPublishing => Publication::query()->max('published_at'),
             DataSource::ClientRequests => ClientRequest::query()->max('updated_at'),
+            DataSource::Invoicing => Invoice::query()->max('issued_at'),
+            DataSource::Timesheets => $this->ofVisibleWorkspaces(TimeEntry::query())->max('updated_at'),
+            DataSource::Expenses => $this->ofVisibleWorkspaces(Expense::query())->max('updated_at'),
             DataSource::Website => Website::query()->pluck('id')
                 ->map(fn (int $id): mixed => WebsiteEvent::query()->where('website_id', $id)->max('occurred_at'))
                 ->filter()
@@ -72,6 +78,22 @@ class DataFreshness
             'label' => $source->freshnessLabel(),
             'as_of' => $this->latest($source)?->setTimezone(TenantContext::timezone())->format('d M Y, H:i'),
         ], $sources);
+    }
+
+    /**
+     * Rows of the clients the member can see; for a member who sees every
+     * client, the organization's own rows too.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private function ofVisibleWorkspaces(Builder $query): Builder
+    {
+        $visible = TenantContext::workspaceIds();
+
+        return $visible === null ? $query : $query->whereIn('workspace_id', $visible);
     }
 
     /**

@@ -11,13 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
 /**
- * A user's place in an organization: role, workspace access and status.
+ * A user's place in an organization: role, workspace access, status, and
+ * for staff what an hour of their time costs and their weekly hours.
  *
  * Not tenant-scoped on purpose: a user's memberships across organizations
  * must be readable to list the organizations they can switch to. Every
  * query that serves a tenant screen filters by organization explicitly.
  */
-#[Fillable(['organization_id', 'user_id', 'role', 'workspace_access', 'is_active', 'invited_by', 'joined_at'])]
+#[Fillable(['organization_id', 'user_id', 'role', 'workspace_access', 'is_active', 'invited_by', 'joined_at', 'hourly_cost', 'weekly_capacity_hours'])]
 class Membership extends Pivot
 {
     use RecordsAuditTrail;
@@ -36,6 +37,8 @@ class Membership extends Pivot
             'workspace_access' => WorkspaceAccess::class,
             'is_active' => 'boolean',
             'joined_at' => 'datetime',
+            'hourly_cost' => 'decimal:2',
+            'weekly_capacity_hours' => 'decimal:2',
         ];
     }
 

@@ -21,6 +21,9 @@ enum DataSource: string implements HasDescription, HasLabel
     case ServiceDelivery = 'service_delivery';
     case SocialPublishing = 'social_publishing';
     case ClientRequests = 'client_requests';
+    case Invoicing = 'invoicing';
+    case Timesheets = 'timesheets';
+    case Expenses = 'expenses';
 
     public function getLabel(): string
     {
@@ -35,6 +38,9 @@ enum DataSource: string implements HasDescription, HasLabel
             self::ServiceDelivery => 'Service delivery',
             self::SocialPublishing => 'Social publishing',
             self::ClientRequests => 'Client requests',
+            self::Invoicing => 'Invoices',
+            self::Timesheets => 'Timesheets',
+            self::Expenses => 'Expenses',
         };
     }
 
@@ -51,7 +57,19 @@ enum DataSource: string implements HasDescription, HasLabel
             self::ServiceDelivery => 'Deliverables planned from service agreements and their progress.',
             self::SocialPublishing => 'Posts published to social accounts, automatically or confirmed by hand.',
             self::ClientRequests => 'Requests raised by clients or the team on the request desk.',
+            self::Invoicing => 'Invoices issued to clients, and the payments recorded against them.',
+            self::Timesheets => 'Time members logged, per day, for clients or for the organisation itself.',
+            self::Expenses => 'Money spent for clients or on the organisation itself, recorded in Finance.',
         };
+    }
+
+    /**
+     * Finance data (invoices, timesheets, expenses), shown only to members
+     * who can see finance.
+     */
+    public function isFinance(): bool
+    {
+        return in_array($this, [self::Invoicing, self::Timesheets, self::Expenses], true);
     }
 
     /**
@@ -70,6 +88,9 @@ enum DataSource: string implements HasDescription, HasLabel
             self::ServiceDelivery => 'Last deliverable update',
             self::SocialPublishing => 'Last post published',
             self::ClientRequests => 'Last request update',
+            self::Invoicing => 'Last invoice issued',
+            self::Timesheets => 'Last time logged',
+            self::Expenses => 'Last expense recorded',
         };
     }
 }
