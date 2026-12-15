@@ -38,6 +38,15 @@ final class TenantContext
         return $id === null ? null : Organization::query()->find($id);
     }
 
+    /**
+     * The current organization's timezone, in which days and times are
+     * shown and schedules run; the application's outside an organization.
+     */
+    public static function timezone(): string
+    {
+        return self::organization()?->timezone ?? (string) config('app.timezone');
+    }
+
     public static function has(): bool
     {
         return self::id() !== null;

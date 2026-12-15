@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Services\Reports;
+
+use App\Enums\DataSource;
+use App\Enums\StatusHistoryKind;
+use App\Models\AdAccount;
+use App\Models\AdSpendImport;
+use App\Models\Lead;
+use App\Models\LeadStatusChange;
+use App\Models\OutboundDelivery;
+use App\Models\Website;
+use App\Models\WebsiteEvent;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * When each data source last received data, within what the current member
+ * may see: the "as of" moment of the figures built on it.
+ */
+class DataFreshness
+{
+    /**
+     * @var array<string, CarbonImmutable|null>
+     */
+    private array $resolved = [];
+
+    public function latest(DataSource $source): ?CarbonImmutable
+    {
+        if (array_key_exists($source->value, $this->resolved)) {
+            return $this->resolved[$source->value];
+        }
+
+        $latest = match ($source) {
+            DataSource::Leads => Lead::query()->max('received_at'),
+            DataSource::LmsDeliveries => $this->ofVisibleLeads(OutboundDelivery::query())->max('updated_at'),
+            DataSource::LmsProgress => $this->ofVisibleLeads(LeadStatusChange::query()->where('kind', StatusHistoryKind::Lms))->max('occurred_at'),
+            DataSource::AdSpend => collect([
+                AdAccount::query()->max('last_synced_at'),
+                AdSpendImport::query()->max('completed_at'),
+            ])->filter()->max(),
+            DataSource::Website => Website::query()->pluck('id')
+                ->map(fn (int $id): mixed => WebsiteEvent::query()->where('website_id', $id)->max('occurred_at'))
+                ->filter()
+                ->max(),
+        };
+
+        return $this->resolved[$source->value] = $latest === null ? null : CarbonImmutable::parse($latest, 'UTC');
+    }
+
+    /**
+     * Each source with its "as of" moment in the organization's timezone.
+     *
+     * @param  list<DataSource>  $sources
+     * @return list<array{source: DataSource, label: string, as_of: ?string}>
+     */
+    public function describe(array $sources): array
+    {
+        return array_map(fn (DataSource $source): array => [
+            'source' => $source,
+            'label' => $source->freshnessLabel(),
+            'as_of' => $this->latest($source)?->setTimezone(TenantContext::timezone())->format('d M Y, H:i'),
+        ], $sources);
+    }
+
+    /**
+     * Records of an organization-wide table limited to the leads a member
+     * restricted to some clients can see.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private function ofVisibleLeads(Builder $query): Builder
+    {
+        return $query->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')));
+    }
+}

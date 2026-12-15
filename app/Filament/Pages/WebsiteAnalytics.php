@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\DataSource;
 use App\Enums\ExperimentStatus;
 use App\Enums\Feature;
 use App\Enums\Permission;
@@ -9,6 +10,7 @@ use App\Models\Website;
 use App\Models\WebsiteExperiment;
 use App\Models\WebsiteFunnel;
 use App\Services\Platform\Entitlements;
+use App\Services\Reports\DataFreshness;
 use App\Services\Website\WebsiteAnalytics as Analytics;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -95,6 +97,7 @@ class WebsiteAnalytics extends Page
         [$from, $until] = $this->period();
 
         return [
+            'provenance' => app(DataFreshness::class)->describe([DataSource::Website]),
             'website' => $website,
             'period' => $this->from()->format('d M Y').' – '.$this->until()->format('d M Y'),
             'totals' => $analytics->totals($website, $from, $until),

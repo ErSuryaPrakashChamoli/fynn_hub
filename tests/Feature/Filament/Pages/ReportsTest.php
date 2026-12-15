@@ -56,13 +56,24 @@ it('fills every day of the range in the daily series', function () {
     expect($daily)->toBe(['2026-12-01' => 0, '2026-12-02' => 0, '2026-12-03' => 1, '2026-12-04' => 0]);
 });
 
+it('counts days in the organization\'s timezone, not the server\'s', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 12:00', 'Asia/Kolkata'));
+    Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-12-16 01:30', 'Asia/Kolkata')->utc()]);
+    Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-12-15 23:59', 'Asia/Kolkata')->utc()]);
+    $report = app(LeadReport::class);
+
+    expect($report->daily(ReportFilters::fromArray(['startDate' => '2026-12-15', 'endDate' => '2026-12-16'])))->toBe(['2026-12-15' => 1, '2026-12-16' => 1])
+        ->and($report->totals(ReportFilters::fromArray(['startDate' => '2026-12-16', 'endDate' => '2026-12-16']))['received'])->toBe(1)
+        ->and($report->totals(ReportFilters::today())['received'])->toBe(1);
+});
+
 it('exports a lead list with masked contacts, neutralised formulas and an audit entry', function () {
     $user = User::factory()->role(UserRole::Analyst)->create();
     $this->actingAs($user);
     Lead::factory()->for(Contact::factory()->withMobile('9876543210'))->create(['customer_name' => '=HYPERLINK("http://evil.test")']);
 
     $component = Livewire::test(Reports::class)
-        ->callAction('export', data: ['report' => 'leads', 'include_contact' => true])
+        ->callAction('export', data: ['report' => 'leads', 'format' => 'csv', 'include_contact' => true])
         ->assertFileDownloaded();
 
     $csv = downloadedCsv($component);
@@ -74,12 +85,37 @@ it('exports a lead list with masked contacts, neutralised formulas and an audit 
         ->toMatchArray(['report' => 'leads', 'include_contact' => false]);
 });
 
+it('exports to Excel by default, text as text and numbers as numbers', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    Lead::factory()->for(Contact::factory()->withMobile('9876543210'))->create(['customer_name' => '=HYPERLINK("http://evil.test")', 'requested_amount' => 500000]);
+
+    $component = Livewire::test(Reports::class)
+        ->callAction('export', data: ['report' => 'leads'])
+        ->assertFileDownloaded();
+
+    $path = tempnam(sys_get_temp_dir(), 'test-xlsx-');
+    file_put_contents($path, downloadedCsv($component));
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+    $zip->close();
+    unlink($path);
+
+    expect(data_get($component->effects, 'download.name'))->toEndWith('.xlsx')
+        ->and($sheet)->not->toContain('<f>')
+        ->toContain('t="inlineStr"><is><t>=HYPERLINK(&quot;http://evil.test&quot;)</t></is>')
+        ->toContain('<v>500000</v>')
+        ->toContain('******3210')
+        ->not->toContain('9876543210')
+        ->and(AuditLog::query()->where('action', 'report.exported')->sole()->properties['format'])->toBe('xlsx');
+});
+
 it('includes full contact details only when a permitted user asks for them', function () {
     $this->actingAs(User::factory()->role(UserRole::Operations)->create());
     Lead::factory()->for(Contact::factory()->withMobile('9876543210'))->create();
 
     $component = Livewire::test(Reports::class)
-        ->callAction('export', data: ['report' => 'leads', 'include_contact' => true]);
+        ->callAction('export', data: ['report' => 'leads', 'format' => 'csv', 'include_contact' => true]);
 
     expect(downloadedCsv($component))->toContain('9876543210')
         ->and(AuditLog::query()->where('action', 'report.exported')->sole()->properties['include_contact'])->toBeTrue();
@@ -91,7 +127,7 @@ it('exports the summary by source', function () {
     Lead::factory()->count(2)->for($website, 'source')->create();
 
     $component = Livewire::test(Reports::class)
-        ->callAction('export', data: ['report' => 'by_source']);
+        ->callAction('export', data: ['report' => 'by_source', 'format' => 'csv']);
 
     $lines = array_map('str_getcsv', explode("\n", trim(ltrim(downloadedCsv($component), "\xEF\xBB\xBF"))));
 

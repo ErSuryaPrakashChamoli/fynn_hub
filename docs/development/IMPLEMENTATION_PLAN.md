@@ -15,7 +15,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 8 | Paid ads, SEO, website/CRO (**done**; live provider data — Meta Ads API, Search Console, GA4, rank trackers — waits on M1/C1; the website snippet on W6) | Ad account sync, spend snapshots, CPL/CPQL, SEO projects, Search Console/GA4, UTM builder | 1 | Provider credentials |
 | 9 | CRM/LMS integration go-live | Fynn-ON adapter verified against the real LMS API, sales feedback, reconciliation | 1, 2 | L1–L8 |
 | 10 | Marketing automation (10a campaigns and 10b workflow engine **done**: email works end to end, SMS/WhatsApp wait on C1) | Channels, templates, consent, workflow engine | 3 | Email/WhatsApp/SMS provider accounts |
-| 11 | Analytics | Cross-domain dashboards, metric registry with provenance, PDF/Excel/scheduled reports | 2–8 | — |
+| 11 | Analytics (11a **done**: organisation-timezone days (DEF-14), metric registry with data freshness, Excel export, print layout, scheduled reports; 11b marketing, client-overview and distribution dashboards next) | Cross-domain dashboards, metric registry with provenance, PDF/Excel/scheduled reports | 2–8 | — |
 | 12 | Finance and operations | Proposals, contracts, invoices, payments, expenses, profitability, utilisation | 4, 5 | — |
 | 13 | AI | Provider-independent gateway, tenant-scoped retrieval, human review | 1 | AI provider decision and key |
 | 14 | Hardening | Security review, isolation and concurrency suites, performance, CI | all | — |
@@ -133,3 +133,12 @@ The live LMS work (P14-04, P14-05, P13-09) waits on L1–L8. Phase 9 closes what
 10. **Steps only go forward.** A workflow has at most 20 steps: wait (5 minutes to 365 days), send a template, check a condition, or notify team members. A condition can continue, end the workflow or jump forward, never back, so every run ends. Notifications go only to members who can see the client's leads, checked again when sent.
 11. **Workflow messages follow the campaign rules.** Consent, the weekly cap and quiet hours apply as for campaigns; a message waiting for the morning holds the run. A message is recorded once per run and step, so a repeated step never sends twice.
 12. **A running workflow is not edited.** Only a draft can be changed; an active workflow can be paused (runs wait), resumed or archived (runs stop and waiting messages are cancelled), and duplicated as a draft to change it. It can be switched on only when every template it sends is ready and its channel has a provider.
+
+## Phase 11 design decisions
+
+1. **Days are the organisation's days.** Every report range is whole days in the organisation's timezone, queried as their UTC range; daily series are counted per UTC minute in SQL (portable between MySQL and SQLite, and exact for every timezone offset) and moved to local days.
+2. **Every figure has one definition.** The `Metric` registry says what each figure counts, how it is worked out and which data source it comes from; the Metric definitions page lists them, and each report page shows when its sources last received data ("as of"), within the clients the member can see.
+3. **Excel without formulas.** Exports default to Excel; text is always written as text, so a name such as `=HYPERLINK(...)` is never a formula, and amounts are numbers. CSV stays available, with formula-looking text neutralised.
+4. **PDF through the browser.** Report pages have a print layout (filters, menus and buttons hidden) and a "Print or save as PDF" button. A server-generated PDF would need a PDF library; none is added without a dependency decision.
+5. **Scheduled reports show each recipient their own view.** A schedule sends a summary (by source, by product, delivery performance or lead quality) daily, weekly or monthly at a chosen hour, covering the day, 7 days or month before. Each recipient must still be an active member who can see reports, and receives only the clients they can see. The lead list, which carries customers' details, is never scheduled. Managing schedules needs the export permission, since it sends data out of FynnHub.
+6. **Sent once per sending time.** The scheduler claims a due schedule by moving its next sending time on before queuing it; the job is not retried, so nobody receives the same report twice. A late run still covers the period it was due for.

@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Enums\AttributionDimension;
 use App\Enums\AttributionModel;
+use App\Enums\DataSource;
 use App\Enums\Permission;
 use App\Services\Audit\AuditLogger;
 use App\Services\Reports\AttributionReport;
 use App\Services\Reports\CsvExport;
+use App\Services\Reports\DataFreshness;
 use App\Services\Reports\ReportFilters;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -96,6 +98,7 @@ class Attribution extends Page
         $report = app(AttributionReport::class);
 
         return [
+            'provenance' => app(DataFreshness::class)->describe([DataSource::Leads, DataSource::LmsProgress]),
             'model' => $this->model(),
             'dimension' => $this->dimension(),
             'metrics' => AttributionReport::Metrics,

@@ -1,5 +1,11 @@
 <x-filament-panels::page>
-    {{ $this->form }}
+    <x-report-print-styles />
+
+    <div class="fi-report-filters">
+        {{ $this->form }}
+    </div>
+
+    <p class="hidden text-sm print:block">{{ $range }}</p>
 
     @php
         $percent = fn (int $count): string => $totals['received'] === 0 ? '—' : number_format($count / $totals['received'] * 100, 1).'%';
@@ -94,4 +100,6 @@
             </table>
         @endif
     </x-filament::section>
+
+    <x-report-provenance :sources="$provenance" />
 </x-filament-panels::page>

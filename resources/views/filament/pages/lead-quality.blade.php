@@ -1,5 +1,9 @@
 <x-filament-panels::page>
-    {{ $this->form }}
+    <x-report-print-styles />
+
+    <div class="fi-report-filters">
+        {{ $this->form }}
+    </div>
 
     @foreach (['By source' => [$bySource, 'Source', $range.' · leads received in this period, with what the LMS and reviewers made of them'], 'By quality score' => [$byBand, 'Score band', 'If the score works, higher bands qualify, get approved and disburse more often']] as $heading => [$rows, $groupLabel, $description])
         <x-filament::section :heading="$heading" :description="$description">
@@ -50,4 +54,6 @@
         </ul>
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Scored when the lead arrives and again when a repeat submission, a correction or a consent change adds information. Organization settings can hold leads below a score for review.</p>
     </x-filament::section>
+
+    <x-report-provenance :sources="$provenance" />
 </x-filament-panels::page>

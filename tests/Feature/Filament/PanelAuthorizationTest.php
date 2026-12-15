@@ -14,6 +14,7 @@ use App\Models\MetaConnection;
 use App\Models\MetaLeadForm;
 use App\Models\OutboundDelivery;
 use App\Models\ReconciliationRun;
+use App\Models\ReportSchedule;
 use App\Models\User;
 use App\Models\Workflow;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -54,6 +55,8 @@ dataset('panel pages', [
     'message templates' => ['filament.admin.resources.message-templates.index', Permission::ViewMarketing],
     'audiences' => ['filament.admin.resources.audience-segments.index', Permission::ViewMarketing],
     'workflows' => ['filament.admin.resources.workflows.index', Permission::ViewMarketing],
+    'metric definitions' => ['filament.admin.pages.metric-definitions', Permission::ViewReports],
+    'scheduled reports' => ['filament.admin.resources.report-schedules.index', Permission::ExportReports],
 ]);
 
 it('opens a page only for roles granted its permission', function (string $route, Permission $permission) {
@@ -115,6 +118,8 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.workflows.view', ['record' => $workflow]),
         route('filament.admin.resources.workflows.edit', ['record' => $workflow]),
         route('filament.admin.resources.workflows.create'),
+        route('filament.admin.resources.report-schedules.edit', ['record' => ReportSchedule::factory()->create()]),
+        route('filament.admin.resources.report-schedules.create'),
     ];
 
     foreach ($urls as $url) {

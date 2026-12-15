@@ -2,11 +2,13 @@
 
 namespace App\Services\Reports;
 
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 
 /**
- * The date range (inclusive, in the application timezone), source and
- * product a report or dashboard covers.
+ * The date range (whole days, inclusive, in the organization's timezone),
+ * source and product a report or dashboard covers. Times are stored in
+ * UTC: queries take the range from between().
  */
 final readonly class ReportFilters
 {
@@ -23,10 +25,11 @@ final readonly class ReportFilters
      *
      * @param  array<string, mixed>|null  $filters
      */
-    public static function fromArray(?array $filters): self
+    public static function fromArray(?array $filters, ?string $timezone = null): self
     {
-        $until = filled($filters['endDate'] ?? null) ? CarbonImmutable::parse($filters['endDate']) : CarbonImmutable::today();
-        $from = filled($filters['startDate'] ?? null) ? CarbonImmutable::parse($filters['startDate']) : $until->subDays(29);
+        $timezone ??= TenantContext::timezone();
+        $until = filled($filters['endDate'] ?? null) ? self::day($filters['endDate'], $timezone) : CarbonImmutable::today($timezone);
+        $from = filled($filters['startDate'] ?? null) ? self::day($filters['startDate'], $timezone) : $until->subDays(29);
 
         if ($from->greaterThan($until)) {
             [$from, $until] = [$until, $from];
@@ -41,6 +44,26 @@ final readonly class ReportFilters
     }
 
     /**
+     * Today, in the organization's timezone.
+     */
+    public static function today(?int $sourceId = null, ?int $productId = null): self
+    {
+        $today = CarbonImmutable::today(TenantContext::timezone());
+
+        return new self($today, $today->endOfDay(), $sourceId, $productId);
+    }
+
+    /**
+     * The range as UTC times, for queries.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function between(): array
+    {
+        return [$this->from->utc(), $this->until->utc()];
+    }
+
+    /**
      * @return array{from: string, until: string, source_id: ?int, product_id: ?int}
      */
     public function toArray(): array
@@ -51,5 +74,13 @@ final readonly class ReportFilters
             'source_id' => $this->sourceId,
             'product_id' => $this->productId,
         ];
+    }
+
+    /**
+     * The calendar day a filter names, whatever time it carries.
+     */
+    private static function day(mixed $value, string $timezone): CarbonImmutable
+    {
+        return CarbonImmutable::parse(substr((string) $value, 0, 10), $timezone);
     }
 }

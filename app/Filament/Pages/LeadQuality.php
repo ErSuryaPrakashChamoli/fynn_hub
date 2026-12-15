@@ -2,20 +2,25 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\DataSource;
 use App\Enums\Permission;
+use App\Enums\ReportFormat;
+use App\Enums\ReportType;
 use App\Services\Audit\AuditLogger;
 use App\Services\Leads\LeadQualityScorer;
-use App\Services\Reports\CsvExport;
+use App\Services\Reports\DataFreshness;
 use App\Services\Reports\LeadQualityReport;
 use App\Services\Reports\ReportFilters;
+use App\Services\Reports\ReportTables;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Radio;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 use UnitEnum;
 
 /**
@@ -66,10 +71,23 @@ class LeadQuality extends Page
     {
         return [
             Action::make('export')
-                ->label('Export CSV')
+                ->label('Export')
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->visible(fn (): bool => Gate::allows(Permission::ExportReports->value))
-                ->action(fn (): StreamedResponse => $this->export()),
+                ->schema([
+                    Radio::make('format')
+                        ->options(ReportFormat::class)
+                        ->default(ReportFormat::Excel)
+                        ->required()
+                        ->inline(),
+                ])
+                ->modalSubmitActionLabel('Download')
+                ->action(fn (array $data): Response => $this->export($data['format'] instanceof ReportFormat ? $data['format'] : ReportFormat::from((string) $data['format']))),
+            Action::make('print')
+                ->label('Print or save as PDF')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->color('gray')
+                ->alpineClickHandler('window.print()'),
         ];
     }
 
@@ -87,31 +105,18 @@ class LeadQuality extends Page
             'byBand' => $report->byScoreBand($filters),
             'factors' => LeadQualityScorer::Factors,
             'range' => $filters->from->format('d M Y').' – '.$filters->until->format('d M Y'),
+            'provenance' => app(DataFreshness::class)->describe([DataSource::Leads, DataSource::LmsProgress]),
         ];
     }
 
-    private function export(): StreamedResponse
+    private function export(ReportFormat $format): Response
     {
         abort_unless(Gate::allows(Permission::ExportReports->value), 403);
 
         $filters = ReportFilters::fromArray($this->filters);
-        $report = app(LeadQualityReport::class);
 
-        app(AuditLogger::class)->log('report.exported', 'Exported report "lead quality"', properties: ['report' => 'lead_quality', 'filters' => $filters->toArray()]);
+        app(AuditLogger::class)->log('report.exported', "Exported report \"lead quality\" as {$format->getLabel()}", properties: ['report' => ReportType::LeadQuality->value, 'format' => $format->value, 'filters' => $filters->toArray()]);
 
-        $headers = ['Group', 'Leads', 'Average score'];
-
-        foreach (LeadQualityReport::Rates as $label) {
-            array_push($headers, $label, $label.' %');
-        }
-
-        $rows = $report->bySource($filters)->map(fn (array $row): array => ['Source: '.$row['group'], ...array_slice(array_values($row), 1)])
-            ->concat($report->byScoreBand($filters)->map(fn (array $row): array => ['Score band: '.$row['group'], ...array_slice(array_values($row), 1)]));
-
-        return app(CsvExport::class)->download(
-            'fynnhub-lead-quality-'.$filters->from->toDateString().'-to-'.$filters->until->toDateString().'.csv',
-            $headers,
-            $rows,
-        );
+        return app(ReportTables::class)->download(ReportType::LeadQuality, $filters, $format);
     }
 }

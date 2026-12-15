@@ -13,6 +13,8 @@ use App\Enums\WorkflowTrigger;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
+use App\Jobs\SendScheduledReport;
+use App\Mail\ScheduledReport;
 use App\Models\AdAccount;
 use App\Models\AdSpendSnapshot;
 use App\Models\Asset;
@@ -32,6 +34,7 @@ use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\Prospect;
 use App\Models\Publication;
+use App\Models\ReportSchedule;
 use App\Models\SeoAudit;
 use App\Models\SeoProject;
 use App\Models\ServiceAgreement;
@@ -56,6 +59,7 @@ use App\Services\Marketing\Workflows\WorkflowEngine;
 use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
+use App\Services\Reports\ReportScheduler;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Seo\SeoProjects;
 use App\Services\Social\PublishingEngine;
@@ -68,6 +72,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -399,6 +404,27 @@ it('keeps each organization\'s campaigns, audiences and recipients to itself', f
     $this->actingAs($member)->get(route('filament.admin.resources.campaigns.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.audience-segments.view', ['tenant' => $this->organization, 'record' => $foreign->audience_segment_id]))->assertNotFound();
     $this->actingAs($member)->get(route('filament.admin.resources.message-templates.edit', ['tenant' => $this->organization, 'record' => $foreign->message_template_id]))->assertNotFound();
+});
+
+it('keeps scheduled reports, their sending and their recipients within the organization', function () {
+    Mail::fake();
+    Queue::fake();
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $outsider = User::factory()->role(UserRole::Owner, $this->other)->create();
+    $foreign = TenantContext::run($this->other, fn (): ReportSchedule => ReportSchedule::factory()->create(['name' => 'Foreign report', 'next_run_at' => now()->subMinute(), 'recipient_user_ids' => [$outsider->id]]));
+    $ours = ReportSchedule::factory()->create(['recipient_user_ids' => [$member->id, $outsider->id]]);
+
+    $this->artisan('fynnhub:reports-send')->assertSuccessful();
+
+    Queue::assertPushed(SendScheduledReport::class, 1);
+    Queue::assertPushed(SendScheduledReport::class, fn (SendScheduledReport $job): bool => $job->scheduleId === $foreign->id && $job->organizationId === $this->other->id);
+
+    expect(app(ReportScheduler::class)->send($ours, now()->toImmutable()))->toBe(1);
+    Mail::assertSent(ScheduledReport::class, fn (ScheduledReport $mail): bool => $mail->hasTo($member->email));
+    Mail::assertNotSent(ScheduledReport::class, fn (ScheduledReport $mail): bool => $mail->hasTo($outsider->email));
+
+    $this->actingAs($member)->get(route('filament.admin.resources.report-schedules.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign report');
+    $this->actingAs($member)->get(route('filament.admin.resources.report-schedules.edit', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
 });
 
 it('starts only an organization\'s own workflows for its leads', function () {

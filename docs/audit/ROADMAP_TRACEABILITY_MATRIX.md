@@ -6,7 +6,7 @@ Status values: **Complete and verified** · **Implemented but unverified** · **
 
 Requirement source: FLI Master Development Directive (sections 5–20). The owner's separate FLI roadmap has not been received yet; when it arrives, its items are merged into this table. Earlier FynnHub requirements (v2 plan) are mapped to the same rows.
 
-Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 10b (workflow engine), 2026-12-15.
+Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 11a (reporting: timezone fix, metric registry, Excel, scheduled reports), 2026-12-15.
 
 ## Domain 1 — SaaS platform foundation
 
@@ -146,9 +146,9 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 10b (workflow engine
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
 | P15-01 | Lead dashboards (intake, delivery, LMS progress) | 6 widgets, filters, tenant- and workspace-scoped; queue figures for platform admins only | Complete and verified | — | Keep | `DashboardWidgetsTest`, `TenantIsolationTest` |
-| P15-02 | Reports with filters and CSV export | Reports page, `LeadReport`, `CsvExport` | Complete and verified | No PDF/Excel/scheduled | Add formats and schedules | `ReportsTest` |
+| P15-02 | Reports with filters, exports and schedules | Reports and Lead quality pages: Excel (text never written as a formula, amounts as numbers) or CSV (formula-neutralised) download, audited; print layout for PDF (the browser's Save as PDF); Reports → Scheduled reports: summary by source or product, delivery performance or lead quality, emailed daily, weekly or monthly at a chosen hour in the organisation's timezone, covering the day, 7 days or month before; each recipient (active members who can see reports) gets the figures they could see on the Reports page; the lead list is never scheduled; claimed once per sending time, audited, last error shown | Complete and verified | No server-generated PDF file (needs a PDF library: dependency decision); attribution, cost-per-lead and website pages export CSV only; email delivery needs production SMTP (H1) | Keep | `ReportsTest`, `ReportSchedulerTest`, `ReportScheduleResourceTest`, `PanelAuthorizationTest`, `TenantIsolationTest`; migration and a scheduled Excel report verified on a MySQL copy |
 | P15-03 | Agency, client marketing, campaign and distribution dashboards | None | Missing | Depends on domains 2–6, 13 | Build with those domains | — |
-| P15-04 | Metric definitions and provenance | None | Missing | — | Metric registry | — |
+| P15-04 | Metric definitions and provenance | `Metric` registry (32 figures: what each counts, how it is worked out, which data source); `DataSource` with a freshness query per source (last lead, delivery, LMS update, spend import or sync, website event), limited to the clients a member can see; Reports → Metric definitions page; "as of" line with a link to the definitions on the Reports, Lead quality, Attribution, Cost per lead and Website analytics pages; lead report column names are checked against the registry | Complete and verified | Marketing, distribution and client-overview figures are added with those dashboards (Phase 11b) | Keep | `MetricDefinitionsTest`, `DataFreshnessTest` |
 | P16-01 | Proposals, contracts, retainers, invoices, payments, expenses, tax | None | Missing | — | Finance module | — |
 | P16-02 | Profitability, utilisation, time tracking | None | Missing | — | Resource module | — |
 | P17-01 | Provider-independent AI layer with tenant-scoped data and human review | None | Missing | Needs an AI provider decision and key | AI gateway interface | — |

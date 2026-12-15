@@ -96,4 +96,8 @@
             </x-filament::section>
         @endforeach
     @endif
+
+    @isset($provenance)
+        <x-report-provenance :sources="$provenance" />
+    @endisset
 </x-filament-panels::page>

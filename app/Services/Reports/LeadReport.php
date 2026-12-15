@@ -11,13 +11,14 @@ use App\Models\LeadSource;
 use App\Models\LoanProduct;
 use App\Models\OutboundDelivery;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Lead volume, distribution and LMS progress figures for the dashboard and
- * the reports page. Every figure counts leads by the date FynnHub received
- * them, so stages are comparable within one date range.
+ * the reports page. Every figure counts leads by the day FynnHub received
+ * them (organization timezone), so stages are comparable within one range.
  */
 class LeadReport
 {
@@ -48,7 +49,7 @@ class LeadReport
     public function leads(ReportFilters $filters): Builder
     {
         return Lead::query()
-            ->whereBetween('received_at', [$filters->from, $filters->until])
+            ->whereBetween('received_at', $filters->between())
             ->when($filters->sourceId, fn (Builder $query, int $id): Builder => $query->where('lead_source_id', $id))
             ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('loan_product_id', $id));
     }
@@ -97,17 +98,26 @@ class LeadReport
     }
 
     /**
-     * Leads received per day, with every day in the range present.
+     * Leads received per day of the organization's calendar, with every day
+     * in the range present. Counted per UTC minute in SQL (portable, and
+     * every timezone offset is whole minutes), then moved to local days.
      *
      * @return array<string, int>
      */
     public function daily(ReportFilters $filters): array
     {
-        $counts = $this->leads($filters)
-            ->selectRaw('DATE(received_at) as day, COUNT(*) as total')
-            ->groupBy('day')
+        $perMinute = $this->leads($filters)
+            ->selectRaw('SUBSTR(received_at, 1, 16) as minute, COUNT(*) as total')
+            ->groupBy('minute')
             ->toBase()
-            ->pluck('total', 'day');
+            ->pluck('total', 'minute');
+
+        $counts = [];
+
+        foreach ($perMinute as $minute => $total) {
+            $day = CarbonImmutable::createFromFormat('Y-m-d H:i', (string) $minute, 'UTC')->setTimezone($filters->from->getTimezone())->toDateString();
+            $counts[$day] = ($counts[$day] ?? 0) + (int) $total;
+        }
 
         $days = [];
 
@@ -129,7 +139,7 @@ class LeadReport
         $waiting = [DeliveryStatus::Pending->value, DeliveryStatus::Sending->value, DeliveryStatus::Retrying->value];
 
         return OutboundDelivery::query()
-            ->whereBetween('created_at', [$filters->from, $filters->until])
+            ->whereBetween('created_at', $filters->between())
             ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
             ->selectRaw('target, COUNT(*) as total')
             ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as delivered', $done)

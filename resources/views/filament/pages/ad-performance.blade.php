@@ -63,4 +63,8 @@
             </div>
         @endif
     </x-filament::section>
+
+    @isset($provenance)
+        <x-report-provenance :sources="$provenance" />
+    @endisset
 </x-filament-panels::page>

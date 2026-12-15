@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AdPlatform;
+use App\Enums\DataSource;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
@@ -10,6 +11,7 @@ use App\Services\Ads\AdPerformanceReport;
 use App\Services\Audit\AuditLogger;
 use App\Services\Platform\Entitlements;
 use App\Services\Reports\CsvExport;
+use App\Services\Reports\DataFreshness;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -100,6 +102,7 @@ class AdPerformance extends Page
         $campaigns = $this->campaigns();
 
         return [
+            'provenance' => app(DataFreshness::class)->describe([DataSource::AdSpend, DataSource::Leads, DataSource::LmsProgress]),
             'campaigns' => $campaigns,
             'totals' => app(AdPerformanceReport::class)->totals($campaigns),
             'period' => $this->from()->format('d M Y').' – '.$this->until()->format('d M Y'),

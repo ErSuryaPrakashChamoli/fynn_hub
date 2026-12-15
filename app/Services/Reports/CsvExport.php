@@ -16,17 +16,31 @@ class CsvExport
      */
     public function download(string $filename, array $headers, iterable $rows): StreamedResponse
     {
-        return response()->streamDownload(function () use ($headers, $rows): void {
-            $output = fopen('php://output', 'w');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, $headers, escape: '');
+        return response()->streamDownload(
+            fn () => $this->write('php://output', $headers, $rows),
+            $filename,
+            ['Content-Type' => 'text/csv; charset=UTF-8'],
+        );
+    }
 
-            foreach ($rows as $row) {
-                fputcsv($output, array_map(self::cell(...), array_values($row)), escape: '');
-            }
+    /**
+     * Write the rows to a file or stream (UTF-8 with a byte order mark, so
+     * spreadsheet programs read Indian names correctly).
+     *
+     * @param  list<string>  $headers
+     * @param  iterable<array<int|string, mixed>>  $rows
+     */
+    public function write(string $path, array $headers, iterable $rows): void
+    {
+        $output = fopen($path, 'w');
+        fwrite($output, "\xEF\xBB\xBF");
+        fputcsv($output, $headers, escape: '');
 
-            fclose($output);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        foreach ($rows as $row) {
+            fputcsv($output, array_map(self::cell(...), array_values($row)), escape: '');
+        }
+
+        fclose($output);
     }
 
     public static function cell(mixed $value): string
