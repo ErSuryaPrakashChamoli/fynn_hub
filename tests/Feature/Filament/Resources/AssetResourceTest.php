@@ -57,6 +57,27 @@ it('uploads an asset into a collection and serves it once clean', function () {
         ->assertFileDownloaded('festive.png');
 });
 
+it('takes files up to the configured asset size, beyond the browser upload default', function () {
+    $this->actingAs($this->manager);
+
+    Livewire::test(CreateAsset::class)
+        ->fillForm([
+            'workspace_id' => $this->workspace->id,
+            'file' => UploadedFile::fake()->createWithContent('launch-film.mp4', str_repeat("\0", 13 * 1024 * 1024)),
+            'title' => 'Launch film',
+            'rights' => 'owned',
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Asset::query()->sole()->currentVersion->original_name)->toBe('launch-film.mp4');
+
+    Livewire::test(CreateAsset::class)
+        ->fillForm(['file' => UploadedFile::fake()->create('too-long.mp4', 102_401, 'video/mp4')])
+        ->call('create')
+        ->assertHasFormErrors(['file']);
+});
+
 it('keeps a quarantined asset from being downloaded', function () {
     $asset = Asset::factory()->withVersion(AssetScanStatus::Pending)->create(['workspace_id' => $this->workspace->id]);
     $this->actingAs($this->manager);

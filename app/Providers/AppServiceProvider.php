@@ -14,6 +14,7 @@ use App\Services\Lms\LmsClient;
 use App\Services\Lms\TenantLmsClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -51,6 +52,45 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerPermissionGates();
         $this->registerRateLimiters();
+        $this->allowConfiguredUploadSizes();
+        self::trustConfiguredProxies();
+    }
+
+    /**
+     * Believes X-Forwarded-For and the other forwarded headers only from the
+     * load balancer or proxy addresses in `fynnhub.security.trusted_proxies`,
+     * so rate limits and API address allow-lists see the client's address.
+     */
+    public static function trustConfiguredProxies(): void
+    {
+        $proxies = trim((string) config('fynnhub.security.trusted_proxies'));
+
+        if ($proxies === '') {
+            return;
+        }
+
+        TrustProxies::at($proxies === '*' ? '*' : array_values(array_filter(array_map(trim(...), explode(',', $proxies)))));
+    }
+
+    /**
+     * Livewire stores every browser upload before the form sees it and
+     * refuses anything over 12 MB by default. Each upload field keeps its own
+     * limit, so the temporary upload allows the largest of them, with time
+     * for a large file on a slow connection.
+     */
+    private function allowConfiguredUploadSizes(): void
+    {
+        $largestKilobytes = max(array_map(intval(...), [
+            config('fynnhub.assets.max_asset_kilobytes'),
+            config('fynnhub.clients.max_document_kilobytes'),
+            config('fynnhub.finance.max_receipt_kilobytes'),
+            config('fynnhub.imports.max_file_kilobytes'),
+        ]));
+
+        config([
+            'livewire.temporary_file_upload.rules' => ['required', 'file', 'max:'.$largestKilobytes],
+            'livewire.temporary_file_upload.max_upload_time' => 30,
+        ]);
     }
 
     /**

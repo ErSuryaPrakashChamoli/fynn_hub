@@ -158,12 +158,12 @@ Baseline: commit `ddc3a9a`, 2026-12-14. Last updated: Phase 12b (proposals and e
 | ID | Requirement | Existing implementation | Status | Gap | Required action | Test evidence |
 |---|---|---|---|---|---|---|
 | P18-01 | Webhook signature validation | Meta `X-Hub-Signature-256`; FLI HMAC | Complete and verified | — | Keep | `MetaWebhookControllerTest` |
-| P18-02 | Rate limiting | API and webhook limiters | Complete and verified | — | Keep | API tests |
+| P18-02 | Rate limiting | API and webhook limiters, per client address; behind a proxy the address comes from `FLI_TRUSTED_PROXIES` (DEF-18) | Complete and verified | — | Keep | API tests, `TrustedProxiesTest` |
 | P18-03 | Secret and token encryption | Encrypted casts for tokens and PII | Complete and verified | — | Keep | — |
 | P18-04 | Dependency vulnerabilities | 7 advisories at baseline | Complete and verified | — | Patched to Laravel 13.46 / Guzzle 8.7 | `composer audit` clean |
 | P18-05 | Test safety (never touch a real database) | None | Complete and verified | — | Guard in `tests/TestCase.php` | Guard verified manually against a file database |
 | P18-07 | Tenant-supplied URLs cannot reach internal hosts (SSRF) | `OutboundUrlGuard` at save and at call time, no redirects followed | Complete and verified | — | Keep | `OutboundUrlGuardTest`, `IntegrationConnectionResourceTest` |
 | P18-06 | Data export / deletion workflows | Retention pruning command | Partially complete | No subject export/erasure | Build per tenant | — |
-| P19-01 | CI pipeline | None | Missing | — | Test + Pint workflow | — |
+| P19-01 | CI pipeline | `.github/workflows/ci.yml`: Pint, `composer audit`, the PHP suite on SQLite, the snippet tests, and every migration forward, back and forward on MySQL 8.4 | Implemented; each step verified on this machine (the suite with an environment built from `.env.example` only; the migrations on an empty MySQL 8.4 database) | Not yet run on GitHub: it runs on the next push | Keep | The workflow itself |
 | P19-02 | Production hosting, domain, TLS, workers, scheduler, backups, monitoring | None | Blocked by external dependency | No server, domain or credentials provided | Deployment kit + runbook; execute when hosting exists | — |
-| P19-03 | Deployment and rollback documentation | None | Missing | — | `docs/operations/DEPLOYMENT.md` | — |
+| P19-03 | Deployment and rollback documentation | `docs/DEPLOYMENT.md`: components, settings, layout, web server, first deployment, releases, Meta, workers and scheduler, rollback, backups and restore tests, post-deployment checks, monitoring | Complete | Not yet carried out on a server (H1) | Follow it at go-live (Phase 15) | — |

@@ -377,6 +377,11 @@ return [
     'security' => [
         // Require every panel user to set up app-based MFA. Recommended in production.
         'require_mfa' => (bool) env('FYNNHUB_REQUIRE_MFA', false),
+
+        // Load balancer or proxy addresses whose X-Forwarded-* headers are
+        // believed: comma-separated addresses or CIDR ranges, or "*" for any.
+        // Empty believes none, so requests are seen from the proxy itself.
+        'trusted_proxies' => env('FLI_TRUSTED_PROXIES'),
     ],
 
     /*
