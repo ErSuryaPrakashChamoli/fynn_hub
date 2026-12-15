@@ -32,6 +32,7 @@ use App\Models\Contact;
 use App\Models\ContentItem;
 use App\Models\Deliverable;
 use App\Models\DistributionDecision;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadImport;
 use App\Models\LeadSource;
@@ -58,6 +59,7 @@ use App\Services\Content\ContentWorkflow;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
+use App\Services\Finance\Invoicing;
 use App\Services\Imports\LeadImportManager;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Marketing\AudienceResolver;
@@ -463,4 +465,24 @@ it('keeps another organization\'s brands, routing and messages off the report da
     $this->actingAs($member)->get(route('filament.admin.pages.clients-overview', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign brand');
     $this->actingAs($member)->get(route('filament.admin.pages.lead-routing', ['tenant' => $this->organization]))->assertOk()->assertSee('No routing decisions in this period.')->assertDontSee('Foreign employee');
     $this->actingAs($member)->get(route('filament.admin.pages.marketing-performance', ['tenant' => $this->organization]))->assertOk()->assertSee('No campaign messages in this period.')->assertDontSee('Foreign campaign');
+});
+
+it('keeps invoices, and their numbering, within each organization', function () {
+    $billing = ['legal_name' => 'Seller', 'address' => 'Pune', 'tax_mode' => 'none', 'invoice_prefix' => 'INV', 'payment_terms_days' => 15];
+    $this->organization->forceFill(['settings' => ['billing' => $billing]])->save();
+    $this->other->forceFill(['settings' => ['billing' => $billing]])->save();
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, function (): Invoice {
+        $invoicing = app(Invoicing::class);
+        $invoicing->issue($invoicing->recalculate(Invoice::factory()->withLine()->create()), 15);
+
+        return $invoicing->issue($invoicing->recalculate(Invoice::factory()->withLine()->create()), 15);
+    });
+    $ours = app(Invoicing::class)->issue(app(Invoicing::class)->recalculate(Invoice::factory()->withLine()->create()), 15);
+
+    expect($foreign->number)->toBe('INV/'.now()->format('Y').'/0002')
+        ->and($ours->number)->toBe('INV/'.now()->format('Y').'/0001');
+
+    $this->actingAs($member)->get(route('filament.admin.resources.invoices.index', ['tenant' => $this->organization]))->assertOk()->assertSee($ours->number)->assertDontSee('/0002');
+    $this->actingAs($member)->get(route('filament.admin.resources.invoices.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
 });

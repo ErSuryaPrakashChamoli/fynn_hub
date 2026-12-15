@@ -7,6 +7,7 @@ use App\Models\ApiClient;
 use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\InboundMessage;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
@@ -60,6 +61,7 @@ dataset('panel pages', [
     'clients overview' => ['filament.admin.pages.clients-overview', Permission::ViewReports],
     'lead routing' => ['filament.admin.pages.lead-routing', Permission::ViewDeliveries],
     'campaigns and workflows' => ['filament.admin.pages.marketing-performance', Permission::ViewMarketing],
+    'billing settings' => ['filament.admin.pages.billing-settings', Permission::ManageFinance],
 ]);
 
 it('opens a page only for roles granted its permissions', function (string $route, Permission|array $permissions) {
@@ -125,6 +127,9 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.workflows.create'),
         route('filament.admin.resources.report-schedules.edit', ['record' => ReportSchedule::factory()->create()]),
         route('filament.admin.resources.report-schedules.create'),
+        route('filament.admin.resources.invoices.view', ['record' => $draft = Invoice::factory()->withLine()->create()]),
+        route('filament.admin.resources.invoices.edit', ['record' => $draft]),
+        route('filament.admin.resources.invoices.create'),
     ];
 
     foreach ($urls as $url) {

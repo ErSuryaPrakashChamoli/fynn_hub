@@ -50,6 +50,8 @@ enum Permission: string implements HasLabel
     case ManageSocial = 'social.manage';
     case ViewMarketing = 'marketing.view';
     case ManageMarketing = 'marketing.manage';
+    case ViewFinance = 'finance.view';
+    case ManageFinance = 'finance.manage';
 
     /**
      * Permissions meant for an agency's client users only. Staff roles never

@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Filament\Resources\Invoices\Pages;
+
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentMethod;
+use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Filament\Support\DomainRules;
+use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Models\User;
+use App\Services\Finance\BillingProfile;
+use App\Services\Finance\Invoicing;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Number;
+
+/**
+ * @property Invoice $record
+ */
+class ViewInvoice extends ViewRecord
+{
+    protected static string $resource = InvoiceResource::class;
+
+    public function getTitle(): string
+    {
+        return 'Invoice '.$this->record->name;
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('issue')
+                ->label('Issue')
+                ->icon(Heroicon::OutlinedCheckBadge)
+                ->authorize('manage')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft)
+                ->modalDescription(fn (): string => 'Issuing numbers the invoice and fixes it: it can no longer change, only receive payments or be voided. Total: '.$this->money($this->record->total).'.')
+                ->schema([
+                    TextInput::make('due_in_days')
+                        ->label('Due in (days)')
+                        ->integer()
+                        ->minValue(0)
+                        ->maxValue(365)
+                        ->required()
+                        ->default(fn (): int => BillingProfile::for(TenantContext::organization())->paymentTermsDays),
+                ])
+                ->action(function (array $data): void {
+                    $invoice = DomainRules::attempt(fn (): Invoice => app(Invoicing::class)->issue($this->record, (int) $data['due_in_days'], $this->user()));
+                    $this->refreshRecord();
+                    Notification::make()->title('Invoice '.$invoice->number.' issued')->success()->send();
+                }),
+            Action::make('recordPayment')
+                ->label('Record payment')
+                ->icon(Heroicon::OutlinedBanknotes)
+                ->authorize('manage')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Issued)
+                ->schema([
+                    TextInput::make('amount')->numeric()->required()->minValue(0.01)->step(0.01)->default(fn (): float => $this->record->balance()),
+                    DatePicker::make('received_on')->label('Received on')->required()->default(fn (): string => CarbonImmutable::today(TenantContext::timezone())->toDateString()),
+                    Select::make('method')->options(PaymentMethod::class)->required()->default(PaymentMethod::BankTransfer->value),
+                    TextInput::make('reference')->maxLength(100)->placeholder('UTR, cheque number…'),
+                    Textarea::make('notes')->rows(2)->maxLength(500),
+                ])
+                ->action(function (array $data): void {
+                    $method = $data['method'] instanceof PaymentMethod ? $data['method'] : PaymentMethod::from((string) $data['method']);
+                    DomainRules::attempt(fn (): InvoicePayment => app(Invoicing::class)->recordPayment(
+                        $this->record,
+                        $data['amount'],
+                        CarbonImmutable::parse(substr((string) $data['received_on'], 0, 10), TenantContext::timezone()),
+                        $method,
+                        $data['reference'] ?? null,
+                        $data['notes'] ?? null,
+                        $this->user(),
+                    ));
+                    $this->refreshRecord();
+                    Notification::make()->title($this->record->status === InvoiceStatus::Paid ? 'Payment recorded: the invoice is paid' : 'Payment recorded')->success()->send();
+                }),
+            Action::make('send')
+                ->label('Send to client')
+                ->icon(Heroicon::OutlinedPaperAirplane)
+                ->color('gray')
+                ->authorize('manage')
+                ->visible(fn (): bool => in_array($this->record->status, [InvoiceStatus::Issued, InvoiceStatus::Paid], true))
+                ->modalDescription(fn (): string => $this->recipientsDescription())
+                ->schema([
+                    TagsInput::make('addresses')
+                        ->label('Also send to')
+                        ->placeholder('accounts@client.example')
+                        ->nestedRecursiveRules(['email:rfc', 'max:254'])
+                        ->rules(['array', 'max:10']),
+                ])
+                ->action(function (array $data): void {
+                    $count = DomainRules::attempt(fn (): int => app(Invoicing::class)->send($this->record, array_values((array) ($data['addresses'] ?? [])), $this->user()));
+                    Notification::make()->title("Invoice sent to {$count} recipient(s)")->success()->send();
+                }),
+            Action::make('void')
+                ->label('Void')
+                ->icon(Heroicon::OutlinedNoSymbol)
+                ->color('danger')
+                ->authorize('manage')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Issued && Invoice::toMinor($this->record->amount_paid) === 0)
+                ->modalDescription('The invoice stays on record with its number, marked void. Issue a new invoice if the client still owes money.')
+                ->schema([
+                    Textarea::make('reason')->required()->maxLength(500),
+                ])
+                ->action(function (array $data): void {
+                    DomainRules::attempt(fn (): Invoice => app(Invoicing::class)->void($this->record, (string) $data['reason'], $this->user()));
+                    $this->refreshRecord();
+                    Notification::make()->title('Invoice voided')->success()->send();
+                }),
+            Action::make('print')
+                ->label('Print or save as PDF')
+                ->icon(Heroicon::OutlinedPrinter)
+                ->color('gray')
+                ->alpineClickHandler('window.print()'),
+            EditAction::make()->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft),
+            DeleteAction::make()->label('Delete draft')->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft),
+        ];
+    }
+
+    private function recipientsDescription(): string
+    {
+        $users = app(Invoicing::class)->clientUsers($this->record);
+
+        return $users->isEmpty()
+            ? 'The client has no portal users. Add the addresses to send the invoice to.'
+            : 'Sent to the client\'s portal users ('.$users->pluck('name')->implode(', ').') and any addresses you add.';
+    }
+
+    private function money(mixed $amount): string
+    {
+        return Number::currency((float) $amount, $this->record->currency, 'en_IN');
+    }
+
+    private function refreshRecord(): void
+    {
+        $this->record->refresh();
+    }
+
+    private function user(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
+    }
+}

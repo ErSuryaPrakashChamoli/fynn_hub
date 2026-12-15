@@ -26,6 +26,7 @@ enum Feature: string implements HasLabel
     case Seo = 'seo';
     case WebsiteAnalytics = 'website_analytics';
     case MarketingAutomation = 'marketing_automation';
+    case Finance = 'finance';
 
     public function getLabel(): string
     {
@@ -46,6 +47,7 @@ enum Feature: string implements HasLabel
             self::Seo => 'SEO projects, rankings and audits',
             self::WebsiteAnalytics => 'Website analytics, funnels and A/B tests',
             self::MarketingAutomation => 'Campaigns, templates and audiences',
+            self::Finance => 'Invoices, payments and finance',
         };
     }
 }
