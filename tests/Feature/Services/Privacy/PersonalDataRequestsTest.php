@@ -23,6 +23,7 @@ use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
+use App\Services\Marketing\LinkTracker;
 use App\Services\Privacy\PersonalDataRequests;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -58,10 +59,13 @@ function pendingWorkFor(Lead $lead): array
         'purpose' => MessagePurpose::Marketing, 'status' => $status, 'recipient' => 'riya@example.com', 'sent_at' => $status === MarketingMessageStatus::Sent ? now() : null,
     ]);
 
+    $sent = $message(MarketingMessageStatus::Sent);
+    app(LinkTracker::class)->record($sent, 'https://fynnedge.example/offer?name=riya');
+
     return [
         'delivered' => OutboundDelivery::factory()->create(['lead_id' => $lead->id, 'status' => DeliveryStatus::Delivered, 'payload' => ['data' => ['name' => 'Riya Sen']]]),
         'pending' => OutboundDelivery::factory()->create(['lead_id' => $lead->id, 'status' => DeliveryStatus::Retrying, 'payload' => ['data' => ['name' => 'Riya Sen']], 'next_attempt_at' => now()->addMinute()]),
-        'sent' => $message(MarketingMessageStatus::Sent),
+        'sent' => $sent,
         'queued' => $message(MarketingMessageStatus::Queued),
         'run' => WorkflowRun::query()->create(['workspace_id' => $lead->workspace_id, 'workflow_id' => Workflow::factory()->create()->id, 'lead_id' => $lead->id, 'status' => WorkflowRunStatus::Active, 'step' => 0, 'next_run_at' => now()->addDay(), 'started_at' => now()]),
         'pool' => LeadPoolEntry::query()->create(['lead_id' => $lead->id, 'pool' => 'open_pool', 'status' => PoolEntryStatus::Open, 'opened_at' => now(), 'expires_at' => now()->addHour()]),
@@ -96,7 +100,8 @@ it('erases everything that identifies the person, keeping their leads and stoppi
         ->and(ConsentRecord::query()->sole())->evidence->toBeNull()->wording->not->toBeNull()
         ->and($work['delivered']->fresh())->status->toBe(DeliveryStatus::Delivered)->payload->toBeNull()
         ->and($work['pending']->fresh())->status->toBe(DeliveryStatus::Cancelled)->payload->toBeNull()->next_attempt_at->toBeNull()
-        ->and($work['sent']->fresh())->status->toBe(MarketingMessageStatus::Sent)->recipient->toBeNull()
+        ->and($work['sent']->fresh())->status->toBe(MarketingMessageStatus::Sent)->recipient->toBeNull()->first_clicked_at->not->toBeNull()
+        ->and($work['sent']->clicks()->sole()->url)->toBe('')
         ->and($work['queued']->fresh())->status->toBe(MarketingMessageStatus::Skipped)->skip_reason->toBe(SkipReason::Cancelled)
         ->and($work['run']->fresh())->status->toBe(WorkflowRunStatus::Stopped)->next_run_at->toBeNull()->end_reason->toBe('Personal data erased')
         ->and($work['pool']->fresh()->status)->toBe(PoolEntryStatus::Withdrawn)
@@ -146,5 +151,6 @@ it('exports everything held about the person, and records the export', function 
         ->and($export['enquiries'][0]['history'][0])->toMatchArray(['what' => 'Called', 'note' => 'Riya asked for a call after 6'])
         ->and($export['consents'][0])->toMatchArray(['purpose' => 'lead_contact', 'status' => 'granted', 'wording' => 'I agree to be contacted about my loan enquiry.'])
         ->and(collect($export['messages'])->pluck('to')->all())->toBe(['riya@example.com', 'riya@example.com'])
+        ->and(collect($export['messages'])->pluck('links_followed.*.link')->all())->toBe([['https://fynnedge.example/offer?name=riya'], []])
         ->and(AuditLog::query()->where('action', 'contact.data_exported')->sole())->user_id->toBe($this->owner->id);
 });

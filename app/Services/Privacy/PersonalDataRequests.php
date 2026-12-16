@@ -17,6 +17,7 @@ use App\Models\LeadImportRow;
 use App\Models\LeadPoolEntry;
 use App\Models\LeadStatusChange;
 use App\Models\LeadSubmission;
+use App\Models\MarketingClick;
 use App\Models\MarketingMessage;
 use App\Models\OutboundDelivery;
 use App\Models\User;
@@ -111,6 +112,7 @@ class PersonalDataRequests
                 ])->values()->all(),
             'messages' => MarketingMessage::query()
                 ->where('contact_id', $contact->getKey())
+                ->with(['clicks' => fn ($query) => $query->orderBy('clicked_at')])
                 ->orderBy('id')
                 ->get()
                 ->map(fn (MarketingMessage $message): array => [
@@ -119,6 +121,10 @@ class PersonalDataRequests
                     'to' => $message->recipient,
                     'status' => $message->status->value,
                     'sent_at' => $message->sent_at?->toIso8601String(),
+                    'links_followed' => $message->clicks->map(fn (MarketingClick $click): array => [
+                        'link' => $click->url,
+                        'at' => $click->clicked_at->toIso8601String(),
+                    ])->values()->all(),
                 ])->values()->all(),
         ];
 
@@ -191,6 +197,9 @@ class PersonalDataRequests
                 ->where('status', MarketingMessageStatus::Queued)
                 ->update(['status' => MarketingMessageStatus::Skipped, 'skip_reason' => SkipReason::Cancelled]);
             MarketingMessage::query()->where('contact_id', $locked->getKey())->update(['recipient' => null]);
+            MarketingClick::query()
+                ->whereIn('marketing_message_id', MarketingMessage::query()->where('contact_id', $locked->getKey())->select('id'))
+                ->update(['url' => '']);
 
             $workflowsStopped = WorkflowRun::query()
                 ->whereIn('lead_id', $leadIds)
