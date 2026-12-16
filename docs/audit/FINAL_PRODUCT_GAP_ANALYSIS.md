@@ -49,7 +49,7 @@ controlled-launch scope is built and tested.
 | GA4, Search Console, Tag Manager, Meta CAPI, Google Ads conversions | P8-02 | Owner (C1), then Dev | M each |
 | SMS (DLT) and WhatsApp Business sending | P9-01 | Owner chooses providers (C1), then Dev | M each |
 | Bounce and complaint handling | P9-04 | Dev once the mail provider is known | S–M |
-| Overdue review-response alert | P10-02 | Dev | S |
+| Hashtag and competitor monitoring | P10-02 | Owner chooses a provider (C1), then Dev | M (overdue-response alert done 2026-12-16) |
 | Creator profiles, briefs, approval files | P11-02 | Dev | S |
 | Meta, Google lead intake live | P12-03, P12-05 | Owner (M1, G1) | — |
 | Fynn-ON LMS live (delivery, events, eligibility, capacity, assignment) | P13-09, P14-01–P14-05 | LMS team (L1–L8) | ≈ 19.5 dev-days on the LMS side for L1–L5 |

@@ -16,6 +16,7 @@ Schedule::command('fynnhub:workflows-run')->everyMinute()->withoutOverlapping()-
 Schedule::command('fynnhub:reports-send')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();
+Schedule::command('fynnhub:reputation-overdue')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:plan-deliverables')->monthlyOn(1, '06:00')->timezone('Asia/Kolkata')->onOneServer();

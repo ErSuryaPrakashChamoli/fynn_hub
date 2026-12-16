@@ -64,7 +64,7 @@ too, as it has not been carried out on a server.
 | 12 | Website marketing and conversion tracking | P8-01–P8-04 | Implemented but not live-verified; P8-02 blocked; P8-04 partially implemented | Snippet not installed (W6); GA4, Tag Manager, conversions APIs (C1) |
 | 13 | Email, SMS and WhatsApp marketing | P9-01, P9-03, P9-04 | Partially implemented | Email works; SMS and WhatsApp need provider accounts (C1); bounces need the mail provider |
 | 14 | Marketing automation | P9-02, P9-04 | Complete and verified (engine) | Triggers beyond lead events |
-| 15 | Reputation and review management | P10-01, P10-02 | Complete and verified (core) | Overdue-response alert; monitoring needs provider data |
+| 15 | Reputation and review management | P10-01, P10-02 | Complete and verified (core, with the overdue-response alert since 2026-12-16) | Hashtag and competitor monitoring need provider data (C1) |
 | 16 | Influencer and creator management | P11-01, P11-02 | Complete and verified (core) | Several profiles per creator, briefs, approval files |
 | 17 | Lead acquisition | P12-01–P12-06 | Website, partner API, CSV/Excel and manual entry: complete and verified. Meta and Google: not live-verified | M1, G1, W1–W3 |
 | 18 | Lead intelligence and attribution | P12-07–P12-14 | Complete and verified | Website consent field (W5) |
@@ -114,6 +114,10 @@ too, as it has not been carried out on a server.
   are now flagged after saving and in the policy list, naming the policy
   applied. A manual assignment request, which overrides the policy, now
   needs a reason, kept with the decision and in the audit log.
+- **Overdue review responses escalate.** An hourly check alerts the
+  organisation when a review or mention response becomes overdue, as a
+  critical alert while a negative one waits, and clears the alert once all
+  are answered. Before, overdue responses were only counted.
 - **Tracker corrections.** P5-01 no longer lists website, email and WhatsApp
   as social platforms. P3-02 points to the new P3-06 for terms that are
   recorded but not acted upon.
