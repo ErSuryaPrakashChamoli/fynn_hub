@@ -1,8 +1,13 @@
 <?php
 
 use App\Enums\AssetScanStatus;
+use App\Enums\OperatingMode;
 use App\Enums\Plan;
 use App\Enums\UserRole;
+use App\Filament\Resources\AdAccounts\Pages\ListAdAccounts;
+use App\Filament\Resources\ContentItems\Pages\ListContentItems;
+use App\Filament\Resources\SeoProjects\Pages\ListSeoProjects;
+use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
 use App\Filament\Resources\Workspaces\Pages\ManageWorkspaces;
 use App\Filament\Resources\Workspaces\Pages\ViewWorkspace;
 use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
@@ -19,6 +24,7 @@ use App\Models\Workspace;
 use App\Services\Clients\ClientOnboarding;
 use App\Services\Content\Scanning\ScanResult;
 use Filament\Actions\Testing\TestAction;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -158,3 +164,16 @@ it('renders every tab of a client with data in it', function () {
             ->assertCountTableRecords($workspace->{(new ReflectionProperty($relationManager, 'relationship'))->getValue()}()->count());
     }
 });
+
+it('names a workspace after the operating mode in content, social, ads and SEO', function (string $page) {
+    Livewire::test($page)->assertTableColumnExists('workspace.name', fn (TextColumn $column): bool => $column->getLabel() === 'Brand');
+
+    $this->organization->update(['operating_mode' => OperatingMode::Agency]);
+
+    Livewire::test($page)->assertTableColumnExists('workspace.name', fn (TextColumn $column): bool => $column->getLabel() === 'Client');
+})->with([
+    'content' => ListContentItems::class,
+    'social accounts' => ListSocialAccounts::class,
+    'ad accounts' => ListAdAccounts::class,
+    'SEO projects' => ListSeoProjects::class,
+]);

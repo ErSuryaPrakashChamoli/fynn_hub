@@ -3,11 +3,14 @@
 use App\Http\Controllers\Finance\ProposalResponseController;
 use App\Http\Controllers\Marketing\UnsubscribeController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+/*
+| FynnHub has no public home page: visitors go to the panel, which asks
+| guests to sign in and takes members to their organization.
+*/
+Route::get('/', fn (): RedirectResponse => redirect()->route('filament.admin.tenant'))->name('home');
 
 /*
 | Unsubscribe links in marketing messages: signed, public, and open to

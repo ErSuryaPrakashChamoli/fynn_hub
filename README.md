@@ -1,58 +1,73 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# FynnHub (FynnEdge Lead Intelligence)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+FynnHub is a multi-tenant platform for marketing agencies and businesses that
+run on leads. It receives enquiries from websites, Meta Lead Ads, Google Ads
+lead forms, partners and imports. It checks, scores and deduplicates them,
+then routes them to the FYNN-ON loan management system (LMS) and follows them
+to a sale. Around the leads it runs the agency's work:
 
-## About Laravel
+- clients, services and deliverables
+- content and social publishing
+- ad spend, SEO and website analytics
+- email campaigns and workflows
+- creator campaigns, and reviews with AI-suggested replies
+- reports, invoices, credit notes and profitability
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Status:** built and tested, not yet deployed. Going live waits on the
+external items listed in
+[docs/audit/PENDING_AND_DEFECTS.md](docs/audit/PENDING_AND_DEFECTS.md).
+These include hosting, LMS and website changes, Meta App Review, and provider
+accounts.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Stack
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- Laravel 13 on PHP 8.5, with MySQL 8.4 in production
+- Redis queues, run by Horizon
+- Filament 5 admin panel at `/admin`. Each organization is a tenant, and its
+  workspaces are its clients or brands.
+- Pest for the PHP tests
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Local setup
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer setup     # dependencies, .env from .env.example, app key, migrations, front-end build
+php artisan db:seed
+composer dev       # web server, Horizon, logs and Vite together
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The seeder creates the first platform administrator from `ADMIN_NAME`,
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`. If no password is set, it prints
+a generated one. The seeder also adds the default organization's lead
+sources, loan products and LMS status mappings. Sign in at `/admin`.
 
-## Contributing
+The local LMS and website are simulated. To post traffic as they would, use
+`php artisan fynnhub:simulate-website-lead` and
+`php artisan fynnhub:simulate-lms-events`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Tests
 
-## Code of Conduct
+```bash
+composer test                 # the Pest suite on in-memory SQLite (clears the config cache first)
+npm run test:js               # the website analytics snippet
+DB_CONNECTION=mysql DB_DATABASE=<scratch database> php tests/Concurrency/run.php
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+The concurrency suite races eight processes per scenario on real MySQL row
+locks. Point it at a scratch database, never at one holding data.
 
-## Security Vulnerabilities
+> [!WARNING]
+> Always run `php artisan config:clear` before running tests by any other
+> route. A cached config makes the tests use the configured database instead
+> of SQLite, and `tests/TestCase.php` refuses to run in that state.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Documentation
 
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Document | What it covers |
+| --- | --- |
+| [docs/architecture/FINAL_TARGET_ARCHITECTURE.md](docs/architecture/FINAL_TARGET_ARCHITECTURE.md) | Target architecture and tenancy model |
+| [docs/development/IMPLEMENTATION_PLAN.md](docs/development/IMPLEMENTATION_PLAN.md) | Phases, their state and design decisions |
+| [docs/audit/ROADMAP_TRACEABILITY_MATRIX.md](docs/audit/ROADMAP_TRACEABILITY_MATRIX.md) | Every requirement with its status and the tests that verify it |
+| [docs/audit/PENDING_AND_DEFECTS.md](docs/audit/PENDING_AND_DEFECTS.md) | Defects, unbuilt scope and external dependencies |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Servers, settings, releases, rollback, backups and monitoring |
+| [docs/api/openapi.yaml](docs/api/openapi.yaml) | The v1 API for the website, the LMS and partners |
+| [docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md](docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md) | What the LMS and the website must build to connect |

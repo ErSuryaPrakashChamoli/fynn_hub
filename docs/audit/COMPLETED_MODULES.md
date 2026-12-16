@@ -19,5 +19,5 @@ These modules existed at the baseline (`ddc3a9a`) and are kept. "Verified" means
 | Admin panel and access | Filament panel, 6 roles, 19 permissions, 17 policies, MFA, audit log, user management | `PanelAuthorizationTest.php`, `UserResourceTest.php`, `AdminPanelProviderTest.php` | Global roles, no invitations |
 | API client management | Issue keys and signing secrets, rotate secrets, abilities, IP allow-list, revoke | `ApiClientResourceTest.php` | — |
 | Inbound and outbound consoles | Inspect, replay (safeguarded) and retry messages and deliveries | `InboundMessageResourceTest.php`, `OutboundDeliveryResourceTest.php` | — |
-| Data retention | `fynnhub:prune` for logs and expired idempotency records | — (no test) | Unverified |
+| Data retention | `fynnhub:prune`, daily across every organization: bodies and headers of processed or rejected requests after 90 days (the stored response and idempotency key stay, so a repeated key is still answered), HTTP call logs and health checks after 30 days, resolved alerts after 180 days, website events after 400 days | `RetentionTest.php`, `WebsiteResourcesTest.php` | Lead, contact and audit records are kept; erasure is per person (P18-06) |
 | OpenAPI contract | `docs/api/openapi.yaml` for v1 | — | Must gain tenant notes |

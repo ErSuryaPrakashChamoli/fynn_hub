@@ -117,7 +117,8 @@ it('does not open the contact details without a recorded reveal', function () {
 
     Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
         ->mountAction('contactDetails')
-        ->assertActionNotMounted('contactDetails');
+        ->assertActionNotMounted()
+        ->assertDontSee('9876543210');
 });
 
 it('hides the reveal action from roles without the permission', function (UserRole $role) {

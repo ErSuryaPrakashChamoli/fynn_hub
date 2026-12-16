@@ -17,18 +17,24 @@ use Illuminate\Console\Command;
 #[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts and website events')]
 class PruneFynnHubData extends Command
 {
+    /**
+     * Retention applies to every organization at once, whatever tenant the
+     * process happens to be working as.
+     */
     public function handle(): int
     {
         $bodies = InboundMessage::query()
+            ->withoutGlobalScopes()
             ->whereNull('body_pruned_at')
             ->whereIn('status', [InboundStatus::Processed, InboundStatus::Rejected])
             ->where('received_at', '<', now()->subDays((int) config('fynnhub.retention.inbound_message_body_days')))
             ->update(['body' => null, 'headers' => null, 'body_pruned_at' => now()]);
 
         $logDays = (int) config('fynnhub.monitoring.http_log_retention_days');
-        $logs = HttpCallLog::query()->where('created_at', '<', now()->subDays($logDays))->delete();
-        $checks = IntegrationHealthCheck::query()->where('checked_at', '<', now()->subDays($logDays))->delete();
+        $logs = HttpCallLog::query()->withoutGlobalScopes()->where('created_at', '<', now()->subDays($logDays))->delete();
+        $checks = IntegrationHealthCheck::query()->withoutGlobalScopes()->where('checked_at', '<', now()->subDays($logDays))->delete();
         $alerts = Alert::query()
+            ->withoutGlobalScopes()
             ->where('status', AlertStatus::Resolved)
             ->where('resolved_at', '<', now()->subDays((int) config('fynnhub.retention.resolved_alert_days')))
             ->delete();
@@ -37,7 +43,7 @@ class PruneFynnHubData extends Command
         $cutoff = now()->subDays((int) config('fynnhub.retention.website_event_days'));
 
         do {
-            $deleted = WebsiteEvent::query()->where('occurred_at', '<', $cutoff)->limit(5000)->delete();
+            $deleted = WebsiteEvent::query()->withoutGlobalScopes()->where('occurred_at', '<', $cutoff)->limit(5000)->delete();
             $events += $deleted;
         } while ($deleted === 5000);
 
