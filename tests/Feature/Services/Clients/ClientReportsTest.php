@@ -1,0 +1,175 @@
+<?php
+
+use App\Enums\AiOutcome;
+use App\Enums\ClientReportStatus;
+use App\Enums\DistributionStatus;
+use App\Enums\LmsMilestone;
+use App\Models\AiUsage;
+use App\Models\AuditLog;
+use App\Models\ClientReport;
+use App\Models\Lead;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Ai\AiDraftFailed;
+use App\Services\Ai\AiReply;
+use App\Services\Clients\ClientReports;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Validation\ValidationException;
+
+uses(LazilyRefreshDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00', 'Asia/Kolkata'));
+    $this->manager = User::factory()->admin()->create();
+    $this->workspace = Workspace::factory()->create(['name' => 'Acme Homes']);
+});
+
+/**
+ * A lead of the given workspace received at a local time.
+ */
+function leadReceived(Workspace $workspace, string $at, array $attributes = []): Lead
+{
+    return Lead::factory()->create(['workspace_id' => $workspace->id, 'received_at' => CarbonImmutable::parse($at, 'Asia/Kolkata')->utc(), ...$attributes]);
+}
+
+it('prepares a draft with the client\'s figures for the month and the month before, frozen', function () {
+    leadReceived($this->workspace, '2026-11-03 10:00', ['distribution_status' => DistributionStatus::Delivered, 'lms_milestone' => LmsMilestone::Approved]);
+    leadReceived($this->workspace, '2026-11-30 23:30');
+    leadReceived($this->workspace, '2026-10-12 09:00');
+    leadReceived(Workspace::factory()->create(), '2026-11-10 09:00');
+
+    $report = app(ClientReports::class)->prepare($this->workspace, CarbonImmutable::parse('2026-11-20', 'Asia/Kolkata'), $this->manager);
+    leadReceived($this->workspace, '2026-11-15 09:00');
+
+    expect($report->fresh())
+        ->status->toBe(ClientReportStatus::Draft)
+        ->month->toDateString()->toBe('2026-11-01')
+        ->prepared_by_user_id->toBe($this->manager->id)
+        ->summary->toBeNull()
+        ->and($report->fresh()->figures['current'])->toMatchArray(['received' => 2, 'delivered' => 1, 'approved' => 1, 'disbursed' => 0])->not->toHaveKeys(['workspace', 'workspace_id'])
+        ->and($report->fresh()->figures['previous'])->toMatchArray(['received' => 1, 'delivered' => 0])
+        ->and($report->fresh()->figures['modules'])->toBe(['ads' => true, 'delivery' => true, 'social' => true, 'marketing' => true])
+        ->and(AuditLog::query()->where('action', 'client_report.prepared')->sole()->subject_id)->toBe($report->id);
+});
+
+it('takes the figures again for a draft', function () {
+    $report = app(ClientReports::class)->prepare($this->workspace, CarbonImmutable::parse('2026-12-01', 'Asia/Kolkata'), $this->manager);
+    leadReceived($this->workspace, '2026-12-14 10:00');
+    $this->travel(1)->hour();
+
+    app(ClientReports::class)->refreshFigures($report, $this->manager);
+
+    expect($report->fresh())
+        ->figures->current->received->toBe(1)
+        ->figures_at->toEqual(now()->startOfSecond());
+});
+
+it('refuses a month that has not started and a second report for the same month', function () {
+    $reports = app(ClientReports::class);
+    $reports->prepare($this->workspace, CarbonImmutable::parse('2026-11-01', 'Asia/Kolkata'), $this->manager);
+
+    expect(fn () => $reports->prepare($this->workspace, CarbonImmutable::parse('2027-01-01', 'Asia/Kolkata'), $this->manager))
+        ->toThrow(ValidationException::class, 'this month or an earlier one')
+        ->and(fn () => $reports->prepare($this->workspace, CarbonImmutable::parse('2026-11-28', 'Asia/Kolkata'), $this->manager))
+        ->toThrow(ValidationException::class, 'Acme Homes already has a report for November 2026.')
+        ->and(ClientReport::query()->count())->toBe(1);
+});
+
+it('refuses a client that is not active', function () {
+    $this->workspace->update(['status' => 'archived']);
+
+    app(ClientReports::class)->prepare($this->workspace, CarbonImmutable::parse('2026-11-01', 'Asia/Kolkata'), $this->manager);
+})->throws(ValidationException::class, 'Acme Homes is not an active client you can report on.');
+
+it('suggests a summary from the report\'s own figures only, and saves nothing', function () {
+    $ai = aiAnswers(new AiReply("  Leads rose to 120 from 95.\n\nSuggestions: review the budget.  ", 'claude-opus-5-5', 700, 120));
+    switchOnAiDrafting();
+    $report = ClientReport::factory()->create(['workspace_id' => $this->workspace->id]);
+
+    $summary = app(ClientReports::class)->suggestSummary($report, $this->manager, '  Mention the festive campaign  ');
+
+    expect($summary)->toBe("Leads rose to 120 from 95.\n\nSuggestions: review the budget.")
+        ->and($report->fresh()->summary)->toBeNull()
+        ->and($ai->prompts[0]->instructions)
+        ->toContain("monthly report that {$this->organization->name} gives Acme Homes")
+        ->toContain('Use only the figures given.')
+        ->and($ai->prompts[0]->input)->toBe(implode("\n", [
+            'Month: November 2026',
+            'Client: Acme Homes',
+            '',
+            '<figures>',
+            '- Leads received: 120 (October 2026: 95)',
+            '- Leads accepted by the LMS: 110 (October 2026: 90)',
+            '- Leads approved: 30 (October 2026: 22)',
+            '- Leads disbursed: 12 (October 2026: 9)',
+            '- Ad spend (INR): 45,000.00 (October 2026: 40,000.00)',
+            '- Cost per lead from ads (INR): 375.00 (October 2026: 421.05)',
+            '- Requests open when prepared: 2 (October 2026: 2)',
+            '</figures>',
+            '',
+            'The team\'s guidance for this summary: Mention the festive campaign',
+        ]))
+        ->and(AiUsage::query()->sole())->purpose->toBe('client_report.summary')->subject_id->toBe($report->id)->user_id->toBe($this->manager->id);
+});
+
+it('suggests a summary only for a draft, and only when AI drafting is available', function (Closure $arrange, string $message) {
+    aiAnswers(new AiDraftFailed('The AI declined to draft this. Write it yourself.', AiOutcome::Refused, 'claude-opus-5-5', 500, 5));
+    $report = $arrange();
+
+    expect(fn () => app(ClientReports::class)->suggestSummary($report, $this->manager))->toThrow(ValidationException::class, $message);
+})->with([
+    'published' => [function () {
+        switchOnAiDrafting();
+
+        return ClientReport::factory()->published()->create();
+    }, 'withdraw it first'],
+    'AI switched off' => [fn () => ClientReport::factory()->create(), 'AI drafting is switched off in organization settings.'],
+    'declined by the AI' => [function () {
+        switchOnAiDrafting();
+
+        return ClientReport::factory()->create();
+    }, 'The AI declined to draft this.'],
+]);
+
+it('publishes a report with a summary, and withdraws it for a correction', function () {
+    $reports = app(ClientReports::class);
+    $report = ClientReport::factory()->create(['workspace_id' => $this->workspace->id]);
+
+    expect(fn () => $reports->publish($report, $this->manager))->toThrow(ValidationException::class, 'Write the summary before publishing.');
+
+    $reports->saveSummary($report, "  Leads rose to 120.\n  ", $this->manager);
+    $reports->publish($report, $this->manager);
+
+    expect($report->fresh())
+        ->summary->toBe('Leads rose to 120.')
+        ->status->toBe(ClientReportStatus::Published)
+        ->published_by_user_id->toBe($this->manager->id)
+        ->published_at->toEqual(now()->startOfSecond())
+        ->and(fn () => $reports->saveSummary($report, 'Changed', $this->manager))->toThrow(ValidationException::class, 'withdraw it first')
+        ->and(fn () => $reports->refreshFigures($report, $this->manager))->toThrow(ValidationException::class, 'withdraw it first');
+
+    $reports->withdraw($report, $this->manager);
+
+    expect($report->fresh())->status->toBe(ClientReportStatus::Draft)->published_at->toBeNull()->published_by_user_id->toBeNull()
+        ->and(fn () => $reports->withdraw($report, $this->manager))->toThrow(ValidationException::class, 'Only a published report can be withdrawn.')
+        ->and(AuditLog::query()->whereIn('action', ['client_report.written', 'client_report.published', 'client_report.withdrawn'])->orderBy('id')->pluck('action')->all())
+        ->toBe(['client_report.written', 'client_report.published', 'client_report.withdrawn']);
+});
+
+it('lists only the figures of modules the plan included when prepared', function (array $modules, array $labels) {
+    $figures = ClientReport::factory()->make()->figures;
+    $figures['modules'] = $modules;
+    $figures['current']['spend'] = $figures['previous']['spend'] = [];
+
+    expect(array_column(ClientReports::lines($figures), 'label'))->toBe($labels);
+})->with([
+    'leads only' => [
+        ['ads' => false, 'delivery' => false, 'social' => false, 'marketing' => false],
+        ['Leads received', 'Leads accepted by the LMS', 'Leads approved', 'Leads disbursed', 'Requests open when prepared'],
+    ],
+    'everything, no ad spend recorded' => [
+        ['ads' => true, 'delivery' => true, 'social' => true, 'marketing' => true],
+        ['Leads received', 'Leads accepted by the LMS', 'Leads approved', 'Leads disbursed', 'Ad spend', 'Deliverables promised', 'Deliverables delivered', 'Deliverables overdue', 'Posts published', 'Marketing messages sent', 'Requests open when prepared'],
+    ],
+]);

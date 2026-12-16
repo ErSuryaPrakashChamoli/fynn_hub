@@ -21,7 +21,7 @@ Sequence follows dependencies: nothing tenant-facing can be built before tenancy
 | 14 | Hardening (CI, deployment guide, privacy requests, upload and proxy fixes, scanning of documents and receipts, security review, concurrency suite, performance at scale **done**) | Security review, isolation and concurrency suites, performance, CI | all | — |
 | 15 | Go-live | Infrastructure, deployment, backups, smoke tests, GO_LIVE_REPORT | 14 | Hosting, domain, credentials (H1, C1) |
 | 16 | Creator campaigns and reputation (16a creator campaigns **done**; 16b reviews and mentions **done**) | Creator database, campaigns, contracts, content, reported and verified figures, cost per lead; reviews and mentions with a response workflow | 1, 3 | Platform access for live creator insights and review sync (M1, Google Business Profile) |
-| 17 | AI drafting (**done**: provider-independent gateway, Anthropic adapter, suggested review replies and content copy) | One gateway for every AI request: server setup, plan, the organisation's own opt-in and monthly allowance checked first; usage recorded; drafts always edited and approved by members | 1, 16 | An AI provider account and key with its data-processing terms (A1); counsel's view on sending review text (P1) |
+| 17 | AI drafting (**done**: provider-independent gateway, Anthropic adapter, suggested review replies, content copy and monthly report summaries) | One gateway for every AI request: server setup, plan, the organisation's own opt-in and monthly allowance checked first; usage recorded; drafts always edited and approved by members | 1, 16 | An AI provider account and key with its data-processing terms (A1); counsel's view on sending review text (P1) |
 
 ## Phase 1 design decisions
 

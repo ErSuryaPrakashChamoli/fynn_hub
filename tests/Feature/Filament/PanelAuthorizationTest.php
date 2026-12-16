@@ -7,6 +7,7 @@ use App\Models\Alert;
 use App\Models\ApiClient;
 use App\Models\AuditLog;
 use App\Models\Campaign;
+use App\Models\ClientReport;
 use App\Models\Expense;
 use App\Models\InboundMessage;
 use App\Models\Invoice;
@@ -143,6 +144,8 @@ it('renders every record page for a Super Admin', function () {
         route('filament.admin.resources.proposals.create'),
         route('filament.admin.resources.expenses.edit', ['record' => Expense::factory()->create()]),
         route('filament.admin.resources.expenses.create'),
+        route('filament.admin.resources.client-reports.index'),
+        route('filament.admin.resources.client-reports.view', ['record' => ClientReport::factory()->published()->create()]),
     ];
 
     foreach ($urls as $url) {

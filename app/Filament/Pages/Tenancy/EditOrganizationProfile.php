@@ -99,14 +99,14 @@ class EditOrganizationProfile extends EditTenantProfile
                     ])
                     ->collapsible(),
                 Section::make('AI drafting')
-                    ->description('Members can ask the AI to suggest replies to reviews and copy for content. Every suggestion is a draft: a member edits it, and it is approved through the usual review before anything is posted.')
+                    ->description('Members can ask the AI to suggest replies to reviews, copy for content and the summary of monthly client reports. Every suggestion is a draft: a member edits it, and it goes through the usual review or publishing step before anyone outside the team sees it.')
                     ->visible(fn (Organization $record): bool => app(Entitlements::class)->allows(Feature::AiDrafting, $record))
                     ->schema([
                         Toggle::make('settings.ai.enabled')
                             ->label('Use AI drafting')
                             ->disabled(fn (): bool => ! app(AiAssistant::class)->isConfigured())
                             ->helperText(fn (): string => app(AiAssistant::class)->isConfigured()
-                                ? 'When on, the AI service ('.app(TextGenerator::class)->provider().') is sent, for each suggestion, the client\'s name and either the review being answered (its text, rating and platform) or the content item\'s brief, format and platforms (with its draft and the reviewer\'s comment when it came back for changes). Nothing about leads or contacts is sent, and nothing is sent until a member asks.'
+                                ? 'When on, the AI service ('.app(TextGenerator::class)->provider().') is sent, for each suggestion, the client\'s name and either the review being answered (its text, rating and platform), the content item\'s brief, format and platforms (with its draft and the reviewer\'s comment when it came back for changes), or a monthly report\'s totals (leads, ad spend, deliverables, posts, messages). Nothing about individual leads or contacts is sent, and nothing is sent until a member asks.'
                                 : 'AI drafting is not set up on this server.'),
                         TextEntry::make('ai_usage')
                             ->label('Suggestions this month')
