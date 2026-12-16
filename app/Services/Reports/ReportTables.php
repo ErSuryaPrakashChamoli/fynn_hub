@@ -6,6 +6,8 @@ use App\Enums\ReportFormat;
 use App\Enums\ReportType;
 use App\Models\Lead;
 use App\Services\Distribution\EligibilityPolicy;
+use Generator;
+use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -14,6 +16,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ReportTables
 {
+    /**
+     * Leads read per page when exporting.
+     */
+    private const int PageSize = 500;
+
     /**
      * @var list<string>
      */
@@ -107,13 +114,7 @@ class ReportTables
      */
     private function leadRows(ReportFilters $filters, bool $includeContact): iterable
     {
-        $leads = $this->leads->leads($filters)
-            ->with(['source', 'product', 'contact', 'lmsState', 'firstAttribution'])
-            ->orderBy('received_at')
-            ->lazy(500);
-
-        foreach ($leads as $lead) {
-            /** @var Lead $lead */
+        foreach ($this->leadsInOrder($filters) as $lead) {
             yield [
                 $lead->reference,
                 $lead->central_lead_id,
@@ -143,6 +144,35 @@ class ReportTables
                 $lead->firstAttribution?->utm_campaign,
             ];
         }
+    }
+
+    /**
+     * The period's leads in the order they arrived, 500 at a time. Each page
+     * starts where the last one ended (received time, then ID) rather than
+     * at an offset, so a year of leads costs the same per page as a day.
+     *
+     * @return Generator<int, Lead>
+     */
+    private function leadsInOrder(ReportFilters $filters): Generator
+    {
+        $after = null;
+
+        do {
+            $page = $this->leads->leads($filters)
+                ->with(['source', 'product', 'contact', 'lmsState', 'firstAttribution'])
+                ->when($after, fn (Builder $query, array $after): Builder => $query
+                    ->where('leads.received_at', '>=', $after[0])
+                    ->where(fn (Builder $query): Builder => $query->where('leads.received_at', '>', $after[0])->orWhere('leads.id', '>', $after[1])))
+                ->orderBy('leads.received_at')
+                ->orderBy('leads.id')
+                ->limit(self::PageSize)
+                ->get();
+
+            yield from $page;
+
+            $last = $page->last();
+            $after = $last instanceof Lead ? [$last->received_at, $last->getKey()] : null;
+        } while ($page->count() === self::PageSize);
     }
 
     /**

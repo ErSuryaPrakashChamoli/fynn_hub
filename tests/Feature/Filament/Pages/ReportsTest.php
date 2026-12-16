@@ -2,6 +2,8 @@
 
 use App\Enums\DistributionStatus;
 use App\Enums\LmsMilestone;
+use App\Enums\ReportFormat;
+use App\Enums\ReportType;
 use App\Enums\UserRole;
 use App\Filament\Pages\Reports;
 use App\Models\AuditLog;
@@ -11,7 +13,9 @@ use App\Models\LeadSource;
 use App\Models\User;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
+use App\Services\Reports\ReportTables;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -67,6 +71,18 @@ it('counts days in the organization\'s timezone, not the server\'s', function ()
         ->and($report->totals(ReportFilters::today())['received'])->toBe(1);
 });
 
+it('moves leads to the right local day across a daylight-saving change', function () {
+    $this->organization->update(['timezone' => 'Europe/London']);
+    $this->travelTo(CarbonImmutable::parse('2026-04-02 12:00', 'Europe/London'));
+    Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-03-28 23:30', 'UTC')]);
+    Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-03-29 00:30', 'UTC')]);
+    Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-03-29 23:30', 'UTC')]);
+
+    $daily = app(LeadReport::class)->daily(ReportFilters::fromArray(['startDate' => '2026-03-28', 'endDate' => '2026-03-30']));
+
+    expect($daily)->toBe(['2026-03-28' => 1, '2026-03-29' => 1, '2026-03-30' => 1]);
+});
+
 it('exports a lead list with masked contacts, neutralised formulas and an audit entry', function () {
     $user = User::factory()->role(UserRole::Analyst)->create();
     $this->actingAs($user);
@@ -83,6 +99,29 @@ it('exports a lead list with masked contacts, neutralised formulas and an audit 
         ->toContain("'=HYPERLINK")
         ->and(AuditLog::query()->where('action', 'report.exported')->sole()->properties)
         ->toMatchArray(['report' => 'leads', 'include_contact' => false]);
+});
+
+it('exports every lead once, in the order received, across pages with equal times', function () {
+    $this->freezeSecond();
+    $source = LeadSource::factory()->create();
+    Lead::factory()->count(502)->for($source, 'source')
+        ->sequence(fn (Sequence $sequence): array => ['received_at' => now()->subMinutes(600 - min($sequence->index, 498))])
+        ->create();
+    $expected = Lead::query()->orderBy('received_at')->orderBy('id')->pluck('reference')->all();
+
+    $path = app(ReportTables::class)->toFile(ReportType::Leads, ReportFilters::fromArray(['startDate' => now()->subDay()->toDateString(), 'endDate' => now()->toDateString()]), ReportFormat::Csv);
+    $handle = fopen($path, 'r');
+    fgetcsv($handle);
+    $exported = [];
+
+    while (($row = fgetcsv($handle)) !== false) {
+        $exported[] = $row[0];
+    }
+
+    fclose($handle);
+    unlink($path);
+
+    expect($exported)->toBe($expected);
 });
 
 it('exports to Excel by default, text as text and numbers as numbers', function () {

@@ -5,8 +5,6 @@ namespace App\Services\Reports;
 use App\Enums\AttributionDimension;
 use App\Enums\AttributionModel;
 use App\Enums\LmsMilestone;
-use App\Models\Lead;
-use App\Models\LeadAttribution;
 use App\Models\LeadSource;
 use App\Models\LeadSubmission;
 use Illuminate\Support\Collection;
@@ -21,6 +19,10 @@ use Illuminate\Support\Collection;
  * Leads are counted by the date FynnHub received them, like the other
  * reports. Outcomes are credited to every touchpoint of the lead, including
  * repeats received after the outcome was reached.
+ *
+ * The database numbers each lead's touchpoints and adds up the outcomes per
+ * group, position and number of touchpoints; the models' weights are then
+ * applied to those sums, so a year of leads is one grouped query.
  */
 class AttributionReport
 {
@@ -62,43 +64,69 @@ class AttributionReport
     private function compute(ReportFilters $filters, AttributionDimension $dimension): array
     {
         $sources = LeadSource::query()->get(['id', 'name', 'channel'])->keyBy('id');
+        $columns = $this->columns($dimension);
+        $milestones = fn (LmsMilestone $from): string => "'".implode("', '", array_map(
+            fn (LmsMilestone $milestone): string => $milestone->value,
+            array_filter(LmsMilestone::cases(), fn (LmsMilestone $milestone): bool => $milestone->rank() >= $from->rank()),
+        ))."'";
+
+        $touchpoints = LeadSubmission::query()
+            ->whereIn('lead_id', $this->leads->leads($filters)->select('id'))
+            ->select(['id', 'lead_id', 'lead_source_id'])
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY lead_id ORDER BY received_at, id) AS touch_position')
+            ->selectRaw('COUNT(*) OVER (PARTITION BY lead_id) AS touch_count')
+            ->toBase();
+
+        $groups = $touchpoints->newQuery()
+            ->fromSub($touchpoints, 'touchpoints')
+            ->join('leads', 'leads.id', '=', 'touchpoints.lead_id')
+            ->leftJoin('lead_lms_states', 'lead_lms_states.lead_id', '=', 'touchpoints.lead_id')
+            ->leftJoin('lead_attributions', 'lead_attributions.lead_submission_id', '=', 'touchpoints.id')
+            ->select([...$columns, 'touchpoints.touch_position', 'touchpoints.touch_count'])
+            ->selectRaw('COUNT(*) AS leads')
+            ->selectRaw('SUM(CASE WHEN leads.lms_milestone IN ('.$milestones(LmsMilestone::Qualified).') THEN 1 ELSE 0 END) AS qualified')
+            ->selectRaw('SUM(CASE WHEN leads.lms_milestone IN ('.$milestones(LmsMilestone::Approved).') THEN 1 ELSE 0 END) AS approved')
+            ->selectRaw('SUM(CASE WHEN leads.lms_milestone = ? THEN 1 ELSE 0 END) AS disbursed', [LmsMilestone::Disbursed->value])
+            ->selectRaw('SUM(COALESCE(lead_lms_states.disbursed_amount, 0)) AS disbursed_amount')
+            ->groupBy([...$columns, 'touchpoints.touch_position', 'touchpoints.touch_count'])
+            ->get();
+
         $credit = [];
+        $weights = [];
 
-        $leads = $this->leads->leads($filters)
-            ->select(['id', 'lead_source_id', 'lms_milestone'])
-            ->with([
-                'submissions' => fn ($query) => $query->select(['id', 'lead_id', 'lead_source_id', 'received_at'])->orderBy('received_at')->orderBy('id'),
-                'submissions.attribution',
-                'lmsState:id,lead_id,disbursed_amount',
-            ])
-            ->lazyById(500);
-
-        foreach ($leads as $lead) {
-            /** @var Lead $lead */
-            $touches = $lead->submissions;
-
-            if ($touches->isEmpty()) {
-                continue;
-            }
-
-            $outcome = $this->outcome($lead);
+        foreach ($groups as $row) {
+            $group = $this->group($row, $dimension, $sources);
+            $touches = (int) $row->touch_count;
 
             foreach (AttributionModel::cases() as $model) {
-                foreach ($model->weights($touches->count()) as $index => $weight) {
-                    if ($weight === 0.0) {
-                        continue;
-                    }
+                $weight = ($weights[$model->value][$touches] ??= $model->weights($touches))[(int) $row->touch_position - 1];
 
-                    $group = $this->group($touches[$index], $dimension, $sources);
+                if ($weight === 0.0) {
+                    continue;
+                }
 
-                    foreach ($outcome as $metric => $value) {
-                        $credit[$group][$model->value][$metric] = ($credit[$group][$model->value][$metric] ?? 0.0) + $weight * $value;
-                    }
+                foreach (array_keys(self::Metrics) as $metric) {
+                    $credit[$group][$model->value][$metric] = ($credit[$group][$model->value][$metric] ?? 0.0) + $weight * (float) $row->{$metric};
                 }
             }
         }
 
         return $credit;
+    }
+
+    /**
+     * The touchpoint columns a dimension groups by.
+     *
+     * @return list<string>
+     */
+    private function columns(AttributionDimension $dimension): array
+    {
+        return match ($dimension) {
+            AttributionDimension::Source, AttributionDimension::Channel => ['touchpoints.lead_source_id'],
+            AttributionDimension::Campaign => ['lead_attributions.utm_campaign', 'lead_attributions.campaign_name'],
+            AttributionDimension::SourceMedium => ['lead_attributions.utm_source', 'lead_attributions.utm_medium', 'lead_attributions.platform'],
+            AttributionDimension::LandingPage => ['lead_attributions.page_path', 'lead_attributions.page_url'],
+        };
     }
 
     /**
@@ -114,7 +142,7 @@ class AttributionReport
                 ...array_map(fn (float $value): float => round($value, 2), array_merge(array_fill_keys(array_keys(self::Metrics), 0.0), $models[$model->value] ?? [])),
             ])
             ->filter(fn (array $row): bool => $row['leads'] > 0)
-            ->sortByDesc('leads')
+            ->sortBy([['leads', 'desc'], ['group', 'asc']])
             ->values();
     }
 
@@ -130,52 +158,33 @@ class AttributionReport
                 'group' => $group,
                 ...collect(AttributionModel::cases())->mapWithKeys(fn (AttributionModel $model): array => [$model->value => round($models[$model->value]['leads'] ?? 0.0, 2)])->all(),
             ])
-            ->sortByDesc(AttributionModel::LastTouch->value)
+            ->sortBy([[AttributionModel::LastTouch->value, 'desc'], ['group', 'asc']])
             ->values();
     }
 
     /**
-     * What the lead is worth to each metric (before sharing).
+     * The group of a touchpoint, from the columns of its dimension.
      *
-     * @return array<string, float>
-     */
-    private function outcome(Lead $lead): array
-    {
-        $rank = $lead->lms_milestone?->rank() ?? 0;
-
-        return [
-            'leads' => 1.0,
-            'qualified' => $rank >= LmsMilestone::Qualified->rank() ? 1.0 : 0.0,
-            'approved' => $rank >= LmsMilestone::Approved->rank() ? 1.0 : 0.0,
-            'disbursed' => $lead->lms_milestone === LmsMilestone::Disbursed ? 1.0 : 0.0,
-            'disbursed_amount' => (float) ($lead->lmsState?->disbursed_amount ?? 0),
-        ];
-    }
-
-    /**
      * @param  Collection<int, LeadSource>  $sources
      */
-    private function group(LeadSubmission $touch, AttributionDimension $dimension, Collection $sources): string
+    private function group(object $touch, AttributionDimension $dimension, Collection $sources): string
     {
-        $source = $sources[$touch->lead_source_id] ?? null;
-        $attribution = $touch->attribution;
-
         return match ($dimension) {
-            AttributionDimension::Source => $source?->name ?? 'Unknown source',
-            AttributionDimension::Channel => $source?->channel?->getLabel() ?? 'Unknown channel',
-            AttributionDimension::Campaign => $this->first($attribution?->utm_campaign, $attribution?->campaign_name) ?? '(no campaign)',
-            AttributionDimension::SourceMedium => $this->sourceMedium($attribution),
-            AttributionDimension::LandingPage => $this->first($attribution?->page_path, $attribution?->page_url === null ? null : parse_url($attribution->page_url, PHP_URL_PATH)) ?? '(no landing page)',
+            AttributionDimension::Source => ($sources[$touch->lead_source_id] ?? null)?->name ?? 'Unknown source',
+            AttributionDimension::Channel => ($sources[$touch->lead_source_id] ?? null)?->channel?->getLabel() ?? 'Unknown channel',
+            AttributionDimension::Campaign => $this->first($touch->utm_campaign, $touch->campaign_name) ?? '(no campaign)',
+            AttributionDimension::SourceMedium => $this->sourceMedium($touch),
+            AttributionDimension::LandingPage => $this->first($touch->page_path, $touch->page_url === null ? null : parse_url($touch->page_url, PHP_URL_PATH)) ?? '(no landing page)',
         };
     }
 
-    private function sourceMedium(?LeadAttribution $attribution): string
+    private function sourceMedium(object $touch): string
     {
-        if (filled($attribution?->utm_source) || filled($attribution?->utm_medium)) {
-            return ($attribution->utm_source ?: '(none)').' / '.($attribution->utm_medium ?: '(none)');
+        if (filled($touch->utm_source) || filled($touch->utm_medium)) {
+            return ($touch->utm_source ?: '(none)').' / '.($touch->utm_medium ?: '(none)');
         }
 
-        return filled($attribution?->platform) ? $attribution->platform.' / lead form' : '(direct or unknown)';
+        return filled($touch->platform) ? $touch->platform.' / lead form' : '(direct or unknown)';
     }
 
     private function first(mixed ...$values): ?string

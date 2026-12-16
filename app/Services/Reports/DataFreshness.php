@@ -57,12 +57,23 @@ class DataFreshness
             DataSource::Timesheets => $this->ofVisibleWorkspaces(TimeEntry::query())->max('updated_at'),
             DataSource::Expenses => $this->ofVisibleWorkspaces(Expense::query())->max('updated_at'),
             DataSource::Website => Website::query()->pluck('id')
-                ->map(fn (int $id): mixed => WebsiteEvent::query()->where('website_id', $id)->max('occurred_at'))
+                ->map(fn (int $id): mixed => $this->latestWebsiteEvent($id))
                 ->filter()
                 ->max(),
         };
 
         return $this->resolved[$source->value] = $latest === null ? null : CarbonImmutable::parse($latest, 'UTC');
+    }
+
+    /**
+     * The latest event of one of the tenant's websites (the id comes from the
+     * scoped Website query). Leaving out the organization scope lets MySQL
+     * read the maximum straight from the (website_id, occurred_at) index
+     * instead of checking the organization of every event.
+     */
+    private function latestWebsiteEvent(int $websiteId): mixed
+    {
+        return WebsiteEvent::query()->withoutGlobalScopes()->where('website_id', $websiteId)->max('occurred_at');
     }
 
     /**

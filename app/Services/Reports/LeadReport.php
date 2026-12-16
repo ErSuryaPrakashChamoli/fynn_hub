@@ -44,11 +44,18 @@ class LeadReport
     ];
 
     /**
+     * Leads received in the range. MySQL is told to read the range through
+     * the organization and date index: left to choose, it takes any index
+     * that starts with the organization and reads all of its leads (four
+     * times slower for 30 days of a year's leads). Other databases ignore
+     * the hint.
+     *
      * @return Builder<Lead>
      */
     public function leads(ReportFilters $filters): Builder
     {
         return Lead::query()
+            ->useIndex('leads_organization_id_received_at_index')
             ->whereBetween('received_at', $filters->between())
             ->when($filters->sourceId, fn (Builder $query, int $id): Builder => $query->where('lead_source_id', $id))
             ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('loan_product_id', $id));
@@ -110,24 +117,28 @@ class LeadReport
 
     /**
      * Leads received per day of the organization's calendar, with every day
-     * in the range present. Counted per UTC minute in SQL (portable, and
-     * every timezone offset is whole minutes), then moved to local days.
+     * in the range present. Counted per local day in SQL, once for each
+     * stretch of the range with one UTC offset: one stretch, unless the
+     * range crosses a daylight-saving change.
      *
      * @return array<string, int>
      */
     public function daily(ReportFilters $filters): array
     {
-        $perMinute = $this->leads($filters)
-            ->selectRaw('SUBSTR(received_at, 1, 16) as minute, COUNT(*) as total')
-            ->groupBy('minute')
-            ->toBase()
-            ->pluck('total', 'minute');
-
         $counts = [];
 
-        foreach ($perMinute as $minute => $total) {
-            $day = CarbonImmutable::createFromFormat('Y-m-d H:i', (string) $minute, 'UTC')->setTimezone($filters->from->getTimezone())->toDateString();
-            $counts[$day] = ($counts[$day] ?? 0) + (int) $total;
+        foreach ($this->offsetPeriods($filters) as [$start, $end, $offsetMinutes]) {
+            $perDay = $this->leads($filters)
+                ->when($start, fn (Builder $query, CarbonImmutable $start): Builder => $query->where('received_at', '>=', $start))
+                ->when($end, fn (Builder $query, CarbonImmutable $end): Builder => $query->where('received_at', '<', $end))
+                ->selectRaw($this->localDate($offsetMinutes).' as day, COUNT(*) as total')
+                ->groupBy('day')
+                ->toBase()
+                ->pluck('total', 'day');
+
+            foreach ($perDay as $day => $total) {
+                $counts[(string) $day] = ($counts[(string) $day] ?? 0) + (int) $total;
+            }
         }
 
         $days = [];
@@ -140,7 +151,10 @@ class LeadReport
     }
 
     /**
-     * Outbound deliveries queued in the range, by target.
+     * Outbound deliveries queued in the range, by target. MySQL is told to
+     * read the range through the organization and date index: left to
+     * choose, it walks the organization's (status, date) index instead,
+     * about fifteen times slower over a year.
      *
      * @return Collection<int, array<string, int|float|string>>
      */
@@ -150,6 +164,7 @@ class LeadReport
         $waiting = [DeliveryStatus::Pending->value, DeliveryStatus::Sending->value, DeliveryStatus::Retrying->value];
 
         return OutboundDelivery::query()
+            ->useIndex('outbound_deliveries_organization_id_created_at_index')
             ->whereBetween('created_at', $filters->between())
             ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
             ->selectRaw('target, COUNT(*) as total')
@@ -171,6 +186,42 @@ class LeadReport
                 'average_attempts' => round((float) $row->average_attempts, 2),
                 'success_rate' => (int) $row->total === 0 ? 0.0 : round((int) $row->delivered / (int) $row->total * 100, 1),
             ]);
+    }
+
+    /**
+     * The range split where the organization's UTC offset changes, each part
+     * as [from, until, offset in minutes]. A null end is the range's own.
+     *
+     * @return list<array{0: ?CarbonImmutable, 1: ?CarbonImmutable, 2: int}>
+     */
+    private function offsetPeriods(ReportFilters $filters): array
+    {
+        [$from, $until] = $filters->between();
+        $transitions = $filters->from->getTimezone()->getTransitions($from->getTimestamp(), $until->getTimestamp());
+
+        if ($transitions === false || $transitions === []) {
+            return [[null, null, intdiv($filters->from->getOffset(), 60)]];
+        }
+
+        $transitions = array_values($transitions);
+
+        return array_map(fn (int $index): array => [
+            $index === 0 ? null : CarbonImmutable::createFromTimestamp($transitions[$index]['ts'], 'UTC'),
+            isset($transitions[$index + 1]) ? CarbonImmutable::createFromTimestamp($transitions[$index + 1]['ts'], 'UTC') : null,
+            intdiv($transitions[$index]['offset'], 60),
+        ], array_keys($transitions));
+    }
+
+    /**
+     * SQL for the local date of received_at at a fixed UTC offset. The offset
+     * is an integer from the timezone database, never input.
+     */
+    private function localDate(int $offsetMinutes): string
+    {
+        return match (Lead::query()->getConnection()->getDriverName()) {
+            'sqlite' => "DATE(received_at, '".sprintf('%+d', $offsetMinutes)." minutes')",
+            default => "DATE(DATE_ADD(received_at, INTERVAL {$offsetMinutes} MINUTE))",
+        };
     }
 
     /**

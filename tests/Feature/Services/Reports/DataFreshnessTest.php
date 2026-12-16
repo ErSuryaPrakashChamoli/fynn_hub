@@ -13,8 +13,11 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\MarketingMessage;
+use App\Models\Organization;
 use App\Models\Publication;
 use App\Models\TimeEntry;
+use App\Models\Website;
+use App\Models\WebsiteEvent;
 use App\Models\Workspace;
 use App\Services\Leads\LeadTimeline;
 use App\Services\Reports\DataFreshness;
@@ -40,6 +43,27 @@ it('says when each source last received data, within the clients a member can se
         ['source' => DataSource::Leads, 'label' => 'Last lead received', 'as_of' => '10 Dec 2026, 14:30'],
         ['source' => DataSource::LmsProgress, 'label' => 'Last LMS update', 'as_of' => '11 Dec 2026, 14:30'],
         ['source' => DataSource::Website, 'label' => 'Last event received', 'as_of' => null],
+    ]);
+});
+
+it('says when the websites a member can see last sent an event, never another organization\'s', function () {
+    $event = fn (Website $website, string $at): WebsiteEvent => TenantContext::run($website->organization, fn (): WebsiteEvent => WebsiteEvent::query()->create([
+        'website_id' => $website->id, 'occurred_at' => CarbonImmutable::parse($at, 'UTC'),
+        'event' => 'page_view', 'visitor_id' => 'visitor-1', 'session_id' => 'session-1', 'path' => '/', 'device' => 'desktop',
+    ]));
+    $ours = Website::factory()->create();
+    $hidden = Website::factory()->create(['workspace_id' => Workspace::factory()->create()->id]);
+    $foreign = TenantContext::run(Organization::factory()->create(), fn (): Website => Website::factory()->create());
+    $event($ours, '2026-12-10 09:00');
+    $event($hidden, '2026-12-11 09:00');
+    $event($foreign, '2026-12-12 09:00');
+
+    expect(app(DataFreshness::class)->latest(DataSource::Website)?->toDateTimeString())->toBe('2026-12-11 09:00:00');
+
+    TenantContext::restrictToWorkspaces([$ours->workspace_id]);
+
+    expect(app(DataFreshness::class)->describe([DataSource::Website]))->toBe([
+        ['source' => DataSource::Website, 'label' => 'Last event received', 'as_of' => '10 Dec 2026, 14:30'],
     ]);
 });
 

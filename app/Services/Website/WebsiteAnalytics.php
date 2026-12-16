@@ -49,8 +49,7 @@ class WebsiteAnalytics
      */
     public function sources(Website $website, CarbonImmutable $from, CarbonImmutable $until, int $limit = 20): Collection
     {
-        return WebsiteEvent::query()
-            ->whereIn('id', $this->firstPageViews($website, $from, $until))
+        return $this->ofFirstPageViews($website, $from, $until)
             ->selectRaw('utm_source, utm_medium, utm_campaign, case when utm_source is null then referrer_host end as referrer, count(*) as sessions')
             ->groupBy('utm_source', 'utm_medium', 'utm_campaign', 'referrer')
             ->orderByDesc('sessions')->orderBy('utm_source')->orderBy('referrer')->orderBy('utm_campaign')
@@ -72,8 +71,7 @@ class WebsiteAnalytics
      */
     public function landingPages(Website $website, CarbonImmutable $from, CarbonImmutable $until, int $limit = 20): Collection
     {
-        return WebsiteEvent::query()
-            ->whereIn('id', $this->firstPageViews($website, $from, $until))
+        return $this->ofFirstPageViews($website, $from, $until)
             ->selectRaw('path, count(*) as sessions')
             ->groupBy('path')
             ->orderByDesc('sessions')->orderBy('path')
@@ -320,23 +318,34 @@ class WebsiteAnalytics
     }
 
     /**
+     * The website's events in the period. MySQL is held to the website and
+     * time indexes: left to choose, it reads every event of the organization
+     * through the organization index. Other databases ignore the hint.
+     *
      * @return Builder<WebsiteEvent>
      */
     private function events(Website $website, CarbonImmutable $from, CarbonImmutable $until): Builder
     {
         return WebsiteEvent::query()
+            ->useIndex('website_events_website_id_occurred_at_index, website_events_website_id_event_occurred_at_index')
             ->where('website_id', $website->getKey())
             ->where('occurred_at', '>=', $from->utc())
             ->where('occurred_at', '<', $until->utc());
     }
 
     /**
-     * The first page view of each session in the period.
+     * The first page view of each session in the period, joined by its key so
+     * only those events are read.
      *
      * @return Builder<WebsiteEvent>
      */
-    private function firstPageViews(Website $website, CarbonImmutable $from, CarbonImmutable $until): Builder
+    private function ofFirstPageViews(Website $website, CarbonImmutable $from, CarbonImmutable $until): Builder
     {
-        return $this->events($website, $from, $until)->where('event', WebsiteEventType::PageView)->selectRaw('min(id)')->groupBy('session_id');
+        $firstPageViews = $this->events($website, $from, $until)
+            ->where('event', WebsiteEventType::PageView)
+            ->selectRaw('min(id) as id')
+            ->groupBy('session_id');
+
+        return WebsiteEvent::query()->joinSub($firstPageViews->toBase(), 'first_page_views', 'first_page_views.id', '=', 'website_events.id');
     }
 }
