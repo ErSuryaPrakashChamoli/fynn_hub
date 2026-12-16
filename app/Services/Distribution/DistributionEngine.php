@@ -198,13 +198,21 @@ class DistributionEngine
     /**
      * A member asks the LMS to assign the lead to an employee, or by its own
      * rules when none is named: for leads that need attention, were left to
-     * the LMS, or should move to someone else. The LMS still decides; a
-     * refusal flags the lead again.
+     * the LMS, or should move to someone else. The request overrides the
+     * policy, so it needs a reason, kept with the decision, on the timeline
+     * and in the audit log. The LMS still decides; a refusal flags the lead
+     * again.
      *
-     * @throws ValidationException when the LMS does not hold the lead yet or a request is still open
+     * @throws ValidationException when no reason is given, the LMS does not hold the lead yet or a request is still open
      */
-    public function requestManually(Lead $lead, ?string $lmsEmployeeId, ?string $employeeName, User $actor): DistributionDecision
+    public function requestManually(Lead $lead, ?string $lmsEmployeeId, ?string $employeeName, User $actor, string $reason): DistributionDecision
     {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Give the reason for overriding the distribution policy.']);
+        }
+
         if (! $this->isInLms($lead)) {
             throw ValidationException::withMessages(['lms_employee_id' => 'The lead must reach the LMS before it can be assigned.']);
         }
@@ -213,16 +221,16 @@ class DistributionEngine
             throw ValidationException::withMessages(['lms_employee_id' => 'An assignment is already in progress for this lead.']);
         }
 
-        return DB::transaction(function () use ($lead, $lmsEmployeeId, $employeeName, $actor): DistributionDecision {
+        return DB::transaction(function () use ($lead, $lmsEmployeeId, $employeeName, $actor, $reason): DistributionDecision {
             $decision = $this->record($lead, null, DistributionStrategy::Manual, $lead->distributionDecisions()->count() + 1, DecisionOutcome::Requested, [
                 'requested_lms_employee_id' => $lmsEmployeeId,
                 'requested_employee_name' => $employeeName === null ? null : Str::limit($employeeName, 250, ''),
-                'reason' => 'Requested by '.$actor->name.'.',
+                'reason' => Str::limit('Requested by '.$actor->name.': '.$reason, 250),
             ]);
 
             $this->setStatus($lead, AssignmentStatus::Requested);
-            $this->timeline->record($lead, StatusHistoryKind::Distribution, $lmsEmployeeId === null ? 'The LMS is asked to assign the lead' : 'Assignment to '.($employeeName ?? $lmsEmployeeId).' requested', null, AssignmentStatus::Requested->value, 'Manual request by '.$actor->name.'. Waiting for the LMS to confirm.');
-            $this->audit->log('distribution.manual_request', "Assignment of lead {$lead->reference} requested manually", $lead, ['lms_employee_id' => $lmsEmployeeId, 'decision_id' => $decision->getKey()], $actor);
+            $this->timeline->record($lead, StatusHistoryKind::Distribution, $lmsEmployeeId === null ? 'The LMS is asked to assign the lead' : 'Assignment to '.($employeeName ?? $lmsEmployeeId).' requested', null, AssignmentStatus::Requested->value, 'Manual request by '.$actor->name.': '.$reason.' Waiting for the LMS to confirm.');
+            $this->audit->log('distribution.manual_request', "Assignment of lead {$lead->reference} requested manually", $lead, ['lms_employee_id' => $lmsEmployeeId, 'decision_id' => $decision->getKey(), 'reason' => $reason], $actor);
             $this->requestAssignment($decision);
 
             return $decision;

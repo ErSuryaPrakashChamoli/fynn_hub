@@ -68,7 +68,7 @@ too, as it has not been carried out on a server.
 | 16 | Influencer and creator management | P11-01, P11-02 | Complete and verified (core) | Several profiles per creator, briefs, approval files |
 | 17 | Lead acquisition | P12-01–P12-06 | Website, partner API, CSV/Excel and manual entry: complete and verified. Meta and Google: not live-verified | M1, G1, W1–W3 |
 | 18 | Lead intelligence and attribution | P12-07–P12-14 | Complete and verified | Website consent field (W5) |
-| 19 | Generic lead distribution engine | P13-01–P13-10 | Complete on FLI's side; P13-09 blocked; P13-10 partially implemented | LMS eligibility, capacity and assignment (L6–L8); policy conflict warning, override reason |
+| 19 | Generic lead distribution engine | P13-01–P13-10 | Complete on FLI's side; P13-09 blocked; P13-10 partially implemented | LMS eligibility, capacity and assignment (L6–L8); campaign and team conditions, replay of past allocations |
 | 20 | CRM and LMS integrations | P14-01–P14-06, P1-22 | Implemented but not live-verified; P14-05 blocked; P1-22 not implemented | Fynn-ON endpoints (L1–L5); a separate CRM per agency client |
 | 21 | Sales feedback and conversion analysis | P14-03, P14-06, P14-07, P15-01 | Partially implemented | Bulk outcome import; LMS events (L4) |
 | 22 | Marketing analytics and reporting | P15-01–P15-05 | Complete and verified (core); P15-05 partially implemented | Campaign and team filters, custom reports |
@@ -81,7 +81,7 @@ too, as it has not been carried out on a server.
 
 | Requirement | Rows | Status | Evidence |
 |---|---|---|---|
-| Dynamic distribution policies (priority, conditions, scope, versions, rollback, simulation) | P13-07, P13-10 | Complete and verified; conflict warning and override reason partially implemented | `PolicyManagerTest`, `PolicyResolverTest`, `DistributionPolicyResourceTest` |
+| Dynamic distribution policies (priority, conditions, scope, versions, rollback, simulation) | P13-07, P13-10 | Complete and verified, including the conflict warning and the reason for a manual override (added 2026-12-16); campaign and team conditions and replay partially implemented | `PolicyManagerTest`, `PolicyResolverTest`, `DistributionPolicyResourceTest` |
 | Performance-weighted formula (configurable factors totalling 100 %, minimum sample, look-back, workload and ramp-up) | P13-04 | Complete and verified | `WeightedScorerTest`, `PolicyManagerTest` |
 | Open pool (atomic claims, daily and pending limits, expiry, fallback) | P13-05 | Complete and verified, including racing claims on MySQL | `PoolClaimTest`, `DistributionEngineTest`, concurrency suite `pool_claim` |
 | Odd-hour pool (schedule, timezone, across midnight, holidays) | P13-06 | Complete and verified | `PolicyResolverTest`, `DistributionEngineTest` |
@@ -109,6 +109,11 @@ too, as it has not been carried out on a server.
   is now due within the shortest response time of the client's agreements
   in force. Overdue first answers are filterable and counted on the client
   desk; before, the agreed time was only displayed.
+- **Distribution policy conflicts and overrides.** Active policies of equal
+  priority that can take the same leads were settled silently by age. They
+  are now flagged after saving and in the policy list, naming the policy
+  applied. A manual assignment request, which overrides the policy, now
+  needs a reason, kept with the decision and in the audit log.
 - **Tracker corrections.** P5-01 no longer lists website, email and WhatsApp
   as social platforms. P3-02 points to the new P3-06 for terms that are
   recorded but not acted upon.

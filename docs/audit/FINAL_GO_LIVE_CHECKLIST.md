@@ -180,6 +180,7 @@ Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.
 - Added `EncryptionAtRestTest` (P18-03), three tenant isolation cases and `MetaConnectionManagerTest` (token expiry and revocation had no test).
 - Added the client filter on the Dashboard, Reports and Lead quality pages.
 - Enforced the response time agreed in service agreements (DEF-26).
+- Flagged overlapping distribution policies of equal priority, and required a reason for a manual assignment request (P13-10, partly).
 - Reconciled the roadmap: 25 rows added, six statuses applied, two tracker errors corrected (DEF-27).
 
 ### Tests executed (2026-12-16)
@@ -194,7 +195,7 @@ Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.
 | Concurrency suite on MySQL 8.4.13 | 9 of 9 scenarios passed |
 | `composer audit`, `npm audit --omit=dev` | No advisories / 0 vulnerabilities |
 | Pint, website snippet tests | Passed; 4 of 4 |
-| Fault checks (code deliberately broken, tests must fail) | Encryption cast removed: caught. Client filter removed: caught. Shortest response time swapped for longest: caught. First-answer condition removed: caught. Token expiry warning disabled: caught |
+| Fault checks (code deliberately broken, tests must fail) | Encryption cast removed: caught. Client filter removed: caught. Shortest response time swapped for longest: caught. First-answer condition removed: caught. Token expiry warning disabled: caught. Policy overlap: holiday rule, Sunday-night wrap, touching windows, priority condition, organisation scope, warning after saving, each removed or altered: caught. Manual request reason check removed: caught |
 
 ### Pending
 

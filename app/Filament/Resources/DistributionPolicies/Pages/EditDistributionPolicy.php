@@ -36,4 +36,12 @@ class EditDistributionPolicy extends EditRecord
 
         return DomainRules::attempt(fn (): Model => app(PolicyManager::class)->save($record, $data, $actor));
     }
+
+    protected function afterSave(): void
+    {
+        /** @var DistributionPolicy $policy */
+        $policy = $this->record;
+
+        DistributionPolicyResource::overlapWarning($policy)?->send();
+    }
 }

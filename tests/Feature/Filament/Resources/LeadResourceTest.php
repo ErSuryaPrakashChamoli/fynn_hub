@@ -185,11 +185,16 @@ it('lets operations ask the LMS to assign a lead to a chosen employee', function
 
     Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
         ->callAction('requestAssignment', data: ['lms_employee_id' => 'E-5'])
+        ->assertHasActionErrors(['reason' => 'required']);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('requestAssignment', data: ['lms_employee_id' => 'E-5', 'reason' => 'Isha handled this customer last year'])
         ->assertNotified('Assignment requested');
 
     expect($lead->distributionDecisions()->sole())
         ->strategy->toBe(DistributionStrategy::Manual)
         ->confirmed_lms_employee_id->toBe('E-5')
+        ->reason->toEndWith(': Isha handled this customer last year')
         ->and($lead->fresh()->assignment_status)->toBe(AssignmentStatus::Confirmed);
 });
 

@@ -198,7 +198,8 @@ class ViewLead extends ViewRecord
 
     /**
      * Asks the LMS to assign the lead to a chosen employee (or by its own
-     * rules). The LMS confirms or refuses; nothing is assigned in FLI alone.
+     * rules), with the reason for overriding the policy. The LMS confirms or
+     * refuses; nothing is assigned in FLI alone.
      */
     protected function requestAssignmentAction(): Action
     {
@@ -217,6 +218,12 @@ class ViewLead extends ViewRecord
                     ->options(fn (): array => LmsEmployee::query()->orderBy('name')->pluck('name', 'lms_employee_id')->all())
                     ->searchable()
                     ->placeholder('Let the LMS choose'),
+                Textarea::make('reason')
+                    ->label('Reason')
+                    ->helperText('Why this lead should not follow the distribution policy. Kept with the decision and in the audit log.')
+                    ->required()
+                    ->minLength(5)
+                    ->maxLength(200),
             ])
             ->action(function (array $data, DistributionEngine $engine): void {
                 abort_unless(Gate::allows('update', $this->record), 403);
@@ -226,7 +233,7 @@ class ViewLead extends ViewRecord
                 $employeeId = blank($data['lms_employee_id'] ?? null) ? null : (string) $data['lms_employee_id'];
                 $name = $employeeId === null ? null : LmsEmployee::query()->where('lms_employee_id', $employeeId)->value('name');
 
-                DomainRules::attempt(fn () => $engine->requestManually($this->record, $employeeId, $name, $user));
+                DomainRules::attempt(fn () => $engine->requestManually($this->record, $employeeId, $name, $user, (string) $data['reason']));
 
                 Notification::make()->title('Assignment requested')->body('Waiting for the LMS to confirm.')->success()->send();
 

@@ -14,6 +14,7 @@ use App\Models\LmsEmployee;
 use App\Models\User;
 use App\Services\Distribution\PolicyManager;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -107,4 +108,37 @@ it('restores an earlier version from the version history', function () {
     expect($policy->fresh())
         ->current_version->toBe(3)
         ->strategy->toBe(DistributionStrategy::Fcfs);
+});
+
+it('warns when a saved policy can take the same leads as another of equal priority', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+    $older = DistributionPolicy::factory()->create(['name' => 'Website leads', 'priority' => 10]);
+
+    Livewire::test(CreateDistributionPolicy::class)
+        ->fillForm([
+            'name' => 'Night pool',
+            'priority' => 10,
+            'is_active' => true,
+            'strategy' => DistributionStrategy::OpenPool->value,
+            'fallback_strategy' => DistributionStrategy::LmsDirect->value,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors()
+        ->assertNotified(Notification::make()
+            ->title('Overlaps with another policy')
+            ->body('"Website leads" can take the same leads at the same priority (10). When policies of equal priority both match a lead, the older one is applied: "Website leads". Give one of them a different priority to decide which comes first.')
+            ->warning()
+            ->persistent());
+
+    $newer = DistributionPolicy::query()->where('name', 'Night pool')->sole();
+
+    Livewire::test(ListDistributionPolicies::class)
+        ->assertTableColumnStateSet('overlaps', ['Night pool'], $older)
+        ->assertTableColumnStateSet('overlaps', ['Website leads'], $newer);
+
+    Livewire::test(EditDistributionPolicy::class, ['record' => $newer->getRouteKey()])
+        ->fillForm(['priority' => 5])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotNotified('Overlaps with another policy');
 });

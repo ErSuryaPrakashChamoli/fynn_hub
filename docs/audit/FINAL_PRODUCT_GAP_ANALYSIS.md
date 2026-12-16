@@ -53,7 +53,7 @@ controlled-launch scope is built and tested.
 | Creator profiles, briefs, approval files | P11-02 | Dev | S |
 | Meta, Google lead intake live | P12-03, P12-05 | Owner (M1, G1) | — |
 | Fynn-ON LMS live (delivery, events, eligibility, capacity, assignment) | P13-09, P14-01–P14-05 | LMS team (L1–L8) | ≈ 19.5 dev-days on the LMS side for L1–L5 |
-| Policy conflict warning and override reason | P13-10 | Dev | S, before live distribution |
+| Campaign and team policy conditions, replay of past allocations | P13-10 | Dev, after P6-03 and L6 | M (conflict warning and override reason done 2026-12-16) |
 | Bulk sales outcome import | P14-07 | Dev | S–M |
 | Campaign and team report filters, custom reports | P15-05 | Dev, after P6-03 and L6 | M |
 | Agency overview (retention, ageing, allocation, departments) | P15-06 | Dev | M |

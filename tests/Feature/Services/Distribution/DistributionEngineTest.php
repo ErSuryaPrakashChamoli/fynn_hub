@@ -322,21 +322,35 @@ it('holds odd-hour leads until the next working morning that is not a holiday', 
         ->expires_at->toEqual(CarbonImmutable::parse('2026-12-26 09:30', 'Asia/Kolkata'));
 });
 
-it('asks the LMS for the employee a member chose and records the request in the audit log', function () {
+it('asks the LMS for the employee a member chose and records the request and its reason', function () {
     connectSimulatedLms();
     hireLmsEmployees('Ana', 'Ben');
     $lead = Lead::factory()->create();
     sendToLms(queueForLms($lead));
-    $member = User::factory()->admin()->create();
+    $member = User::factory()->admin()->create(['name' => 'Meera']);
 
-    app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-2', 'Ben', $member);
+    app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-2', 'Ben', $member, 'Customer asked for a Tamil speaker');
 
     expect(decisionTrail($lead))->toBe([
         [DistributionStrategy::LmsDirect, DecisionOutcome::LeftToLms, null],
         [DistributionStrategy::Manual, DecisionOutcome::Confirmed, 'E-2'],
     ])
         ->and($lead->fresh()->lmsState->assignee_lms_id)->toBe('E-2')
-        ->and(AuditLog::query()->where('action', 'distribution.manual_request')->sole()->user_id)->toBe($member->id);
+        ->and($lead->distributionDecisions()->where('strategy', DistributionStrategy::Manual)->sole()->reason)->toBe('Requested by Meera: Customer asked for a Tamil speaker')
+        ->and(AuditLog::query()->where('action', 'distribution.manual_request')->sole())
+        ->user_id->toBe($member->id)
+        ->properties->reason->toBe('Customer asked for a Tamil speaker');
+});
+
+it('refuses a manual request without a reason', function () {
+    connectSimulatedLms();
+    $lead = Lead::factory()->create();
+    sendToLms(queueForLms($lead));
+
+    expect(fn () => app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create(), '   '))
+        ->toThrow(ValidationException::class, 'Give the reason for overriding the distribution policy.');
+
+    expect($lead->distributionDecisions()->where('strategy', DistributionStrategy::Manual)->exists())->toBeFalse();
 });
 
 it('flags the lead again when the LMS refuses a manual request', function () {
@@ -345,7 +359,7 @@ it('flags the lead again when the LMS refuses a manual request', function () {
     $lead = Lead::factory()->create();
     sendToLms(queueForLms($lead));
 
-    app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create());
+    app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create(), 'Ana knows this customer');
 
     expect($lead->fresh()->assignment_status)->toBe(AssignmentStatus::Unassigned)
         ->and($lead->distributionDecisions()->latest('id')->first())
@@ -358,6 +372,6 @@ it('refuses a manual request before the LMS holds the lead', function () {
     $lead = Lead::factory()->create();
     queueForLms($lead);
 
-    expect(fn () => app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create()))
+    expect(fn () => app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create(), 'Ana knows this customer'))
         ->toThrow(ValidationException::class, 'The lead must reach the LMS before it can be assigned.');
 });

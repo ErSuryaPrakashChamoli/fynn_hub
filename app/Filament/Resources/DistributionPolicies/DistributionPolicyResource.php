@@ -14,6 +14,7 @@ use App\Services\Distribution\DistributionSimulator;
 use App\Services\Distribution\PolicyResolver;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -65,6 +66,30 @@ class DistributionPolicyResource extends Resource
             'create' => CreateDistributionPolicy::route('/create'),
             'edit' => EditDistributionPolicy::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * Warns that other active policies of the same priority can take the
+     * same leads, and names the one applied (the oldest). Null when the
+     * policy overlaps none.
+     */
+    public static function overlapWarning(DistributionPolicy $policy): ?Notification
+    {
+        $overlapping = app(PolicyResolver::class)->overlapping($policy);
+
+        if ($overlapping->isEmpty()) {
+            return null;
+        }
+
+        $oldest = $overlapping->concat([$policy])->sortBy(fn (DistributionPolicy $candidate): int => (int) $candidate->getKey())->first();
+        $applied = $oldest->is($policy) ? 'this one' : '"'.$oldest->name.'"';
+        $names = $overlapping->map(fn (DistributionPolicy $other): string => '"'.$other->name.'"')->join(', ', ' and ');
+
+        return Notification::make()
+            ->title($overlapping->count() === 1 ? 'Overlaps with another policy' : "Overlaps with {$overlapping->count()} other policies")
+            ->body("{$names} can take the same leads at the same priority ({$policy->priority}). When policies of equal priority both match a lead, the older one is applied: {$applied}. Give one of them a different priority to decide which comes first.")
+            ->warning()
+            ->persistent();
     }
 
     /**

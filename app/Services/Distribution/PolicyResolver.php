@@ -8,11 +8,14 @@ use App\Models\Lead;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Finds the policy for a lead: the active policy with the lowest priority
  * number whose conditions match (source, product, workspace, schedule).
- * Conditions are read from the policy's current version.
+ * Conditions are read from the policy's current version. Between active
+ * policies of equal priority that can match the same lead, the older one
+ * wins; overlapping() finds them so the panel can warn.
  */
 class PolicyResolver
 {
@@ -104,6 +107,103 @@ class PolicyResolver
         }
 
         return $now < $to && in_array($local->subDay()->dayOfWeekIso, $days, true);
+    }
+
+    /**
+     * Other active policies with the same priority that can match a lead
+     * this policy matches, oldest first. None for an inactive policy.
+     *
+     * @return Collection<int, DistributionPolicy>
+     */
+    public function overlapping(DistributionPolicy $policy): Collection
+    {
+        if (! $policy->is_active || $policy->current_version < 1) {
+            return new Collection;
+        }
+
+        return DistributionPolicy::query()
+            ->where('is_active', true)
+            ->where('current_version', '>', 0)
+            ->where('priority', $policy->priority)
+            ->whereKeyNot($policy->getKey())
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (DistributionPolicy $other): bool => $this->conditionsOverlap((array) $policy->conditions, (array) $other->conditions))
+            ->values();
+    }
+
+    /**
+     * Whether one lead can meet both sets of conditions: each list of
+     * sources, products and workspaces is open in one set or shares a value
+     * with the other, and the weekly windows share a moment. Two schedules
+     * can also meet on a holiday when one applies all day on holidays and
+     * neither excludes them.
+     *
+     * @param  array<string, mixed>  $first
+     * @param  array<string, mixed>  $second
+     */
+    public function conditionsOverlap(array $first, array $second): bool
+    {
+        foreach (['source_codes', 'product_ids', 'workspace_ids'] as $list) {
+            $firstValues = array_map(strval(...), (array) ($first[$list] ?? []));
+            $secondValues = array_map(strval(...), (array) ($second[$list] ?? []));
+
+            if ($firstValues !== [] && $secondValues !== [] && array_intersect($firstValues, $secondValues) === []) {
+                return false;
+            }
+        }
+
+        $firstSchedule = (array) ($first['schedule'] ?? []);
+        $secondSchedule = (array) ($second['schedule'] ?? []);
+        $holidayRules = [$firstSchedule['holidays'] ?? null, $secondSchedule['holidays'] ?? null];
+
+        if (in_array('include', $holidayRules, true) && ! in_array('exclude', $holidayRules, true)) {
+            return true;
+        }
+
+        foreach (self::weeklyIntervals($firstSchedule) as [$start, $end]) {
+            foreach (self::weeklyIntervals($secondSchedule) as [$otherStart, $otherEnd]) {
+                if ($start < $otherEnd && $otherStart < $end) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The minutes of the week a schedule covers, counted from Monday 00:00,
+     * as [start, end) pairs. A window past midnight belongs to the day it
+     * starts; Sunday's runs on into Monday morning.
+     *
+     * @param  array{days?: list<int|string>, from?: ?string, to?: ?string}  $schedule
+     * @return list<array{int, int}>
+     */
+    private static function weeklyIntervals(array $schedule): array
+    {
+        $days = array_map(intval(...), (array) ($schedule['days'] ?? [])) ?: [1, 2, 3, 4, 5, 6, 7];
+        $from = self::minutes($schedule['from'] ?? null);
+        $to = self::minutes($schedule['to'] ?? null);
+        $intervals = [];
+
+        foreach ($days as $day) {
+            $dayStart = ($day - 1) * 1440;
+
+            if ($from === null || $to === null || $from === $to) {
+                $intervals[] = [$dayStart, $dayStart + 1440];
+            } elseif ($from < $to) {
+                $intervals[] = [$dayStart + $from, $dayStart + $to];
+            } else {
+                $intervals[] = [$dayStart + $from, $dayStart + 1440 + $to];
+
+                if ($day === 7) {
+                    $intervals[] = [0, $to];
+                }
+            }
+        }
+
+        return $intervals;
     }
 
     public static function minutes(mixed $time): ?int
