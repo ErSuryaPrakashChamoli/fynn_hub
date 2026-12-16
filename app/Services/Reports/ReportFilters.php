@@ -17,6 +17,7 @@ final readonly class ReportFilters
         public CarbonImmutable $until,
         public ?int $sourceId = null,
         public ?int $productId = null,
+        public ?int $workspaceId = null,
     ) {}
 
     /**
@@ -40,17 +41,18 @@ final readonly class ReportFilters
             $until->endOfDay(),
             filled($filters['sourceId'] ?? null) ? (int) $filters['sourceId'] : null,
             filled($filters['productId'] ?? null) ? (int) $filters['productId'] : null,
+            filled($filters['workspaceId'] ?? null) ? (int) $filters['workspaceId'] : null,
         );
     }
 
     /**
      * Today, in the organization's timezone.
      */
-    public static function today(?int $sourceId = null, ?int $productId = null): self
+    public static function today(?int $sourceId = null, ?int $productId = null, ?int $workspaceId = null): self
     {
         $today = CarbonImmutable::today(TenantContext::timezone());
 
-        return new self($today, $today->endOfDay(), $sourceId, $productId);
+        return new self($today, $today->endOfDay(), $sourceId, $productId, $workspaceId);
     }
 
     /**
@@ -73,6 +75,7 @@ final readonly class ReportFilters
             'until' => $this->until->toDateString(),
             'source_id' => $this->sourceId,
             'product_id' => $this->productId,
+            'workspace_id' => $this->workspaceId,
         ];
     }
 

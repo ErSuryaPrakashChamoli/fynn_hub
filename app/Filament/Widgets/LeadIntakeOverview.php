@@ -36,7 +36,7 @@ class LeadIntakeOverview extends StatsOverviewWidget
         $totals = $this->report()->totals($filters);
         $bySource = $this->report()->bySource($filters)->keyBy('group');
         $sources = LeadSource::query()->whereIn('code', [LeadSource::Website, LeadSource::Facebook, LeadSource::Instagram])->pluck('id', 'code');
-        $today = $this->report()->totals(ReportFilters::today($filters->sourceId, $filters->productId));
+        $today = $this->report()->totals(ReportFilters::today($filters->sourceId, $filters->productId, $filters->workspaceId));
         $range = $filters->from->format('d M').' – '.$filters->until->format('d M Y');
 
         return [

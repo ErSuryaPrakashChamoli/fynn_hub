@@ -58,7 +58,8 @@ class LeadReport
             ->useIndex('leads_organization_id_received_at_index')
             ->whereBetween('received_at', $filters->between())
             ->when($filters->sourceId, fn (Builder $query, int $id): Builder => $query->where('lead_source_id', $id))
-            ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('loan_product_id', $id));
+            ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('loan_product_id', $id))
+            ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->where('workspace_id', $id));
     }
 
     /**
@@ -167,6 +168,7 @@ class LeadReport
             ->useIndex('outbound_deliveries_organization_id_created_at_index')
             ->whereBetween('created_at', $filters->between())
             ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
+            ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->whereIn('lead_id', Lead::query()->where('workspace_id', $id)->select('id')))
             ->selectRaw('target, COUNT(*) as total')
             ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as delivered', $done)
             ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as waiting', $waiting)

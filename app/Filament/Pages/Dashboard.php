@@ -2,8 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
+use App\Support\Tenancy\TenantContext;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Dashboard as BaseDashboard;
@@ -31,7 +33,9 @@ class Dashboard extends BaseDashboard
     }
 
     /**
-     * The date range, source and product filters, shared with the Reports page.
+     * The date range, source, product and client filters, shared with the
+     * Reports and Lead quality pages. The client filter shows only when the
+     * member can see more than one client (or brand).
      *
      * @return list<DatePicker|Select>
      */
@@ -54,6 +58,11 @@ class Dashboard extends BaseDashboard
                 ->label('Loan product')
                 ->placeholder('All products')
                 ->options(fn (): array => LoanProduct::query()->orderBy('sort_order')->pluck('name', 'id')->all()),
+            Select::make('workspaceId')
+                ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                ->placeholder('All')
+                ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                ->visible(fn (): bool => count(ClientRequestResource::workspaceOptions()) > 1),
         ];
     }
 

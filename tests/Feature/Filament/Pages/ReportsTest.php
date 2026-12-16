@@ -11,9 +11,12 @@ use App\Models\Contact;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Distribution\LeadDistributor;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportTables;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -179,4 +182,47 @@ it('hides the export from roles without the export permission', function () {
     $this->actingAs(User::factory()->role(UserRole::Auditor)->create());
 
     Livewire::test(Reports::class)->assertActionHidden('export');
+});
+
+it('narrows the figures, the delivery table and the export to one client when asked', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $acme = Workspace::factory()->create(['name' => 'Acme Homes']);
+    $zeta = Workspace::factory()->create(['name' => 'Zeta Motors']);
+    Lead::factory()->count(2)->sequence(['customer_name' => 'Asha Acme'], ['customer_name' => 'Arun Acme'])->create(['workspace_id' => $acme->id]);
+    app(LeadDistributor::class)->queue(Lead::factory()->create(['workspace_id' => $zeta->id, 'customer_name' => 'Zoya Zeta']));
+    $report = app(LeadReport::class);
+
+    expect($report->totals(ReportFilters::fromArray(['workspaceId' => $acme->id]))['received'])->toBe(2)
+        ->and($report->totals(ReportFilters::fromArray([]))['received'])->toBe(3)
+        ->and($report->deliveryPerformance(ReportFilters::fromArray(['workspaceId' => $acme->id]))->sum('total'))->toBe(0)
+        ->and($report->deliveryPerformance(ReportFilters::fromArray(['workspaceId' => $zeta->id]))->sum('total'))->toBe(1);
+
+    $csv = downloadedCsv(Livewire::test(Reports::class)
+        ->set('filters.workspaceId', $acme->id)
+        ->callAction('export', data: ['report' => 'leads', 'format' => 'csv'])
+        ->assertFileDownloaded());
+
+    expect($csv)->toContain('Asha Acme')->toContain('Arun Acme')->not->toContain('Zoya Zeta');
+});
+
+it('does not widen a restricted member\'s figures through the client filter', function () {
+    $own = Workspace::factory()->create();
+    $other = Workspace::factory()->create();
+    Lead::factory()->create(['workspace_id' => $own->id]);
+    Lead::factory()->create(['workspace_id' => $other->id]);
+
+    TenantContext::restrictToWorkspaces([$own->id]);
+
+    expect(app(LeadReport::class)->totals(ReportFilters::fromArray(['workspaceId' => $other->id]))['received'])->toBe(0)
+        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['workspaceId' => $own->id]))['received'])->toBe(1);
+});
+
+it('offers the client filter only when there is more than one client to choose', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+
+    Livewire::test(Reports::class)->assertFormFieldHidden('workspaceId');
+
+    Workspace::factory()->create(['name' => 'Acme Homes']);
+
+    Livewire::test(Reports::class)->assertFormFieldVisible('workspaceId');
 });
