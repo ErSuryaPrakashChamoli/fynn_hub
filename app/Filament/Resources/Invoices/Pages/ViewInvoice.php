@@ -4,13 +4,17 @@ namespace App\Filament\Resources\Invoices\Pages;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
+use App\Filament\Resources\CreditNotes\CreditNoteResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\DomainRules;
+use App\Models\CreditNote;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\InvoiceLine;
 use App\Models\InvoicePayment;
 use App\Models\User;
 use App\Services\Finance\BillingProfile;
+use App\Services\Finance\CreditNotes;
 use App\Services\Finance\ExpenseLedger;
 use App\Services\Finance\Invoicing;
 use App\Support\Tenancy\TenantContext;
@@ -129,12 +133,43 @@ class ViewInvoice extends ViewRecord
                     $count = DomainRules::attempt(fn (): int => app(Invoicing::class)->send($this->record, array_values((array) ($data['addresses'] ?? [])), $this->user()));
                     Notification::make()->title("Invoice sent to {$count} recipient(s)")->success()->send();
                 }),
+            Action::make('creditNote')
+                ->label('Issue credit note')
+                ->icon(Heroicon::OutlinedReceiptRefund)
+                ->color('gray')
+                ->authorize('manage')
+                ->visible(fn (): bool => in_array($this->record->status, [InvoiceStatus::Issued, InvoiceStatus::Paid], true) && array_sum(app(CreditNotes::class)->creditable($this->record)) > 0)
+                ->modalDescription(fn (): string => $this->creditNoteDescription())
+                ->schema(fn (): array => [
+                    Textarea::make('reason')
+                        ->required()
+                        ->maxLength(500)
+                        ->placeholder('Discount agreed after invoicing, work not delivered, correction of the rate…'),
+                    ...$this->record->lines->map(fn (InvoiceLine $line): TextInput => TextInput::make('amounts.'.$line->getKey())
+                        ->label($line->description)
+                        ->numeric()
+                        ->minValue(0)
+                        ->maxValue(app(CreditNotes::class)->creditable($this->record)[$line->getKey()] / 100)
+                        ->step(0.01)
+                        ->helperText('Value before tax to take back, up to '.$this->money(app(CreditNotes::class)->creditable($this->record)[$line->getKey()] / 100).'. Tax at '.rtrim(rtrim((string) $line->tax_rate, '0'), '.').'% is added.'))
+                        ->all(),
+                ])
+                ->action(function (array $data): void {
+                    $creditNote = DomainRules::attempt(fn (): CreditNote => app(CreditNotes::class)->issue($this->record, (array) ($data['amounts'] ?? []), (string) $data['reason'], $this->user()));
+                    $this->refreshRecord();
+                    Notification::make()
+                        ->title('Credit note '.$creditNote->number.' issued')
+                        ->body($this->record->balanceMinor() < 0 ? 'The client has paid more than they now owe: refund '.$this->money(abs($this->record->balance())).' or set it against a later invoice.' : null)
+                        ->success()
+                        ->send();
+                    $this->redirect(CreditNoteResource::getUrl('view', ['record' => $creditNote]));
+                }),
             Action::make('void')
                 ->label('Void')
                 ->icon(Heroicon::OutlinedNoSymbol)
                 ->color('danger')
                 ->authorize('manage')
-                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Issued && Invoice::toMinor($this->record->amount_paid) === 0)
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Issued && Invoice::toMinor($this->record->amount_paid) === 0 && Invoice::toMinor($this->record->amount_credited) === 0)
                 ->modalDescription('The invoice stays on record with its number, marked void. Issue a new invoice if the client still owes money.')
                 ->schema([
                     Textarea::make('reason')->required()->maxLength(500),
@@ -161,6 +196,14 @@ class ViewInvoice extends ViewRecord
         return $users->isEmpty()
             ? 'The client has no portal users. Add the addresses to send the invoice to.'
             : 'Sent to the client\'s portal users ('.$users->pluck('name')->implode(', ').') and any addresses you add.';
+    }
+
+    private function creditNoteDescription(): string
+    {
+        $deadline = app(CreditNotes::class)->deadline($this->record);
+
+        return 'Takes back part or all of the invoice, line by line, with its own number. The client then owes less; if they have paid already, the difference is theirs to refund.'
+            .($deadline === null ? '' : ' Under GST, credit notes for this invoice must be issued by '.$deadline->format('d M Y').', or before your annual return for that year if you file it earlier.');
     }
 
     private function money(mixed $amount): string

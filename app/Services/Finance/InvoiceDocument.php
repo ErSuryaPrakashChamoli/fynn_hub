@@ -17,7 +17,7 @@ use Illuminate\Support\Number;
 class InvoiceDocument
 {
     /**
-     * @return array{title: string, number: string, status: InvoiceStatus, issue_date: ?string, due_date: ?string, period: ?string, place_of_supply: ?string, seller: array<string, mixed>, buyer: array<string, mixed>, lines: list<array{description: string, sac_code: ?string, quantity: string, unit_price: string, tax_rate: ?string, amount: string}>, breakdown: list<array{label: string, amount: string}>, subtotal: string, total: string, paid: ?string, balance: ?string, notes: ?string, show_tax: bool, show_sac: bool}
+     * @return array{title: string, number: string, status: InvoiceStatus, issue_date: ?string, due_date: ?string, period: ?string, place_of_supply: ?string, seller: array<string, mixed>, buyer: array<string, mixed>, lines: list<array{description: string, sac_code: ?string, quantity: string, unit_price: string, tax_rate: ?string, amount: string}>, breakdown: list<array{label: string, amount: string}>, subtotal: string, total: string, paid: ?string, credited: ?string, balance: ?string, balance_label: string, notes: ?string, show_tax: bool, show_sac: bool}
      */
     public function data(Invoice $invoice): array
     {
@@ -62,7 +62,9 @@ class InvoiceDocument
             'subtotal' => $money($invoice->subtotal),
             'total' => $money($invoice->total),
             'paid' => $settled && Invoice::toMinor($invoice->amount_paid) > 0 ? $money($invoice->amount_paid) : null,
-            'balance' => $settled ? $money($invoice->balance()) : null,
+            'credited' => $settled && Invoice::toMinor($invoice->amount_credited) > 0 ? $money($invoice->amount_credited) : null,
+            'balance' => $settled ? $money(abs($invoice->balance())) : null,
+            'balance_label' => $invoice->balanceMinor() < 0 ? 'Refund due' : 'Balance due',
             'notes' => $invoice->notes,
             'show_tax' => $showTax,
             'show_sac' => $invoice->lines->contains(fn ($line): bool => filled($line->sac_code)),

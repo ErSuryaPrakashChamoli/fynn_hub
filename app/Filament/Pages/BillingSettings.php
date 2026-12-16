@@ -73,6 +73,7 @@ class BillingSettings extends Page
             'default_tax_rate' => $profile->defaultTaxRate,
             'default_sac_code' => $profile->defaultSacCode,
             'invoice_prefix' => $profile->invoicePrefix,
+            'credit_note_prefix' => $profile->creditNotePrefix,
             'payment_terms_days' => $profile->paymentTermsDays,
             'currency' => $profile->currency,
             'payment_instructions' => $profile->paymentInstructions,
@@ -140,6 +141,17 @@ class BillingSettings extends Page
                                 ->maxLength(5)
                                 ->regex('/^[A-Za-z0-9]*$/')
                                 ->helperText('Letters and digits, up to 5. Numbers run per financial year (GST) or calendar year: FE/26-27/0001.'),
+                            TextInput::make('credit_note_prefix')
+                                ->label('Credit note prefix')
+                                ->required()
+                                ->maxLength(5)
+                                ->regex('/^[A-Za-z0-9]+$/')
+                                ->rules([fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                                    if (strtoupper((string) $value) === strtoupper((string) $get('invoice_prefix'))) {
+                                        $fail('Use a prefix different from the invoice prefix, so credit notes have their own numbers.');
+                                    }
+                                }])
+                                ->helperText('Credit notes are numbered in their own series: CN/26-27/0001.'),
                             Select::make('currency')->label('Default currency')->options(InvoiceResource::Currencies)->required()->selectablePlaceholder(false),
                             TextInput::make('payment_terms_days')->label('Payment due in (days)')->integer()->minValue(0)->maxValue(365)->required(),
                             Textarea::make('payment_instructions')
@@ -179,6 +191,7 @@ class BillingSettings extends Page
             'default_tax_rate' => $mode === TaxMode::None ? 0 : (float) ($data['default_tax_rate'] ?? 0),
             'default_sac_code' => $mode === TaxMode::Gst && filled($data['default_sac_code'] ?? null) ? trim((string) $data['default_sac_code']) : null,
             'invoice_prefix' => strtoupper((string) ($data['invoice_prefix'] ?? '')),
+            'credit_note_prefix' => strtoupper((string) $data['credit_note_prefix']),
             'payment_terms_days' => (int) $data['payment_terms_days'],
             'currency' => (string) $data['currency'],
             'payment_instructions' => filled($data['payment_instructions'] ?? null) ? trim((string) $data['payment_instructions']) : null,

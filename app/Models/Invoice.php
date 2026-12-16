@@ -21,7 +21,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * An invoice to a client. Amounts are kept to the paisa (or cent) and
  * worked out by App\Services\Finance\InvoiceCalculator; a draft changes
- * freely, an issued invoice only receives payments or is voided.
+ * freely, an issued invoice only receives payments and credit notes, or is
+ * voided. It is paid once payments and credit notes cover its total.
  *
  * `tax_breakdown`: list of {label, rate, amount} (CGST 9%, SGST 9%, IGST 18%...).
  * `seller` / `buyer`: the parties' names, addresses and tax IDs at issue.
@@ -51,6 +52,7 @@ class Invoice extends Model
             'tax_total' => 'decimal:2',
             'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
+            'amount_credited' => 'decimal:2',
             'tax_breakdown' => 'array',
             'seller' => 'array',
             'buyer' => 'array',
@@ -72,11 +74,13 @@ class Invoice extends Model
     }
 
     /**
-     * What is still owed, to the paisa.
+     * What is still owed, to the paisa: the total less payments and credit
+     * notes. Below zero when credit notes followed payment, as the amount
+     * to refund.
      */
     public function balanceMinor(): int
     {
-        return self::toMinor($this->total) - self::toMinor($this->amount_paid);
+        return self::toMinor($this->total) - self::toMinor($this->amount_paid) - self::toMinor($this->amount_credited);
     }
 
     public function balance(): float
@@ -131,6 +135,14 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(InvoicePayment::class)->orderBy('received_on')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<CreditNote, $this>
+     */
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CreditNote::class)->orderBy('id');
     }
 
     /**

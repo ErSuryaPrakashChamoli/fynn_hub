@@ -10,7 +10,8 @@ use App\Support\Finance\GstStates;
 /**
  * The organization's billing details, kept in `settings.billing`: who
  * invoices (legal name, address, tax ID, state), how invoices are taxed
- * and numbered, payment terms and payment instructions.
+ * and numbered, how credit notes are numbered (their own series, "CN"
+ * unless set), payment terms and payment instructions.
  */
 final readonly class BillingProfile
 {
@@ -24,6 +25,7 @@ final readonly class BillingProfile
         public float $defaultTaxRate,
         public ?string $defaultSacCode,
         public string $invoicePrefix,
+        public string $creditNotePrefix,
         public int $paymentTermsDays,
         public ?string $paymentInstructions,
         public string $currency,
@@ -43,7 +45,8 @@ final readonly class BillingProfile
             taxLabel: $text('tax_label', 20) ?? 'Tax',
             defaultTaxRate: is_numeric($billing['default_tax_rate'] ?? null) ? max(0.0, min(100.0, (float) $billing['default_tax_rate'])) : 0.0,
             defaultSacCode: $text('default_sac_code', 10),
-            invoicePrefix: strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) ($billing['invoice_prefix'] ?? '')) ?? ''),
+            invoicePrefix: self::prefix($billing['invoice_prefix'] ?? null),
+            creditNotePrefix: self::prefix($billing['credit_note_prefix'] ?? null) ?: 'CN',
             paymentTermsDays: is_numeric($billing['payment_terms_days'] ?? null) ? max(0, min(365, (int) $billing['payment_terms_days'])) : 15,
             paymentInstructions: $text('payment_instructions', 2000),
             currency: preg_match('/^[A-Z]{3}$/', (string) ($billing['currency'] ?? '')) === 1 ? (string) $billing['currency'] : 'INR',
@@ -94,5 +97,13 @@ final readonly class BillingProfile
             'state' => GstStates::name($this->stateCode),
             'payment_instructions' => $this->paymentInstructions,
         ];
+    }
+
+    /**
+     * A number prefix: letters and digits, upper case, at most five.
+     */
+    private static function prefix(mixed $value): string
+    {
+        return mb_substr(strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $value) ?? ''), 0, 5);
     }
 }

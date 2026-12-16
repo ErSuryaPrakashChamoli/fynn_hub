@@ -11,6 +11,7 @@ use App\Filament\Resources\Invoices\Pages\CreateInvoice;
 use App\Filament\Resources\Invoices\Pages\EditInvoice;
 use App\Filament\Resources\Invoices\Pages\ListInvoices;
 use App\Filament\Resources\Invoices\Pages\ViewInvoice;
+use App\Filament\Resources\Invoices\RelationManagers\CreditNotesRelationManager;
 use App\Filament\Resources\Invoices\RelationManagers\PaymentsRelationManager;
 use App\Models\Invoice;
 use App\Models\Workspace;
@@ -42,8 +43,8 @@ use UnitEnum;
 
 /**
  * Invoices to clients: drafts by hand or from retainers, issued with a
- * number and the parties' details, paid in full or in part, sent by email
- * and shown to the client in the portal.
+ * number and the parties' details, paid in full or in part, reduced by
+ * credit notes, sent by email and shown to the client in the portal.
  */
 class InvoiceResource extends Resource
 {
@@ -197,6 +198,7 @@ class InvoiceResource extends Resource
     {
         return [
             'payments' => PaymentsRelationManager::class,
+            'creditNotes' => CreditNotesRelationManager::class,
         ];
     }
 

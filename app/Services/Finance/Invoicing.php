@@ -267,7 +267,8 @@ class Invoicing
     }
 
     /**
-     * Takes back a payment recorded by mistake.
+     * Takes back a payment recorded by mistake. The invoice is open again
+     * unless credit notes cover what is left.
      */
     public function removePayment(InvoicePayment $payment): Invoice
     {
@@ -277,15 +278,18 @@ class Invoicing
             $paid = max(0, Invoice::toMinor($invoice->amount_paid) - Invoice::toMinor($payment->amount));
 
             $payment->delete();
-            $invoice->forceFill(['amount_paid' => self::decimal($paid), 'status' => InvoiceStatus::Issued])->save();
+            $invoice->forceFill([
+                'amount_paid' => self::decimal($paid),
+                'status' => $paid + Invoice::toMinor($invoice->amount_credited) >= Invoice::toMinor($invoice->total) ? InvoiceStatus::Paid : InvoiceStatus::Issued,
+            ])->save();
 
             return $invoice;
         });
     }
 
     /**
-     * Cancels an issued invoice nothing has been paid against. Its number
-     * stays used; a draft is deleted instead. The expenses and proposal
+     * Cancels an issued invoice nothing has been paid or credited against.
+     * Its number stays used; a draft is deleted instead. The expenses and proposal
      * charges it billed are freed, to be billed again.
      */
     public function void(Invoice $issued, string $reason, ?User $actor = null): Invoice
@@ -295,6 +299,10 @@ class Invoicing
 
             if ($invoice->status !== InvoiceStatus::Issued || Invoice::toMinor($invoice->amount_paid) > 0) {
                 throw ValidationException::withMessages(['reason' => 'Only an issued invoice with no payments recorded can be voided.']);
+            }
+
+            if (Invoice::toMinor($invoice->amount_credited) > 0) {
+                throw ValidationException::withMessages(['reason' => 'This invoice has credit notes. Issue a credit note for the rest instead of voiding it.']);
             }
 
             $invoice->forceFill([

@@ -15,13 +15,14 @@
         <tr>
             <td style="vertical-align:top;">
                 <div style="font-size:22px;font-weight:bold;">{{ $document['title'] }}</div>
-                <div style="{{ $muted }}">{{ $document['number'] }}@if ($document['status'] === \App\Enums\InvoiceStatus::Void) · VOID @endif</div>
+                <div style="{{ $muted }}">{{ $document['number'] }}@if (($document['status'] ?? null) === \App\Enums\InvoiceStatus::Void) · VOID @endif</div>
             </td>
             <td style="vertical-align:top;text-align:right;font-size:13px;">
                 @if ($document['issue_date'])<div>Issued: {{ $document['issue_date'] }}</div>@endif
                 @if ($document['due_date'])<div>Due: {{ $document['due_date'] }}</div>@endif
                 @if ($document['period'])<div>Period: {{ $document['period'] }}</div>@endif
                 @if ($document['place_of_supply'])<div>Place of supply: {{ $document['place_of_supply'] }}</div>@endif
+                @foreach ($document['references'] ?? [] as $label => $value)<div>{{ $label }}: {{ $value }}</div>@endforeach
             </td>
         </tr>
     </table>
@@ -33,7 +34,7 @@
                 <div>{!! $party($document['seller']) !!}</div>
             </td>
             <td style="width:50%;vertical-align:top;">
-                <div style="{{ $muted }}">Bill to</div>
+                <div style="{{ $muted }}">{{ $document['buyer_label'] ?? 'Bill to' }}</div>
                 <div>{!! $party($document['buyer']) !!}</div>
             </td>
         </tr>
@@ -44,8 +45,10 @@
             <tr style="{{ $muted }}">
                 <th style="{{ $cell }}text-align:left;">Description</th>
                 @if ($document['show_sac'])<th style="{{ $cell }}text-align:left;">SAC/HSN</th>@endif
-                <th style="{{ $num }}">Qty</th>
-                <th style="{{ $num }}">Rate</th>
+                @if ($document['show_quantity'] ?? true)
+                    <th style="{{ $num }}">Qty</th>
+                    <th style="{{ $num }}">Rate</th>
+                @endif
                 @if ($document['show_tax'])<th style="{{ $num }}">Tax</th>@endif
                 <th style="{{ $num }}">Amount</th>
             </tr>
@@ -55,8 +58,10 @@
                 <tr>
                     <td style="{{ $cell }}">{{ $line['description'] }}</td>
                     @if ($document['show_sac'])<td style="{{ $cell }}">{{ $line['sac_code'] }}</td>@endif
-                    <td style="{{ $num }}">{{ $line['quantity'] }}</td>
-                    <td style="{{ $num }}">{{ $line['unit_price'] }}</td>
+                    @if ($document['show_quantity'] ?? true)
+                        <td style="{{ $num }}">{{ $line['quantity'] }}</td>
+                        <td style="{{ $num }}">{{ $line['unit_price'] }}</td>
+                    @endif
                     @if ($document['show_tax'])<td style="{{ $num }}">{{ $line['tax_rate'] }}</td>@endif
                     <td style="{{ $num }}">{{ $line['amount'] }}</td>
                 </tr>
@@ -73,8 +78,11 @@
         @if ($document['paid'])
             <tr><td style="text-align:right;padding:3px 8px;">Paid</td><td style="text-align:right;padding:3px 8px;white-space:nowrap;">{{ $document['paid'] }}</td></tr>
         @endif
+        @if ($document['credited'] ?? null)
+            <tr><td style="text-align:right;padding:3px 8px;">Credited</td><td style="text-align:right;padding:3px 8px;white-space:nowrap;">{{ $document['credited'] }}</td></tr>
+        @endif
         @if ($document['balance'])
-            <tr><td style="text-align:right;padding:3px 8px;font-weight:bold;">Balance due</td><td style="text-align:right;padding:3px 8px;font-weight:bold;white-space:nowrap;">{{ $document['balance'] }}</td></tr>
+            <tr><td style="text-align:right;padding:3px 8px;font-weight:bold;">{{ $document['balance_label'] ?? 'Balance due' }}</td><td style="text-align:right;padding:3px 8px;font-weight:bold;white-space:nowrap;">{{ $document['balance'] }}</td></tr>
         @endif
     </table>
 

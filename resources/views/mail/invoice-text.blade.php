@@ -15,7 +15,9 @@ Subtotal: {{ $document['subtotal'] }}
 {{ $row['label'] }}: {{ $row['amount'] }}
 @endforeach
 Total: {{ $document['total'] }}
-@if ($document['balance'])Balance due: {{ $document['balance'] }}
+@if ($document['credited'] ?? null)Credited: {{ $document['credited'] }}
+@endif
+@if ($document['balance']){{ $document['balance_label'] ?? 'Balance due' }}: {{ $document['balance'] }}
 @endif
 @if (filled($document['seller']['payment_instructions'] ?? null))
 

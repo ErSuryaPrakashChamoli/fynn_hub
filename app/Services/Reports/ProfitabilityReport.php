@@ -4,10 +4,12 @@ namespace App\Services\Reports;
 
 use App\Enums\InvoiceStatus;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Models\CreditNote;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\TimeEntry;
 use App\Services\Finance\BillingProfile;
+use App\Services\Finance\Invoicing;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -16,7 +18,7 @@ use Illuminate\Support\Collection;
  * What each client earned the organization in a calendar month and what
  * serving it cost, in the organization's billing currency: revenue is
  * invoiced amounts before tax (issued in the month, voided invoices
- * excluded); cost is members' time at the rate each entry kept plus
+ * excluded) less credit notes issued in the month; cost is members' time at the rate each entry kept plus
  * expenses for the client less tax claimed back. Amounts in other
  * currencies are counted, never converted; time without a cost rate is
  * shown as hours not costed. Time and expenses for no client are the
@@ -39,11 +41,21 @@ class ProfitabilityReport
             ->whereIn('status', [InvoiceStatus::Issued, InvoiceStatus::Paid])
             ->whereDate('issue_date', '>=', $from)
             ->whereDate('issue_date', '<=', $until);
-        $revenue = (clone $invoices)->where('currency', $currency)
+        $invoiced = (clone $invoices)->where('currency', $currency)
             ->selectRaw('workspace_id, SUM(subtotal) as total')
             ->groupBy('workspace_id')
             ->toBase()
             ->pluck('total', 'workspace_id');
+        $credited = CreditNote::query()
+            ->where('currency', $currency)
+            ->whereDate('issue_date', '>=', $from)
+            ->whereDate('issue_date', '<=', $until)
+            ->selectRaw('workspace_id, SUM(subtotal) as total')
+            ->groupBy('workspace_id')
+            ->toBase()
+            ->pluck('total', 'workspace_id');
+        $revenue = $invoiced->keys()->merge($credited->keys())->unique()
+            ->mapWithKeys(fn (int|string $workspaceId): array => [$workspaceId => Invoicing::decimal(Invoice::toMinor($invoiced->get($workspaceId)) - Invoice::toMinor($credited->get($workspaceId)))]);
 
         $time = TimeEntry::query()
             ->whereDate('worked_on', '>=', $from)
