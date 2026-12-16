@@ -33,7 +33,7 @@ Baseline `ddc3a9a`, 2026-12-14. Defects are numbered `DEF-nn`; their status is u
 
 ## Pending (not defects: scope not yet built)
 
-- Everything marked *Missing* in `ROADMAP_TRACEABILITY_MATRIX.md`, chiefly domains 2–11, finance and AI. Domain 13 is built on the FLI side and waits for L6–L8.
+- Rows of `ROADMAP_TRACEABILITY_MATRIX.md` that are not *Complete and verified*: each names what it waits for. Domain 13 is built on the FLI side and waits for L6–L8.
 - Container image: not built, because no container runtime is available here to build and test one. The CI pipeline, the deployment guide (`docs/DEPLOYMENT.md`, for Nginx, PHP-FPM and systemd) and the backup and restore procedure were added in Phase 14.
 - Malware scanning of client documents and expense receipts: **done** in Phase 14 (scanned like assets; needs clamd on the host, H1).
 - AI drafting is built for review replies and content copy (Phase 17); further purposes (campaign message templates, AI sentiment for unrated reviews) are not. Requests run while the member waits; a queue would allow longer drafts.
