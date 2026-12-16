@@ -30,7 +30,7 @@ executed.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | Full automated suite on the latest code | Passed 2026-12-16 on `2074bb6`: 1,396 tests (section 8) | `php artisan test --compact`, with the real-tool settings below |
+| 1 | Full automated suite on the latest code | Passed 2026-12-16 on `ba04330`: 1,413 tests (section 8) | `php artisan test --compact`, with the real-tool settings below |
 | 2 | Database migrations on MySQL 8.4 | Passed 2026-12-16: 117 migrations forward, all rolled back, forward again | MySQL 8.4.13, scratch database, dropped afterwards; CI job `mysql-migrations` repeats it on every push |
 | 3 | Dependency security checks | Passed 2026-12-16 after updating 18 Symfony components to their 8.2 patch releases (33 advisories published that morning, 7 packages); `npm audit --omit=dev`: 0 | `composer audit`: no advisories |
 | 4 | Real FFmpeg and ClamAV checks | Passed on this machine (FFmpeg 8.0.1, ClamAV 1.5.5) | `VideoProcessingWithFfmpegTest`, `ClamAvScannerWithClamdTest`; CI installs both from the next push |
@@ -190,7 +190,9 @@ Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.
 |---|---|
 | Full suite, real FFmpeg 8.0.1 and ClamAV 1.5.5, before today's changes | 1,374 passed, 0 skipped |
 | Full suite after the Symfony update | 1,374 passed, 0 skipped |
-| Full suite on `2074bb6` (all of today's code), real FFmpeg and ClamAV | 1,396 passed, 7,323 assertions, 0 skipped |
+| Full suite on `2074bb6`, real FFmpeg and ClamAV | 1,396 passed, 7,323 assertions, 0 skipped |
+| Full suite on `a264d59` (policy overlap, override reason) | 1,410 passed, 7,376 assertions, 0 skipped |
+| Full suite on `ba04330` (overdue review alert), the last code commit of this release | 1,413 passed, 7,390 assertions, 0 skipped |
 | MySQL 8.4.13: 117 migrations forward, all back, forward | Passed |
 | MySQL 8.4.13: new migration forward, back, forward | Passed |
 | Concurrency suite on MySQL 8.4.13 | 9 of 9 scenarios passed |
