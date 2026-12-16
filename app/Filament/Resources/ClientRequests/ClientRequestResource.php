@@ -136,6 +136,7 @@ class ClientRequestResource extends Resource
                     ->visible(fn (): bool => Auth::user()?->hasPermission(Permission::ManageRequests) === true),
                 Filter::make('escalated')->query(fn (Builder $query) => $query->whereNotNull('escalated_at')),
                 Filter::make('overdue')->query(fn (Builder $query) => $query->open()->where('due_at', '<', now())),
+                Filter::make('response_overdue')->label('First response overdue')->query(fn (Builder $query) => $query->responseOverdue()),
             ])
             ->recordActions([
                 ViewAction::make(),

@@ -2,6 +2,7 @@
 
 namespace App\Services\Clients;
 
+use App\Enums\AgreementStatus;
 use App\Enums\AlertSeverity;
 use App\Enums\Permission;
 use App\Enums\RequestCategory;
@@ -11,11 +12,14 @@ use App\Enums\UserRole;
 use App\Models\ClientRequest;
 use App\Models\ClientRequestComment;
 use App\Models\Membership;
+use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\ClientRequestNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Monitoring\AlertManager;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -24,7 +28,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Handles client requests from the portal and the agency side: raising,
  * the conversation, assignment, status, escalation. Due times follow the
- * priority's resolution target. The agency hears about client activity and
+ * priority's resolution target; the first answer is due within the shortest
+ * response time agreed in the client's active service agreements, if any. The agency hears about client activity and
  * the client hears about the agency's answers; internal notes stay
  * internal.
  */
@@ -49,6 +54,7 @@ class ClientRequestDesk
             'raised_by_user_id' => $user->getKey(),
             'assigned_to_user_id' => $this->activeMember($workspace->accountManager)?->getKey(),
             'due_at' => now()->addHours($priority->targetHours()),
+            'respond_by_at' => $this->responseDeadline($workspace),
         ]);
 
         $this->audit->log('client_request.raised', "Request {$request->reference()} raised for {$workspace->name}", $request, ['priority' => $priority->value], $user);
@@ -298,5 +304,22 @@ class ClientRequestDesk
         }
 
         return $enum::from($value);
+    }
+
+    /**
+     * When the first answer is due: the shortest response time among the
+     * client's service agreements in force today. Null when none sets one.
+     */
+    private function responseDeadline(Workspace $workspace): ?CarbonImmutable
+    {
+        $hours = ServiceAgreement::query()
+            ->where('workspace_id', $workspace->getKey())
+            ->where('status', AgreementStatus::Active)
+            ->whereDate('starts_on', '<=', today())
+            ->where(fn (Builder $query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', today()))
+            ->whereNotNull('response_hours')
+            ->min('response_hours');
+
+        return $hours === null ? null : CarbonImmutable::now()->addHours((int) $hours);
     }
 }

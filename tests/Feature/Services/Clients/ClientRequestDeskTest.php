@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AgreementStatus;
 use App\Enums\AlertStatus;
 use App\Enums\RequestPriority;
 use App\Enums\RequestStatus;
@@ -8,6 +9,7 @@ use App\Enums\WorkspaceAccess;
 use App\Models\Alert;
 use App\Models\ClientRequest;
 use App\Models\Membership;
+use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\ClientRequestNotification;
@@ -118,4 +120,44 @@ it('refuses replies to a closed request and assignment to a client user', functi
     $this->desk->changeStatus($request, RequestStatus::Closed, $this->manager);
 
     expect(fn () => $this->desk->comment($request->fresh(), $this->client, 'One more thing'))->toThrow(ValidationException::class, 'closed');
+});
+
+it('makes the first answer due within the shortest response time agreed for the client', function () {
+    $this->freezeTime();
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 8]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 4]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 1, 'starts_on' => today()->subMonths(3), 'ends_on' => today()->subDay()]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 1, 'status' => AgreementStatus::Draft]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 1, 'starts_on' => today()->addDay()]);
+    ServiceAgreement::factory()->create(['response_hours' => 1]);
+
+    expect(raisedByClient()->respond_by_at->toDateTimeString())->toBe(now()->addHours(4)->toDateTimeString());
+});
+
+it('sets no response deadline when no agreement in force names a response time', function () {
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => null]);
+
+    $request = raisedByClient();
+
+    $this->travel(30)->days();
+
+    expect($request->respond_by_at)->toBeNull()
+        ->and($request->fresh()->isResponseOverdue())->toBeFalse()
+        ->and(ClientRequest::query()->responseOverdue()->count())->toBe(0);
+});
+
+it('counts a request as waiting too long for an answer until the agency replies to the client', function () {
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => 2]);
+    $request = raisedByClient();
+
+    $this->travel(3)->hours();
+    expect(ClientRequest::query()->responseOverdue()->count())->toBe(1)
+        ->and($request->fresh()->isResponseOverdue())->toBeTrue();
+
+    $this->desk->comment($request, $this->manager, 'Checking with design', internal: true);
+    expect(ClientRequest::query()->responseOverdue()->count())->toBe(1);
+
+    $this->desk->comment($request, $this->manager, 'On it, back by noon');
+    expect(ClientRequest::query()->responseOverdue()->count())->toBe(0)
+        ->and($request->fresh()->isResponseOverdue())->toBeFalse();
 });

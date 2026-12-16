@@ -32,6 +32,8 @@ class ClientRequestInfolist
                         TextEntry::make('assignee.name')->label('Assigned to')->placeholder('Not assigned yet'),
                         TextEntry::make('due_at')->label('Due')->dateTime('d M Y, H:i')->placeholder('—')
                             ->color(fn (ClientRequest $record): ?string => $record->isOverdue() ? 'danger' : null),
+                        TextEntry::make('respond_by_at')->label('Respond by')->dateTime('d M Y, H:i')->placeholder('No agreed response time')
+                            ->color(fn (ClientRequest $record): ?string => $record->isResponseOverdue() ? 'danger' : null),
                         TextEntry::make('first_response_at')->label('First response')->dateTime('d M Y, H:i')->placeholder('—'),
                         TextEntry::make('resolved_at')->label('Resolved')->dateTime('d M Y, H:i')->placeholder('—'),
                         TextEntry::make('escalated_at')->label('Escalated')->dateTime('d M Y, H:i')

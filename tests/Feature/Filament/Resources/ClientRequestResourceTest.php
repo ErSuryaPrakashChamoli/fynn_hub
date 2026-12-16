@@ -114,3 +114,15 @@ it('lets the client reply, escalate and accept a resolution, but only the agency
 
     expect($request->fresh()->status)->toBe(RequestStatus::Closed);
 });
+
+it('filters the requests still waiting for a first answer past the agreed response time', function () {
+    $this->actingAs($this->manager);
+    $late = ClientRequest::factory()->create(['workspace_id' => $this->workspace->id, 'subject' => 'Late answer', 'respond_by_at' => now()->subHour()]);
+    $answered = ClientRequest::factory()->create(['workspace_id' => $this->workspace->id, 'subject' => 'Answered', 'respond_by_at' => now()->subHour(), 'first_response_at' => now()->subHours(2)]);
+    $inTime = ClientRequest::factory()->create(['workspace_id' => $this->workspace->id, 'subject' => 'Still in time', 'respond_by_at' => now()->addHour()]);
+
+    Livewire::test(ListClientRequests::class)
+        ->filterTable('response_overdue')
+        ->assertCanSeeTableRecords([$late])
+        ->assertCanNotSeeTableRecords([$answered, $inTime]);
+});

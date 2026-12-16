@@ -50,6 +50,9 @@ class ClientDeskOverview extends StatsOverviewWidget
             Stat::make('Open requests', (clone $open)->count())->url(ClientRequestResource::getUrl('index')),
             Stat::make('Overdue requests', (clone $open)->where('due_at', '<', now())->count())
                 ->color((clone $open)->where('due_at', '<', now())->exists() ? 'danger' : null),
+            Stat::make('First responses overdue', ClientRequest::query()->responseOverdue()->count())
+                ->description('Past the response time agreed with the client')
+                ->color(ClientRequest::query()->responseOverdue()->exists() ? 'danger' : null),
             Stat::make('Escalated', (clone $open)->whereNotNull('escalated_at')->count())
                 ->color((clone $open)->whereNotNull('escalated_at')->exists() ? 'danger' : null),
             Stat::make('Renewals due', $renewals)

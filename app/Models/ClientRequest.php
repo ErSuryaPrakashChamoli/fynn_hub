@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'organization_id', 'workspace_id', 'category', 'subject', 'description', 'priority', 'status', 'raised_by_user_id',
-    'assigned_to_user_id', 'due_at', 'first_response_at', 'resolved_at', 'closed_at', 'escalated_at', 'escalation_reason',
+    'assigned_to_user_id', 'due_at', 'respond_by_at', 'first_response_at', 'resolved_at', 'closed_at', 'escalated_at', 'escalation_reason',
 ])]
 class ClientRequest extends Model
 {
@@ -39,6 +39,7 @@ class ClientRequest extends Model
             'priority' => RequestPriority::class,
             'status' => RequestStatus::class,
             'due_at' => 'datetime',
+            'respond_by_at' => 'datetime',
             'first_response_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -60,11 +61,32 @@ class ClientRequest extends Model
     }
 
     /**
+     * The agreed response time has passed with no answer from the agency yet.
+     */
+    public function isResponseOverdue(): bool
+    {
+        return $this->status->isOpen() && $this->first_response_at === null && $this->respond_by_at !== null && $this->respond_by_at->isPast();
+    }
+
+    /**
      * @param  Builder<self>  $query
      */
     public function scopeOpen(Builder $query): void
     {
         $query->whereIn('status', RequestStatus::open());
+    }
+
+    /**
+     * Open requests still waiting for the agency's first answer past the
+     * response time agreed with the client.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeResponseOverdue(Builder $query): void
+    {
+        $query->whereIn('status', RequestStatus::open())
+            ->whereNull('first_response_at')
+            ->where('respond_by_at', '<', now());
     }
 
     /**
