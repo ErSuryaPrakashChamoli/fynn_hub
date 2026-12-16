@@ -29,6 +29,7 @@ use App\Models\AssetCollection;
 use App\Models\AudienceSegment;
 use App\Models\Campaign;
 use App\Models\ClientDocument;
+use App\Models\ClientReport;
 use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
@@ -47,6 +48,7 @@ use App\Models\LeadSubmission;
 use App\Models\LmsEmployee;
 use App\Models\MarketingMessage;
 use App\Models\Membership;
+use App\Models\MetaConnection;
 use App\Models\Organization;
 use App\Models\Proposal;
 use App\Models\Prospect;
@@ -634,4 +636,22 @@ it('keeps AI usage, its monthly count and the AI setting within each organizatio
         ->and(app(AiAssistant::class)->unavailableReason($this->organization->fresh()))->toBe('AI drafting is switched off in organization settings.');
 
     $this->actingAs($member)->get(route('filament.admin.resources.ai-usages.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('foreign-model');
+});
+
+it('keeps monthly client reports, integration connections and Meta connections within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$report, $meta] = TenantContext::run($this->other, function (): array {
+        connectLms()->update(['name' => 'Foreign LMS', 'base_url' => 'https://foreign-lms.example.test']);
+
+        return [
+            ClientReport::factory()->published()->create(['workspace_id' => Workspace::factory()->create(['name' => 'Foreign Client'])->id]),
+            MetaConnection::factory()->create(['name' => 'Foreign Business']),
+        ];
+    });
+
+    $this->actingAs($member)->get(route('filament.admin.resources.client-reports.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign Client');
+    $this->actingAs($member)->get(route('filament.admin.resources.client-reports.view', ['tenant' => $this->organization, 'record' => $report]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.integration-connections.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign LMS')->assertDontSee('foreign-lms.example.test');
+    $this->actingAs($member)->get(route('filament.admin.resources.meta-connections.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign Business');
+    $this->actingAs($member)->get(route('filament.admin.resources.meta-connections.view', ['tenant' => $this->organization, 'record' => $meta]))->assertNotFound();
 });
