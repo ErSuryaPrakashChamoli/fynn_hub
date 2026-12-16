@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Filament\Resources\ReputationSources;
+
+use App\Enums\Feature;
+use App\Enums\ReputationPlatform;
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\LeadImports\LeadImportResource;
+use App\Filament\Resources\ReputationItems\ReputationItemResource;
+use App\Filament\Resources\ReputationSources\Pages\ManageReputationSources;
+use App\Filament\Support\DomainRules;
+use App\Models\ReputationSource;
+use App\Models\User;
+use App\Services\Platform\Entitlements;
+use App\Services\Reputation\ReputationImporter;
+use App\Support\Tenancy\TenantContext;
+use BackedEnum;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
+use UnitEnum;
+
+/**
+ * Where each client is reviewed or mentioned. Reviews come in by hand or
+ * from the platform's export; FynnHub does not read the platforms itself.
+ */
+class ReputationSourceResource extends Resource
+{
+    protected static ?string $model = ReputationSource::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Marketing';
+
+    protected static ?int $navigationSort = 17;
+
+    protected static ?string $navigationLabel = 'Review sources';
+
+    protected static ?string $modelLabel = 'review source';
+
+    public static function canAccess(): bool
+    {
+        return app(Entitlements::class)->allows(Feature::Reputation) && parent::canAccess();
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                    ->required()
+                    ->in(fn (): array => array_keys(ClientRequestResource::workspaceOptions()))
+                    ->disabledOn('edit'),
+                Select::make('platform')->options(ReputationPlatform::class)->required()->disabledOn('edit'),
+                TextInput::make('name')
+                    ->required()
+                    ->maxLength(150)
+                    ->placeholder('e.g. Pune branch')
+                    ->rules([
+                        fn (Get $get, ?ReputationSource $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
+                            $platform = $get('platform') instanceof ReputationPlatform ? $get('platform')->value : (string) $get('platform');
+                            $isTaken = ReputationSource::query()
+                                ->where('workspace_id', $record?->workspace_id ?? $get('workspace_id'))
+                                ->where('platform', $record?->platform->value ?? $platform)
+                                ->where('name', trim((string) $value))
+                                ->when($record !== null, fn (Builder $query): Builder => $query->whereKeyNot($record?->getKey()))
+                                ->exists();
+
+                            if ($isTaken) {
+                                $fail('This client already has a source with this name on the platform.');
+                            }
+                        },
+                    ]),
+                TextInput::make('url')->label('Link')->url()->maxLength(500)->helperText('The profile, listing or search the reviews come from.'),
+                Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit'),
+            ])
+            ->columns(2);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('workspace')->withCount('items')->withAvg('items', 'rating'))
+            ->defaultSort('name')
+            ->columns([
+                TextColumn::make('name')->searchable()->description(fn (ReputationSource $record): string => $record->platform->getLabel())
+                    ->url(fn (ReputationSource $record): ?string => $record->url, shouldOpenInNewTab: true),
+                TextColumn::make('workspace.name')->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace'),
+                TextColumn::make('items_count')->label('Items')->numeric(),
+                TextColumn::make('items_avg_rating')->label('Average rating')->numeric(decimalPlaces: 1)->suffix(' ★')->placeholder('—'),
+                IconColumn::make('is_active')->label('Active')->boolean(),
+            ])
+            ->filters([
+                SelectFilter::make('workspace_id')
+                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions()),
+                SelectFilter::make('platform')->options(ReputationPlatform::class),
+            ])
+            ->recordActions([
+                Action::make('items')
+                    ->label('Reviews')
+                    ->icon(Heroicon::OutlinedChatBubbleLeftRight)
+                    ->url(fn (ReputationSource $record): string => ReputationItemResource::getUrl('index', ['filters' => ['reputation_source_id' => ['value' => $record->getKey()]]])),
+                self::importAction(),
+                EditAction::make(),
+            ])
+            ->emptyStateHeading('No review sources yet')
+            ->emptyStateDescription('Add where each client is reviewed or mentioned, then import the platform\'s export or add reviews by hand.');
+    }
+
+    public static function importAction(): Action
+    {
+        return Action::make('import')
+            ->label('Import')
+            ->icon(Heroicon::OutlinedArrowUpTray)
+            ->authorize('update')
+            ->visible(fn (ReputationSource $record): bool => $record->is_active)
+            ->modalDescription('A CSV or Excel export of reviews or mentions: a text column ("Review", "Comment") or a rating column ("Rating", "Stars"); the reviewer, date, link and review ID when present. Rows already imported are skipped.')
+            ->schema([
+                FileUpload::make('file')
+                    ->label('Export file')
+                    ->disk(fn (): string => (string) config('fynnhub.imports.disk'))
+                    ->directory(fn (): string => 'reputation/'.TenantContext::id())
+                    ->visibility('private')
+                    ->acceptedFileTypes(LeadImportResource::AcceptedFileTypes)
+                    ->maxSize(fn (): int => (int) config('fynnhub.imports.max_file_kilobytes'))
+                    ->storeFileNamesIn('file_name')
+                    ->preventFilePathTampering()
+                    ->required(),
+            ])
+            ->action(function (ReputationSource $record, array $data): void {
+                $user = Filament::auth()->user();
+                assert($user instanceof User);
+                $disk = Storage::disk((string) config('fynnhub.imports.disk'));
+
+                try {
+                    $result = DomainRules::attempt(fn (): array => app(ReputationImporter::class)->import($record, $disk->path((string) $data['file']), (string) ($data['file_name'] ?? $data['file']), $user));
+                } finally {
+                    $disk->delete((string) $data['file']);
+                }
+
+                $notification = Notification::make()
+                    ->title("{$result['imported']} imported")
+                    ->body(collect([
+                        $result['duplicates'] > 0 ? "{$result['duplicates']} already recorded." : null,
+                        $result['failed'] > 0 ? "{$result['failed']} rows not imported: ".collect($result['errors'])->take(3)->map(fn (array $error): string => "row {$error['row']}: {$error['message']}")->implode('; ') : null,
+                    ])->filter()->implode(' '));
+                ($result['failed'] > 0 ? $notification->warning() : $notification->success())->send();
+            });
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ManageReputationSources::route('/'),
+        ];
+    }
+}

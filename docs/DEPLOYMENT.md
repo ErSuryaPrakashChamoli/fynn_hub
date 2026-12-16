@@ -41,6 +41,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FLI_CLIENT_DOCUMENTS_DISK`, `FLI_RECEIPTS_DISK`, `FLI_ASSETS_DISK` | `s3`, with `AWS_*` for the bucket |
 | `FLI_ASSET_SCANNER`, `FLI_CLAMAV_SOCKET` | `clamav` and the clamd socket |
 | `FLI_TRUSTED_PROXIES` | The load balancer's or proxy's addresses, when there is one (see section 4) |
+| `FLI_AI_DRIVER`, `ANTHROPIC_API_KEY` | `none` until there is an AI provider agreement (A1); then `anthropic` and the key. Organisations still switch AI drafting on themselves. Leave `FLI_AI_TIMEOUT` (25 s) below the web server's request time limit |
 | `FYNNHUB_REQUIRE_MFA` | `true` |
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
@@ -74,6 +75,11 @@ Each release links `shared/.env` to `.env` and `shared/storage` to
   addresses (comma-separated, CIDR allowed). Otherwise every request seems
   to come from the proxy, and rate limits and API IP allow-lists act on the
   proxy's address.
+- Report downloads stream while they are written: a year of a busy
+  organisation's leads (about 260,000) takes about 2½ minutes. Keep Nginx
+  `fastcgi_read_timeout` (and any load balancer's idle timeout) at least
+  60 s, and PHP `max_execution_time` at 300 for these downloads, or point
+  users to scheduled reports for very large ranges.
 - `/up` answers 200 when the application boots; use it for the load
   balancer's health check.
 

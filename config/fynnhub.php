@@ -221,6 +221,51 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Reviews and mentions
+    |--------------------------------------------------------------------------
+    |
+    | How long the team has to respond, in hours from when FynnHub recorded
+    | the item, by sentiment. Positive and neutral mentions need no response.
+    |
+    */
+
+    'reputation' => [
+        'response_hours' => [
+            'negative' => (int) env('FLI_REPUTATION_NEGATIVE_RESPONSE_HOURS', 24),
+            'neutral' => (int) env('FLI_REPUTATION_RESPONSE_HOURS', 72),
+            'positive' => (int) env('FLI_REPUTATION_RESPONSE_HOURS', 72),
+        ],
+        'import_max_rows' => 5000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | AI drafting
+    |--------------------------------------------------------------------------
+    |
+    | Who writes AI drafts: "none" (nothing is ever sent) or "anthropic".
+    | Each organization must also switch AI drafting on, its plan must
+    | include it, and every draft is edited and approved by a member before
+    | it is used. Requests are synchronous, so the timeout stays under the
+    | web server's own limit; a slow answer is reported as "try again".
+    |
+    */
+
+    'ai' => [
+        'driver' => env('FLI_AI_DRIVER', 'none'),
+        'anthropic' => [
+            'api_key' => (string) env('ANTHROPIC_API_KEY', ''),
+            'model' => env('FLI_AI_MODEL', 'claude-opus-5-5'),
+            'effort' => env('FLI_AI_EFFORT', 'low'),
+            'max_tokens' => (int) env('FLI_AI_MAX_TOKENS', 16000),
+            'timeout_seconds' => (int) env('FLI_AI_TIMEOUT', 25),
+            'max_retries' => (int) env('FLI_AI_MAX_RETRIES', 0),
+            'refusal_fallback' => (bool) env('FLI_AI_REFUSAL_FALLBACK', true),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Social publishing
     |--------------------------------------------------------------------------
     |

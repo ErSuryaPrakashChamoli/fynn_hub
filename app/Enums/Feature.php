@@ -27,6 +27,9 @@ enum Feature: string implements HasLabel
     case WebsiteAnalytics = 'website_analytics';
     case MarketingAutomation = 'marketing_automation';
     case Finance = 'finance';
+    case CreatorCampaigns = 'creator_campaigns';
+    case Reputation = 'reputation';
+    case AiDrafting = 'ai_drafting';
 
     public function getLabel(): string
     {
@@ -48,6 +51,9 @@ enum Feature: string implements HasLabel
             self::WebsiteAnalytics => 'Website analytics, funnels and A/B tests',
             self::MarketingAutomation => 'Campaigns, templates and audiences',
             self::Finance => 'Invoices, payments and finance',
+            self::CreatorCampaigns => 'Creator (influencer) campaigns',
+            self::Reputation => 'Reviews and mentions',
+            self::AiDrafting => 'AI drafting (approved by a member)',
         };
     }
 }

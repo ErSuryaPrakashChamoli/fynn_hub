@@ -9,18 +9,21 @@ use App\Enums\ImportStatus;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessagePurpose;
 use App\Enums\OperatingMode;
+use App\Enums\Plan;
 use App\Enums\PublicationStatus;
 use App\Enums\SeoAuditStatus;
 use App\Enums\StatusHistoryKind;
 use App\Enums\UserRole;
 use App\Enums\WorkflowTrigger;
 use App\Enums\WorkspaceAccess;
+use App\Filament\Resources\ReputationItems\ReputationItemResource;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
 use App\Jobs\SendScheduledReport;
 use App\Mail\ScheduledReport;
 use App\Models\AdAccount;
 use App\Models\AdSpendSnapshot;
+use App\Models\AiUsage;
 use App\Models\Asset;
 use App\Models\AssetCollection;
 use App\Models\AudienceSegment;
@@ -30,6 +33,9 @@ use App\Models\ClientRequest;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\ContentItem;
+use App\Models\Creator;
+use App\Models\CreatorCampaign;
+use App\Models\CreditNote;
 use App\Models\Deliverable;
 use App\Models\DistributionDecision;
 use App\Models\Expense;
@@ -37,6 +43,7 @@ use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\LeadImport;
 use App\Models\LeadSource;
+use App\Models\LeadSubmission;
 use App\Models\LmsEmployee;
 use App\Models\MarketingMessage;
 use App\Models\Membership;
@@ -45,6 +52,8 @@ use App\Models\Proposal;
 use App\Models\Prospect;
 use App\Models\Publication;
 use App\Models\ReportSchedule;
+use App\Models\ReputationItem;
+use App\Models\ReputationSource;
 use App\Models\SeoAudit;
 use App\Models\SeoProject;
 use App\Models\ServiceAgreement;
@@ -57,11 +66,16 @@ use App\Models\Workflow;
 use App\Models\WorkflowRun;
 use App\Models\Workspace;
 use App\Services\Ads\AdPerformanceReport;
+use App\Services\Ai\AiAssistant;
+use App\Services\Ai\AiReply;
 use App\Services\Consent\ConsentLedger;
 use App\Services\Content\ContentWorkflow;
+use App\Services\Creators\CreatorCampaignReport;
+use App\Services\Creators\CreatorCampaigns;
 use App\Services\Delivery\DeliveryPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Distribution\LeadDistributor;
+use App\Services\Finance\CreditNotes;
 use App\Services\Finance\Invoicing;
 use App\Services\Finance\TimeTracker;
 use App\Services\Imports\LeadImportManager;
@@ -70,10 +84,12 @@ use App\Services\Marketing\AudienceResolver;
 use App\Services\Marketing\CampaignManager;
 use App\Services\Marketing\Workflows\WorkflowEngine;
 use App\Services\Outbound\DeliveryProcessor;
+use App\Services\Platform\UsageMeter;
 use App\Services\Privacy\PersonalDataRequests;
 use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportScheduler;
+use App\Services\Reputation\Reputation;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Seo\SeoProjects;
 use App\Services\Social\PublishingEngine;
@@ -544,4 +560,78 @@ it('handles privacy requests only for the organization\'s own people', function 
         ->and(TenantContext::run($this->other, fn (): ?string => $foreignLead->fresh()->customer_name))->toBe('Foreign person');
 
     $this->actingAs($owner)->get(route('filament.admin.resources.leads.view', ['tenant' => $this->organization, 'record' => $foreignLead]))->assertNotFound();
+});
+
+it('keeps credit notes, and their numbering, within each organization', function () {
+    $billing = ['legal_name' => 'Seller', 'address' => 'Pune', 'tax_mode' => 'none', 'invoice_prefix' => 'INV', 'payment_terms_days' => 15];
+    $this->organization->forceFill(['settings' => ['billing' => $billing]])->save();
+    $this->other->forceFill(['settings' => ['billing' => $billing]])->save();
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, function (): CreditNote {
+        $invoicing = app(Invoicing::class);
+        $invoice = $invoicing->issue($invoicing->recalculate(Invoice::factory()->withLine(unitPrice: 1000)->create()), 15);
+        app(CreditNotes::class)->issue($invoice, [$invoice->lines()->sole()->id => '100'], 'Foreign discount');
+
+        return app(CreditNotes::class)->issue($invoice, [$invoice->lines()->sole()->id => '100'], 'Foreign discount');
+    });
+    $invoice = app(Invoicing::class)->issue(app(Invoicing::class)->recalculate(Invoice::factory()->withLine(unitPrice: 1000)->create()), 15);
+    $ours = app(CreditNotes::class)->issue($invoice, [$invoice->lines()->sole()->id => '100'], 'Our discount');
+
+    expect($foreign->number)->toBe('CN/'.now()->format('Y').'/0002')
+        ->and($ours->number)->toBe('CN/'.now()->format('Y').'/0001');
+
+    $this->actingAs($member)->get(route('filament.admin.resources.credit-notes.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our discount')->assertDontSee('Foreign discount');
+    $this->actingAs($member)->get(route('filament.admin.resources.credit-notes.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+});
+
+it('keeps creators, creator campaigns and their leads within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    [$foreignCreator, $foreignCampaign] = TenantContext::run($this->other, function (): array {
+        $campaign = CreatorCampaign::factory()->create(['name' => 'Foreign campaign', 'tracking_code' => 'festive']);
+        $lead = Lead::factory()->create(['workspace_id' => $campaign->workspace_id]);
+        LeadSubmission::factory()->create(['lead_id' => $lead->id, 'lead_source_id' => $lead->lead_source_id])
+            ->attribution()->create(['lead_id' => $lead->id, 'utm_campaign' => 'festive']);
+
+        return [Creator::factory()->create(['name' => 'Foreign creator']), $campaign];
+    });
+    $ours = CreatorCampaign::factory()->create(['name' => 'Our campaign', 'tracking_code' => 'festive']);
+    Creator::factory()->create(['name' => 'Our creator']);
+
+    expect(app(CreatorCampaignReport::class)->summary($ours)['leads'])->toBe(0)
+        ->and(fn () => app(CreatorCampaigns::class)->addCreator($ours, Creator::query()->findOrFail($foreignCreator->id)))->toThrow(ModelNotFoundException::class);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.creators.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our creator')->assertDontSee('Foreign creator');
+    $this->actingAs($member)->get(route('filament.admin.resources.creators.view', ['tenant' => $this->organization, 'record' => $foreignCreator]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.creator-campaigns.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our campaign')->assertDontSee('Foreign campaign');
+    $this->actingAs($member)->get(route('filament.admin.resources.creator-campaigns.view', ['tenant' => $this->organization, 'record' => $foreignCampaign]))->assertNotFound();
+});
+
+it('keeps review sources, reviews and their counts within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn (): ReputationItem => ReputationItem::factory()->create(['body' => 'Foreign review', 'response_due_at' => now()->subHour()]));
+    $ours = ReputationItem::factory()->create(['body' => 'Our review']);
+
+    expect(ReputationItemResource::getNavigationBadge())->toBeNull()
+        ->and(fn () => app(Reputation::class)->record(ReputationSource::query()->findOrFail($foreign->reputation_source_id), ['body' => 'Sneaky']))->toThrow(ModelNotFoundException::class);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.reputation-items.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our review')->assertDontSee('Foreign review');
+    $this->actingAs($member)->get(route('filament.admin.resources.reputation-items.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.reputation-items.view', ['tenant' => $this->organization, 'record' => $ours]))->assertOk();
+});
+
+it('keeps AI usage, its monthly count and the AI setting within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    aiAnswers(new AiReply('Thanks!', 'claude-opus-5-5', 500, 40));
+    TenantContext::run($this->other, function (): void {
+        switchOnAiDrafting();
+        AiUsage::factory()->create(['model' => 'foreign-model']);
+        app(UsageMeter::class)->increment(AiAssistant::UsageMetric, 5);
+    });
+    $this->organization->update(['plan' => Plan::Business]);
+
+    expect(AiUsage::query()->count())->toBe(0)
+        ->and(app(AiAssistant::class)->usedThisMonth($this->organization))->toBe(0)
+        ->and(app(AiAssistant::class)->unavailableReason($this->organization->fresh()))->toBe('AI drafting is switched off in organization settings.');
+
+    $this->actingAs($member)->get(route('filament.admin.resources.ai-usages.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('foreign-model');
 });

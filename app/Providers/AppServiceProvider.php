@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Enums\Permission;
 use App\Models\ApiClient;
 use App\Models\User;
+use App\Services\Ai\AnthropicTextGenerator;
+use App\Services\Ai\DisabledTextGenerator;
+use App\Services\Ai\TextGenerator;
 use App\Services\Content\Scanning\ClamAvScanner;
 use App\Services\Content\Scanning\DisabledScanner;
 use App\Services\Content\Scanning\MalwareScanner;
@@ -37,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
                 (int) config('fynnhub.assets.clamav.chunk_bytes'),
             )
             : new DisabledScanner);
+        $this->app->bind(TextGenerator::class, fn (): TextGenerator => config('fynnhub.ai.driver') === 'anthropic' && filled(config('fynnhub.ai.anthropic.api_key'))
+            ? AnthropicTextGenerator::fromConfig((array) config('fynnhub.ai.anthropic'))
+            : new DisabledTextGenerator);
     }
 
     /**

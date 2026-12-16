@@ -5,11 +5,16 @@ use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
 use App\Models\IntegrationConnection;
 use App\Models\LeadSource;
+use App\Services\Ai\AiDraftFailed;
+use App\Services\Ai\AiPrompt;
+use App\Services\Ai\AiReply;
+use App\Services\Ai\TextGenerator;
 use App\Services\Content\Scanning\MalwareScanner;
 use App\Services\Content\Scanning\ScanResult;
 use App\Services\Security\ApiClientIssuer;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Security\RequestSigner;
+use App\Support\Tenancy\TenantContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -171,4 +176,59 @@ function scansAs(ScanResult $result): void
             return $this->result;
         }
     });
+}
+
+/**
+ * Answer AI requests in turn with the given drafts or failures, as the AI
+ * service would, keeping every prompt it was sent.
+ */
+function aiAnswers(AiReply|AiDraftFailed ...$answers): object
+{
+    $fake = new class(array_values($answers)) implements TextGenerator
+    {
+        /**
+         * @var list<AiPrompt>
+         */
+        public array $prompts = [];
+
+        /**
+         * @param  list<AiReply|AiDraftFailed>  $answers
+         */
+        public function __construct(private array $answers) {}
+
+        public function provider(): string
+        {
+            return 'fake';
+        }
+
+        public function isConfigured(): bool
+        {
+            return true;
+        }
+
+        public function generate(AiPrompt $prompt): AiReply
+        {
+            $this->prompts[] = $prompt;
+            $answer = array_shift($this->answers) ?? throw new RuntimeException('No AI answer left.');
+
+            if ($answer instanceof AiDraftFailed) {
+                throw $answer;
+            }
+
+            return $answer;
+        }
+    };
+
+    app()->instance(TextGenerator::class, $fake);
+
+    return $fake;
+}
+
+/**
+ * Switch AI drafting on for the current organization, as an owner would.
+ */
+function switchOnAiDrafting(): void
+{
+    $organization = TenantContext::organization();
+    $organization->forceFill(['settings' => [...$organization->settings ?? [], 'ai' => ['enabled' => true]]])->save();
 }

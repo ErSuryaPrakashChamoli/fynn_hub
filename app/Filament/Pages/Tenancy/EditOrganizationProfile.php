@@ -2,11 +2,15 @@
 
 namespace App\Filament\Pages\Tenancy;
 
+use App\Enums\Feature;
 use App\Enums\OperatingMode;
 use App\Enums\OrganizationStatus;
 use App\Enums\Plan;
 use App\Models\Organization;
 use App\Models\User;
+use App\Services\Ai\AiAssistant;
+use App\Services\Ai\TextGenerator;
+use App\Services\Audit\AuditLogger;
 use App\Services\Platform\Entitlements;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
@@ -20,12 +24,18 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
 /**
- * Organization settings for owners: name, timezone, operating mode and the
- * alert address. Plan and status are platform decisions: only a platform
- * administrator can change them, and the server enforces it.
+ * Organization settings for owners: name, timezone, operating mode, the
+ * alert address and whether AI drafting is used. Plan and status are
+ * platform decisions: only a platform administrator can change them, and
+ * the server enforces it.
  */
 class EditOrganizationProfile extends EditTenantProfile
 {
+    /**
+     * Set while saving when AI drafting is being switched on (true) or off.
+     */
+    protected ?bool $aiSwitchedTo = null;
+
     public static function getLabel(): string
     {
         return 'Organization settings';
@@ -88,6 +98,21 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->addActionLabel('Add step'),
                     ])
                     ->collapsible(),
+                Section::make('AI drafting')
+                    ->description('Members can ask the AI to suggest replies to reviews. Every suggestion is a draft: a member edits it and a member who approves content approves it before anything is posted.')
+                    ->visible(fn (Organization $record): bool => app(Entitlements::class)->allows(Feature::AiDrafting, $record))
+                    ->schema([
+                        Toggle::make('settings.ai.enabled')
+                            ->label('Use AI drafting')
+                            ->disabled(fn (): bool => ! app(AiAssistant::class)->isConfigured())
+                            ->helperText(fn (): string => app(AiAssistant::class)->isConfigured()
+                                ? 'When on, the text of the item being answered, its rating, its platform and the client\'s name are sent to the AI service ('.app(TextGenerator::class)->provider().') for each suggestion. Nothing is sent until a member asks.'
+                                : 'AI drafting is not set up on this server.'),
+                        TextEntry::make('ai_usage')
+                            ->label('Suggestions this month')
+                            ->state(fn (Organization $record): string => self::aiUsage($record)),
+                    ])
+                    ->columns(2),
                 Section::make('Subscription')
                     ->schema([
                         Select::make('plan')
@@ -143,6 +168,16 @@ class EditOrganizationProfile extends EditTenantProfile
             $data['settings']['onboarding_checklist'] = collect((array) $data['settings']['onboarding_checklist'])->map(fn (mixed $title): string => trim((string) $title))->filter()->values()->all();
         }
 
+        if (array_key_exists('ai', $data['settings'])) {
+            $enabled = (bool) ($data['settings']['ai']['enabled'] ?? false);
+            $this->aiSwitchedTo = $enabled === AiAssistant::isSwitchedOnBy($this->tenant) ? null : $enabled;
+            $data['settings']['ai'] = $this->aiSwitchedTo === null ? $this->tenant->settings['ai'] ?? ['enabled' => false] : [
+                'enabled' => $enabled,
+                'changed_by_user_id' => Filament::auth()->id(),
+                'changed_at' => now()->toIso8601String(),
+            ];
+        }
+
         if (array_key_exists('holidays', $data['settings'])) {
             $data['settings']['holidays'] = collect((array) $data['settings']['holidays'])->map(fn (mixed $date): string => trim((string) $date))->filter()->unique()->sort()->values()->all();
         }
@@ -150,11 +185,36 @@ class EditOrganizationProfile extends EditTenantProfile
         return $data;
     }
 
+    /**
+     * Who switched AI drafting on or off: the organization's consent to send
+     * data to the AI service, so it goes in the audit log.
+     */
+    protected function afterSave(): void
+    {
+        if ($this->aiSwitchedTo !== null) {
+            $user = Filament::auth()->user();
+            app(AuditLogger::class)->log(
+                $this->aiSwitchedTo ? 'organization.ai_enabled' : 'organization.ai_disabled',
+                $this->aiSwitchedTo ? 'AI drafting switched on' : 'AI drafting switched off',
+                $this->tenant,
+                [],
+                $user instanceof User ? $user : null,
+            );
+        }
+    }
+
     private static function isPlatformAdmin(): bool
     {
         $user = Filament::auth()->user();
 
         return $user instanceof User && $user->isPlatformAdmin();
+    }
+
+    private static function aiUsage(Organization $organization): string
+    {
+        $allowance = $organization->plan->limit('ai_drafts_per_month');
+
+        return number_format(app(AiAssistant::class)->usedThisMonth($organization)).' of '.($allowance === null ? 'unlimited' : number_format($allowance));
     }
 
     private static function usage(Organization $organization): string
