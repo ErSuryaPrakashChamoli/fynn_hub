@@ -16,8 +16,10 @@ use App\Models\LmsEmployee;
 use App\Models\MarketingMessage;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Marketing\LinkTracker;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Collection;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
@@ -89,9 +91,12 @@ it('shows campaign messages for one brand when asked', function () {
         ]);
     }
 
+    app(LinkTracker::class)->record(MarketingMessage::query()->where('campaign_id', $campaign->id)->sole(), 'https://fynnedge.example/offer');
+
     Livewire::test(MarketingPerformance::class)
-        ->assertSee('Diwali offer')
-        ->assertViewHas('totals', fn (array $totals): bool => $totals['sent'] === 2)
+        ->assertSee(['Diwali offer', 'Clicked'])
+        ->assertViewHas('totals', fn (array $totals): bool => $totals['sent'] === 2 && $totals['clicked'] === 1)
+        ->assertViewHas('campaigns', fn (Collection $campaigns): bool => $campaigns->sole()['clicked'] === 1)
         ->fillForm(['workspaceId' => $other->id])
         ->assertViewHas('totals', fn (array $totals): bool => $totals['sent'] === 1)
         ->assertDontSee('Diwali offer');

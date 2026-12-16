@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One message to one person: sent, skipped (with the reason) or failed.
@@ -36,7 +37,16 @@ class MarketingMessage extends Model
             'recipient' => 'encrypted',
             'not_before' => 'datetime',
             'sent_at' => 'datetime',
+            'first_clicked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return HasMany<MarketingClick, $this>
+     */
+    public function clicks(): HasMany
+    {
+        return $this->hasMany(MarketingClick::class);
     }
 
     /**

@@ -9,8 +9,8 @@
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;">
         <tr>
             <td style="padding:32px;font-size:15px;line-height:1.6;">
-                @foreach (preg_split('/\R{2,}/', trim($body)) as $paragraph)
-                    <p style="margin:0 0 16px;">{!! nl2br(e($paragraph)) !!}</p>
+                @foreach ($paragraphs as $paragraph)
+                    <p style="margin:0 0 16px;">{{ $paragraph }}</p>
                 @endforeach
             </td>
         </tr>

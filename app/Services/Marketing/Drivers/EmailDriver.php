@@ -35,6 +35,7 @@ class EmailDriver implements MessageDriver
                 body: $content->body,
                 senderName: (string) (TenantContext::organization()?->name ?? config('mail.from.name')),
                 unsubscribeUrl: $content->unsubscribeUrl,
+                links: $content->links,
             ));
         } catch (Throwable $exception) {
             report($exception);

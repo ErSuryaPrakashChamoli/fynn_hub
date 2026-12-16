@@ -48,6 +48,8 @@ enum Metric: string implements HasDescription, HasLabel
     case MessagesSent = 'messages_sent';
     case MessagesSkipped = 'messages_skipped';
     case MessagesFailed = 'messages_failed';
+    case Clicks = 'clicks';
+    case ClickRate = 'click_rate';
     case Unsubscribes = 'unsubscribes';
     case UnsubscribeRate = 'unsubscribe_rate';
     case WorkflowRunsStarted = 'workflow_runs_started';
@@ -106,6 +108,8 @@ enum Metric: string implements HasDescription, HasLabel
             self::MessagesSent => 'Sent',
             self::MessagesSkipped => 'Not sent',
             self::MessagesFailed => 'Failed',
+            self::Clicks => 'Clicked',
+            self::ClickRate => 'Click rate',
             self::Unsubscribes => 'Unsubscribes',
             self::UnsubscribeRate => 'Unsubscribe rate',
             self::WorkflowRunsStarted => 'Workflow runs started',
@@ -168,6 +172,8 @@ enum Metric: string implements HasDescription, HasLabel
             self::MessagesSent => 'Of the messages prepared in the period, those the provider accepted.',
             self::MessagesSkipped => 'Of the messages prepared in the period, those not sent, with the reason: no marketing consent, refused or unsubscribed, no address for the channel, already messaged enough that week, or cancelled (campaign cancelled or workflow archived).',
             self::MessagesFailed => 'Of the messages prepared in the period, those the provider refused or that failed after the retries.',
+            self::Clicks => 'Marketing emails with a link followed in the period, each counted once however often it was clicked, credited to the campaign or workflow that sent it. Links go through FynnHub\'s redirect; some mail systems\' link scanners open links on delivery, which also counts. Opens are not tracked.',
+            self::ClickRate => 'Marketing emails clicked in the period per 100 marketing messages sent in the period.',
             self::Unsubscribes => 'People who used a message\'s unsubscribe link in the period, credited to the campaign or workflow that sent the message.',
             self::UnsubscribeRate => 'Unsubscribes in the period per 100 marketing messages sent in the period.',
             self::WorkflowRunsStarted => 'Leads that started a workflow in the period, by where their run stands now: in progress, completed, left when they reached the goal (the exit rules), or stopped when the workflow was archived.',
@@ -198,7 +204,7 @@ enum Metric: string implements HasDescription, HasLabel
             self::Assigned, self::Processing, self::Approved, self::Disbursed, self::DisbursedAmount, self::Qualified, self::Lost => DataSource::LmsProgress,
             self::Spend, self::PlatformLeads, self::ClickThroughRate, self::CostPerClick, self::CostPerLead, self::CostPerQualifiedLead => DataSource::AdSpend,
             self::Visitors, self::Sessions, self::FormAbandonment, self::FunnelConversion, self::ExperimentResult => DataSource::Website,
-            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => DataSource::MarketingMessages,
+            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Clicks, self::ClickRate, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => DataSource::MarketingMessages,
             self::RoutingDecisions, self::ConfirmationRate, self::PoolClaims, self::PoolClaimRate, self::TimeToClaim => DataSource::Distribution,
             self::DeliverablesDone => DataSource::ServiceDelivery,
             self::PostsPublished => DataSource::SocialPublishing,
@@ -222,7 +228,7 @@ enum Metric: string implements HasDescription, HasLabel
             self::AttributionCredit => 'Attribution',
             self::Spend, self::PlatformLeads, self::ClickThroughRate, self::CostPerClick, self::CostPerLead, self::CostPerQualifiedLead => 'Advertising',
             self::Visitors, self::Sessions, self::FormAbandonment, self::FunnelConversion, self::ExperimentResult => 'Website',
-            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => 'Campaigns and workflows',
+            self::MessagesPrepared, self::MessagesSent, self::MessagesSkipped, self::MessagesFailed, self::Clicks, self::ClickRate, self::Unsubscribes, self::UnsubscribeRate, self::WorkflowRunsStarted, self::WorkflowGoalReached => 'Campaigns and workflows',
             self::RoutingDecisions, self::ConfirmationRate, self::PoolClaims, self::PoolClaimRate, self::TimeToClaim => 'Lead routing',
             self::DeliverablesDone, self::PostsPublished, self::OpenRequests => 'Clients',
             self::Revenue, self::TimeCost, self::ClientExpenses, self::GrossMargin => 'Profitability',

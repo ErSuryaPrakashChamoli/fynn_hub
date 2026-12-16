@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\ProposalResponseController;
+use App\Http\Controllers\Marketing\LinkController;
 use App\Http\Controllers\Marketing\UnsubscribeController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +27,15 @@ Route::post('unsubscribe/{message}', [UnsubscribeController::class, 'store'])
     ->middleware(['signed', 'throttle:60,1'])
     ->withoutMiddleware([ValidateCsrfToken::class])
     ->name('marketing.unsubscribe.store');
+
+/*
+| Links in marketing emails: signed for one message and one address, so
+| the redirect goes only where the email pointed.
+*/
+Route::get('links/{message}', LinkController::class)
+    ->whereNumber('message')
+    ->middleware(['signed', 'throttle:120,1'])
+    ->name('marketing.link');
 
 /*
 | A proposal's private page: signed, public, answered once with an

@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Who the campaign reached, and why the others were skipped.
+ * Who the campaign reached, who followed a link, and why the others were
+ * skipped.
  */
 class MessagesRelationManager extends RelationManager
 {
@@ -35,6 +36,7 @@ class MessagesRelationManager extends RelationManager
                 TextColumn::make('status')->badge(),
                 TextColumn::make('skip_reason')->label('Why skipped')->placeholder('—'),
                 TextColumn::make('sent_at')->label('Sent')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—'),
+                TextColumn::make('first_clicked_at')->label('First click')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—'),
                 TextColumn::make('error')->placeholder('—')->limit(60)->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

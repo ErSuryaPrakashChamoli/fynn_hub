@@ -115,6 +115,31 @@ it('sends service messages without marketing consent and without an unsubscribe 
         && str_contains($mail->body, 'FH-26-000777'));
 });
 
+it('sends a marketing email\'s links through FynnHub\'s signed redirect, and a service email\'s as written', function () {
+    $lead = consentingLead(['name' => 'Asha Mehta', 'email' => 'asha@example.test']);
+    $body = "Hello {{first_name}},\n\nSee today's rates at https://fynnedge.example/rates?city=Pune&term=20.\n<b>Apply</b> (https://fynnedge.example/apply)";
+    $marketing = MessageTemplate::factory()->create(['body' => $body]);
+    $service = MessageTemplate::factory()->service()->create(['body' => 'Track it at https://fynnedge.example/status']);
+
+    app(CampaignManager::class)->process(dueCampaign(['message_template_id' => $marketing->id]));
+    app(CampaignManager::class)->process(dueCampaign(['message_template_id' => $service->id, 'purpose' => MessagePurpose::Service]));
+
+    [$sent, $serviceMail] = Mail::sent(MarketingEmail::class)->all();
+    $message = MarketingMessage::query()->where('lead_id', $lead->id)->where('purpose', MessagePurpose::Marketing)->sole();
+    $rates = 'https://fynnedge.example/rates?city=Pune&term=20';
+
+    expect(array_keys($sent->links))->toBe([$rates, 'https://fynnedge.example/apply'])
+        ->and($sent->links[$rates])->toStartWith(route('marketing.link', ['message' => $message->id, 'url' => $rates]).'&signature=')
+        ->and($serviceMail->links)->toBe([]);
+
+    $sent->assertSeeInHtml('<a href="'.e($sent->links[$rates]).'" style="color:#2563eb;">'.e($rates).'</a>.', false)
+        ->assertSeeInHtml('&lt;b&gt;Apply&lt;/b&gt; (<a href="'.e($sent->links['https://fynnedge.example/apply']).'"', false)
+        ->assertDontSeeInHtml('<b>Apply</b>', false)
+        ->assertSeeInText($rates.'.')
+        ->assertDontSeeInText('/links/');
+    $serviceMail->assertSeeInHtml('<a href="https://fynnedge.example/status" style="color:#2563eb;">', false);
+});
+
 it('does nothing before the scheduled time, or for drafts and cancelled campaigns', function (array $attributes) {
     consentingLead();
     $campaign = Campaign::factory()->create($attributes);

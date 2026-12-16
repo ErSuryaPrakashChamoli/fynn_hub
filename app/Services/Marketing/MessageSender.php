@@ -3,6 +3,7 @@
 namespace App\Services\Marketing;
 
 use App\Enums\MarketingMessageStatus;
+use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
 use App\Models\MarketingMessage;
 use App\Models\MessageTemplate;
@@ -22,6 +23,7 @@ class MessageSender
         private SendingRules $rules,
         private TemplateRenderer $renderer,
         private DriverRegistry $drivers,
+        private LinkTracker $links,
     ) {}
 
     public function send(MarketingMessage $message, MessageTemplate $template): MarketingMessage
@@ -52,6 +54,11 @@ class MessageSender
 
             $address = (string) $this->rules->address($contact, $message->channel);
             $content = $this->renderer->render($template, $contact, $message->lead, $this->unsubscribeUrl($message));
+
+            if ($message->purpose === MessagePurpose::Marketing && $message->channel === MessageChannel::Email) {
+                $content = $content->withLinks($this->links->links($message, $content->body));
+            }
+
             $result = $driver->send($message, $address, $content);
             $attempts = $message->attempts + 1;
 

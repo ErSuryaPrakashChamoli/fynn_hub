@@ -25,6 +25,7 @@ use App\Models\Membership;
 use App\Models\MessageTemplate;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Marketing\LinkTracker;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -228,6 +229,31 @@ it('lists who a campaign reached and why others were skipped', function () {
     Livewire::actingAs($this->manager)
         ->test(MessagesRelationManager::class, ['ownerRecord' => $campaign, 'pageClass' => ViewCampaign::class])
         ->assertSee(['FH-26-123456', $lead->customer_name, 'Already messaged enough this week']);
+});
+
+it('shows who followed a link in a marketing email campaign, and when', function () {
+    $this->travelTo('2026-12-16 10:00:00');
+    $campaign = Campaign::factory()->create(['status' => CampaignStatus::Sent, 'audience_built_at' => now(), 'recipients' => 2, 'sent' => 2]);
+    $messages = collect(['FH-26-000001', 'FH-26-000002'])->map(function (string $reference) use ($campaign): MarketingMessage {
+        $lead = Lead::factory()->create(['reference' => $reference, 'workspace_id' => $campaign->workspace_id]);
+
+        return MarketingMessage::query()->create(['workspace_id' => $campaign->workspace_id, 'campaign_id' => $campaign->id, 'contact_id' => $lead->contact_id, 'lead_id' => $lead->id, 'channel' => 'email', 'purpose' => 'marketing', 'status' => MarketingMessageStatus::Sent, 'sent_at' => now()]);
+    });
+    app(LinkTracker::class)->record($messages->first(), 'https://fynnedge.example/offer');
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewCampaign::class, ['record' => $campaign->getRouteKey()])
+        ->assertSee(['Clicked a link', '50.0 per 100 sent']);
+    Livewire::actingAs($this->manager)
+        ->test(MessagesRelationManager::class, ['ownerRecord' => $campaign, 'pageClass' => ViewCampaign::class])
+        ->assertTableColumnStateSet('first_clicked_at', '2026-12-16 10:00:00', $messages->first())
+        ->assertTableColumnStateSet('first_clicked_at', null, $messages->last());
+
+    $campaign->update(['purpose' => MessagePurpose::Service]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewCampaign::class, ['record' => $campaign->getRouteKey()])
+        ->assertDontSee('Clicked a link');
 });
 
 it('lets analysts see campaigns but not change or send them', function () {

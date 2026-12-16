@@ -7,10 +7,12 @@ use App\Enums\WorkflowRunStatus;
 use App\Models\Campaign;
 use App\Models\Lead;
 use App\Models\MarketingMessage;
+use App\Models\Organization;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
 use App\Models\Workspace;
 use App\Services\Consent\ConsentLedger;
+use App\Services\Marketing\LinkTracker;
 use App\Services\Reports\MarketingReport;
 use App\Services\Reports\ReportFilters;
 use App\Support\Tenancy\TenantContext;
@@ -37,7 +39,7 @@ function reportMessage(array $attributes): MarketingMessage
     ]);
 }
 
-it('counts the messages prepared in the period by where they stand, with unsubscribes per campaign', function () {
+it('counts the messages prepared in the period by where they stand, with clicks and unsubscribes per campaign', function () {
     $campaign = Campaign::factory()->create(['name' => 'Diwali offer']);
     $in = ['campaign_id' => $campaign->id, 'workspace_id' => $campaign->workspace_id];
     $sent = reportMessage($in);
@@ -47,18 +49,22 @@ it('counts the messages prepared in the period by where they stand, with unsubsc
     reportMessage([...$in, 'status' => MarketingMessageStatus::Queued, 'sent_at' => null]);
     reportMessage([...$in, 'purpose' => MessagePurpose::Service]);
     $this->travel(-40)->days();
-    app(ConsentLedger::class)->recordUnsubscribe(reportMessage($in));
+    $old = reportMessage($in);
+    app(ConsentLedger::class)->recordUnsubscribe($old);
+    app(LinkTracker::class)->record($old, 'https://fynnedge.example/offer');
     $this->travelBack();
     app(ConsentLedger::class)->recordUnsubscribe($sent);
+    app(LinkTracker::class)->record($sent, 'https://fynnedge.example/offer');
+    app(LinkTracker::class)->record($sent, 'https://fynnedge.example/apply');
     $report = app(MarketingReport::class);
     $filters = ReportFilters::fromArray([]);
 
     expect($report->totals($filters))->toBe([
         'prepared' => 6, 'sent' => 3, 'waiting' => 1, 'skipped' => 1, 'failed' => 1,
-        'marketing_sent' => 2, 'unsubscribes' => 1, 'unsubscribe_rate' => 50.0,
+        'marketing_sent' => 2, 'clicked' => 1, 'click_rate' => 50.0, 'unsubscribes' => 1, 'unsubscribe_rate' => 50.0,
     ])
         ->and($report->skipReasons($filters))->toBe(['No marketing consent' => 1])
-        ->and($report->campaigns($filters)->sole())->toMatchArray(['name' => 'Diwali offer', 'channel' => 'Email', 'prepared' => 6, 'sent' => 3, 'unsubscribes' => 1]);
+        ->and($report->campaigns($filters)->sole())->toMatchArray(['name' => 'Diwali offer', 'channel' => 'Email', 'prepared' => 6, 'sent' => 3, 'clicked' => 1, 'unsubscribes' => 1]);
 });
 
 it('shows each workflow\'s runs started in the period by where they stand, and its messages', function () {
@@ -71,23 +77,26 @@ it('shows each workflow\'s runs started in the period by where they stand, and i
     $message = reportMessage(['workspace_id' => $workflow->workspace_id, 'workflow_run_id' => $active->id, 'workflow_step' => 0]);
     reportMessage(['workspace_id' => $workflow->workspace_id, 'workflow_run_id' => $active->id, 'workflow_step' => 2, 'status' => MarketingMessageStatus::Skipped, 'skip_reason' => SkipReason::FrequencyCap, 'sent_at' => null]);
     app(ConsentLedger::class)->recordUnsubscribe($message);
+    app(LinkTracker::class)->record($message, 'https://fynnedge.example/offer');
 
     expect(app(MarketingReport::class)->workflows(ReportFilters::fromArray([]))->sole())->toBe([
-        'id' => $workflow->id, 'name' => 'Welcome', 'started' => 3, 'active' => 1, 'completed' => 1, 'exited' => 1, 'stopped' => 0, 'sent' => 1, 'skipped' => 1, 'unsubscribes' => 1,
+        'id' => $workflow->id, 'name' => 'Welcome', 'started' => 3, 'active' => 1, 'completed' => 1, 'exited' => 1, 'stopped' => 0, 'sent' => 1, 'skipped' => 1, 'clicked' => 1, 'unsubscribes' => 1,
     ]);
 });
 
 it('covers one client when asked, and only the clients a member can see', function () {
     $other = Workspace::factory()->create();
-    reportMessage([]);
-    reportMessage(['workspace_id' => $other->id]);
+    $links = app(LinkTracker::class);
+    $links->record(reportMessage([]), 'https://fynnedge.example/offer');
+    $links->record(reportMessage(['workspace_id' => $other->id]), 'https://fynnedge.example/offer');
+    $links->record(TenantContext::run(Organization::factory()->create(), fn (): MarketingMessage => reportMessage([])), 'https://fynnedge.example/offer');
     $report = app(MarketingReport::class);
     $filters = ReportFilters::fromArray([]);
 
-    expect($report->totals($filters)['sent'])->toBe(2)
-        ->and($report->totals($filters, $other->id))->toMatchArray(['sent' => 1, 'marketing_sent' => 1]);
+    expect($report->totals($filters))->toMatchArray(['sent' => 2, 'clicked' => 2])
+        ->and($report->totals($filters, $other->id))->toMatchArray(['sent' => 1, 'marketing_sent' => 1, 'clicked' => 1]);
 
     TenantContext::restrictToWorkspaces([$other->id]);
 
-    expect($report->totals($filters)['sent'])->toBe(1);
+    expect($report->totals($filters))->toMatchArray(['sent' => 1, 'clicked' => 1]);
 });

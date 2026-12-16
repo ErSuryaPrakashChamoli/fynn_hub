@@ -136,8 +136,14 @@ class CampaignResource extends Resource
                         TextEntry::make('sent')->numeric(),
                         TextEntry::make('skipped')->numeric()->helperText('No consent, unsubscribed, no address or weekly limit reached.'),
                         TextEntry::make('failed')->numeric(),
+                        TextEntry::make('clicked')
+                            ->label('Clicked a link')
+                            ->state(fn (Campaign $record): int => $record->messages()->whereNotNull('first_clicked_at')->count())
+                            ->numeric()
+                            ->helperText(fn (Campaign $record, int $state): string => $record->sent === 0 ? 'Nothing sent yet.' : number_format($state / $record->sent * 100, 1).' per 100 sent. Link scanners in some mail systems also count.')
+                            ->visible(fn (Campaign $record): bool => $record->purpose === MessagePurpose::Marketing && $record->channel === MessageChannel::Email),
                     ])
-                    ->columns(4)
+                    ->columns(5)
                     ->visible(fn (Campaign $record): bool => $record->audience_built_at !== null),
             ]);
     }
