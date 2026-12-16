@@ -134,6 +134,10 @@ return [
     | quarantined unless FLI_ASSETS_ALLOW_UNSCANNED is true. clamd's
     | StreamMaxLength must be at least max_asset_kilobytes.
     |
+    | With FFmpeg (FLI_FFMPEG_PATH), every clean video gets a thumbnail, a
+    | short preview and 9:16, 1:1 and 16:9 versions, made on the "assets"
+    | queue (long-running workers) and stored beside the untouched original.
+    |
     */
 
     'assets' => [
@@ -153,6 +157,11 @@ return [
         ],
         'rights_notice_days' => 14,
         'preview_minutes' => 10,
+        'ffmpeg' => env('FLI_FFMPEG_PATH'),
+        'video' => [
+            'preview_seconds' => 15,
+            'timeout_seconds' => (int) env('FLI_VIDEO_TIMEOUT', 840),
+        ],
     ],
 
     /*

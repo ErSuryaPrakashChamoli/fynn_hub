@@ -18,7 +18,7 @@ and credentials are still to come (H1 in
 | S3-compatible storage | Client documents, expense receipts, the asset library | Private buckets; files are served through the app |
 | SMTP | Invitations, campaigns, workflow and report emails, invoices, proposals | The sending domain needs SPF and DKIM |
 | ClamAV (`clamd`) | Malware scanning of assets, client documents and expense receipts | Without it, uploads stay quarantined |
-| FFmpeg (`ffprobe`) | Reads video length and codec for platform limits | Optional |
+| FFmpeg (`ffmpeg`, `ffprobe`) | Reads video length and codec for platform limits; makes each clean video's thumbnail, preview and 9:16, 1:1 and 16:9 versions | Optional: without it videos are stored and scanned but not processed. The distribution's package (with libx264) is enough |
 
 PHP extensions: ctype, curl, dom, fileinfo, filter, iconv, intl, mbstring,
 openssl, pcntl, pdo_mysql, posix, redis, session, tokenizer, xml, xmlreader,
@@ -40,6 +40,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `MAIL_*` | The SMTP account; `MAIL_FROM_ADDRESS` on the verified domain |
 | `FLI_CLIENT_DOCUMENTS_DISK`, `FLI_RECEIPTS_DISK`, `FLI_ASSETS_DISK` | `s3`, with `AWS_*` for the bucket |
 | `FLI_ASSET_SCANNER`, `FLI_CLAMAV_SOCKET` | `clamav` and the clamd socket |
+| `FLI_FFPROBE_PATH`, `FLI_FFMPEG_PATH` | `/usr/bin/ffprobe` and `/usr/bin/ffmpeg` once FFmpeg is installed. Then run `php artisan fynnhub:videos-process` once, for videos uploaded before |
 | `FLI_TRUSTED_PROXIES` | The load balancer's or proxy's addresses, when there is one (see section 4) |
 | `FLI_AI_DRIVER`, `ANTHROPIC_API_KEY` | `none` until there is an AI provider agreement (A1); then `anthropic` and the key. Organisations still switch AI drafting on themselves. Leave `FLI_AI_TIMEOUT` (25 s) below the web server's request time limit |
 | `FYNNHUB_REQUIRE_MFA` | `true` |
@@ -162,8 +163,11 @@ KillSignal=SIGTERM
 TimeoutStopSec=1300
 ```
 
-`TimeoutStopSec` lets the long queue (imports, syncs, asset scans; up to
-20 minutes) finish its job before a restart.
+`TimeoutStopSec` lets the long queue (imports, syncs, asset scans, video
+processing; up to 20 minutes) finish its job before a restart. One FFmpeg
+run may take `FLI_VIDEO_TIMEOUT` seconds (840 by default, below the long
+supervisor's 960); give the server enough CPU for the videos expected, or a
+second long worker (`maxProcesses` in `config/horizon.php`).
 
 The scheduler, in the deploy user's crontab:
 

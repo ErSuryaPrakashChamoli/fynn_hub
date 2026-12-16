@@ -4,16 +4,19 @@ namespace App\Models;
 
 use App\Concerns\BelongsToOrganization;
 use App\Enums\AssetScanStatus;
+use App\Enums\RenditionKind;
 use Database\Factories\AssetVersionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One uploaded file of an asset, with its checksum and malware scan
- * result. Versions are never changed after the scan, only added.
+ * result. Versions are never changed after the scan, only added; what
+ * FFmpeg makes from a video is stored beside it as renditions.
  */
 #[Fillable([
     'organization_id', 'asset_id', 'number', 'disk', 'path', 'original_name', 'mime_type', 'size', 'sha256', 'width', 'height',
@@ -63,6 +66,24 @@ class AssetVersion extends Model
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class);
+    }
+
+    /**
+     * @return HasMany<AssetRendition, $this>
+     */
+    public function renditions(): HasMany
+    {
+        return $this->hasMany(AssetRendition::class);
+    }
+
+    /**
+     * The ready rendition of this kind, or null.
+     */
+    public function readyRendition(RenditionKind $kind): ?AssetRendition
+    {
+        $rendition = $this->renditions->firstWhere('kind', $kind);
+
+        return $rendition?->isReady() ? $rendition : null;
     }
 
     /**

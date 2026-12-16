@@ -4,14 +4,13 @@ namespace App\Services\Content\Media;
 
 use App\Models\AssetVersion;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
  * Reads a clean video or audio file's duration, codec and frame size with
  * ffprobe, so posts can be checked against each platform's limits. Does
  * nothing when ffprobe is not configured (FLI_FFPROBE_PATH). Files on
- * cloud disks are copied to a temporary file first.
+ * cloud disks are copied to a temporary file first (LocalMediaFile).
  */
 class MediaProbe
 {
@@ -29,28 +28,8 @@ class MediaProbe
             return false;
         }
 
-        $temporary = null;
-
         try {
-            $storage = Storage::disk($version->disk);
-            $path = method_exists($storage, 'path') && config("filesystems.disks.{$version->disk}.driver") === 'local'
-                ? $storage->path($version->path)
-                : $temporary = $this->copyToTemporaryFile($version);
-
-            $result = Process::timeout(60)->run([
-                (string) config('fynnhub.social.ffprobe'),
-                '-v', 'error',
-                '-print_format', 'json',
-                '-show_format',
-                '-show_streams',
-                $path,
-            ]);
-
-            if ($result->failed()) {
-                return false;
-            }
-
-            $details = self::parse($result->output());
+            $details = LocalMediaFile::use($version->disk, $version->path, fn (string $path): ?array => $this->inspectFile($path));
 
             if ($details === null) {
                 return false;
@@ -63,11 +42,31 @@ class MediaProbe
             report($exception);
 
             return false;
-        } finally {
-            if ($temporary !== null) {
-                @unlink($temporary);
-            }
         }
+    }
+
+    /**
+     * What ffprobe finds in a local file, or null when it is not configured
+     * or cannot read the file.
+     *
+     * @return array{duration_ms: ?int, codec: ?string, width?: int, height?: int}|null
+     */
+    public function inspectFile(string $path): ?array
+    {
+        if (! $this->isEnabled()) {
+            return null;
+        }
+
+        $result = Process::timeout(60)->run([
+            (string) config('fynnhub.social.ffprobe'),
+            '-v', 'error',
+            '-print_format', 'json',
+            '-show_format',
+            '-show_streams',
+            $path,
+        ]);
+
+        return $result->failed() ? null : self::parse($result->output());
     }
 
     /**
@@ -99,17 +98,5 @@ class MediaProbe
         }
 
         return $details;
-    }
-
-    private function copyToTemporaryFile(AssetVersion $version): string
-    {
-        $temporary = (string) tempnam(sys_get_temp_dir(), 'fli-probe-');
-        $source = Storage::disk($version->disk)->readStream($version->path);
-        $target = fopen($temporary, 'wb');
-        stream_copy_to_stream($source, $target);
-        fclose($source);
-        fclose($target);
-
-        return $temporary;
     }
 }

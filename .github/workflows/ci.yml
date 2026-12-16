@@ -58,8 +58,16 @@ jobs:
       - name: Dependency advisories
         run: composer audit --no-interaction
 
+      - name: Install FFmpeg (video processing is tested with the real tool)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: PHP tests (SQLite in memory)
         run: php artisan test --compact
+        env:
+          FLI_TEST_FFMPEG_PATH: /usr/bin/ffmpeg
+          FLI_TEST_FFPROBE_PATH: /usr/bin/ffprobe
 
       - name: Website snippet tests
         run: npm run test:js

@@ -5,12 +5,15 @@ namespace App\Services\Content;
 use App\Enums\AlertSeverity;
 use App\Enums\AssetScanStatus;
 use App\Enums\AssetType;
+use App\Enums\RenditionKind;
 use App\Jobs\ScanAssetVersion;
 use App\Models\Asset;
+use App\Models\AssetRendition;
 use App\Models\AssetVersion;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Content\Media\MediaProbe;
+use App\Services\Content\Media\VideoProcessor;
 use App\Services\Content\Scanning\ScanResult;
 use App\Services\Monitoring\AlertManager;
 use Illuminate\Support\Arr;
@@ -24,7 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Keeps the asset library: records uploads as versions with their type,
  * size, checksum and dimensions, quarantines every file until its malware
  * scan passes, probes clean video and audio for duration and codec,
- * promotes clean versions to current, deletes infected files
+ * has FFmpeg make each clean video's thumbnail, preview and platform
+ * versions, promotes clean versions to current, deletes infected files
  * and serves files only through audited downloads or short-lived previews.
  */
 class AssetLibrary
@@ -42,7 +46,7 @@ class AssetLibrary
         'application/java-archive', 'application/x-elf',
     ];
 
-    public function __construct(private AuditLogger $audit, private AlertManager $alerts, private MediaProbe $probe) {}
+    public function __construct(private AuditLogger $audit, private AlertManager $alerts, private MediaProbe $probe, private VideoProcessor $videos) {}
 
     /**
      * Record a file the panel has already stored on the assets disk as a
@@ -119,6 +123,7 @@ class AssetLibrary
 
         if ($result->status->isUsable()) {
             $this->probe->probe($version);
+            $this->videos->queue($version);
         }
 
         if ($result->status === AssetScanStatus::Infected) {
@@ -161,19 +166,62 @@ class AssetLibrary
     }
 
     /**
-     * A short-lived link to show a clean image in the panel, or null when
-     * there is nothing to show or the disk cannot sign links.
+     * Download a ready platform version of the current video, audited.
+     */
+    public function downloadRendition(Asset $asset, AssetRendition $rendition, User $user): StreamedResponse
+    {
+        $version = $asset->currentVersion;
+
+        if ($version === null || $rendition->asset_version_id !== $version->getKey() || ! $version->isUsable() || ! $rendition->isReady()) {
+            throw ValidationException::withMessages(['file' => 'This version of the video is not ready.']);
+        }
+
+        $this->audit->log('asset.downloaded', "\"{$asset->title}\" version {$version->number}, {$rendition->kind->getLabel()}, downloaded", $asset, [
+            'version' => $version->number,
+            'rendition' => $rendition->kind->value,
+        ], $user);
+
+        return Storage::disk((string) $rendition->disk)->download((string) $rendition->path, $rendition->kind->fileName((string) $version->original_name));
+    }
+
+    /**
+     * A short-lived link to show a clean image, or a video's thumbnail, in
+     * the panel, or null when there is nothing to show or the disk cannot
+     * sign links.
      */
     public function previewUrl(Asset $asset): ?string
     {
         $version = $asset->currentVersion;
 
-        if ($version === null || ! $version->isImage() || ! $version->isUsable()) {
+        if ($version === null || ! $version->isUsable()) {
             return null;
         }
 
+        if ($version->isVideo()) {
+            $thumbnail = $version->readyRendition(RenditionKind::Thumbnail);
+
+            return $thumbnail === null ? null : $this->temporaryUrl((string) $thumbnail->disk, (string) $thumbnail->path);
+        }
+
+        return $version->isImage() ? $this->temporaryUrl($version->disk, $version->path) : null;
+    }
+
+    /**
+     * A short-lived link to play the current video's preview in the panel,
+     * or null when it is not ready.
+     */
+    public function videoPreviewUrl(Asset $asset): ?string
+    {
+        $version = $asset->currentVersion;
+        $preview = $version?->isUsable() ? $version->readyRendition(RenditionKind::Preview) : null;
+
+        return $preview === null ? null : $this->temporaryUrl((string) $preview->disk, (string) $preview->path);
+    }
+
+    private function temporaryUrl(string $disk, string $path): ?string
+    {
         try {
-            return Storage::disk($version->disk)->temporaryUrl($version->path, now()->addMinutes((int) config('fynnhub.assets.preview_minutes')));
+            return Storage::disk($disk)->temporaryUrl($path, now()->addMinutes((int) config('fynnhub.assets.preview_minutes')));
         } catch (RuntimeException) {
             return null;
         }

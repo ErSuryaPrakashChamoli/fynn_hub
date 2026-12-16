@@ -75,7 +75,7 @@ class AssetResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery()->with('currentVersion');
+        $query = parent::getEloquentQuery()->with('currentVersion.renditions');
 
         return Auth::user()?->hasPermission(Permission::ViewContent)
             ? $query

@@ -1,14 +1,19 @@
 <?php
 
 use App\Enums\AssetScanStatus;
+use App\Enums\RenditionKind;
+use App\Enums\RenditionStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\AssetCollections\Pages\ManageAssetCollections;
 use App\Filament\Resources\Assets\Pages\CreateAsset;
 use App\Filament\Resources\Assets\Pages\ListAssets;
 use App\Filament\Resources\Assets\Pages\ViewAsset;
+use App\Jobs\RenderAssetMedia;
 use App\Models\Asset;
 use App\Models\AssetCollection;
+use App\Models\AssetRendition;
+use App\Models\AuditLog;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
@@ -17,6 +22,7 @@ use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -128,4 +134,96 @@ it('lets only asset managers manage collections', function () {
         ->callAction('create', data: ['workspace_id' => $this->workspace->id, 'name' => 'Diwali 2026']);
 
     expect(AssetCollection::query()->sole()->name)->toBe('Diwali 2026');
+});
+
+/**
+ * A clean 65-second video of the workspace with its files made, except
+ * the given kinds, which failed.
+ *
+ * @param  list<RenditionKind>  $failed
+ */
+function processedVideo(Workspace $workspace, array $failed = [RenditionKind::Square]): Asset
+{
+    $asset = Asset::factory()->withVersion()->create(['workspace_id' => $workspace->id, 'type' => 'video', 'title' => 'Launch reel']);
+    $asset->currentVersion->forceFill(['mime_type' => 'video/mp4', 'original_name' => 'Launch Reel.mp4', 'duration_ms' => 65_000, 'codec' => 'h264'])->save();
+
+    foreach (RenditionKind::cases() as $kind) {
+        $factory = AssetRendition::factory()->kind($kind);
+        $attributes = ['asset_version_id' => $asset->current_version_id, 'path' => "assets/renditions/{$kind->value}.{$kind->extension()}"];
+        $rendition = in_array($kind, $failed, true) ? $factory->failed()->create($attributes) : $factory->create($attributes);
+
+        if ($rendition->path !== null) {
+            Storage::disk('local')->put($rendition->path, "{$kind->value} bytes");
+        }
+    }
+
+    return $asset->fresh();
+}
+
+it('shows a video\'s preview, length and platform versions, and downloads one, audited', function () {
+    config(['fynnhub.assets.ffmpeg' => '/usr/bin/ffmpeg']);
+    Storage::disk('local')->buildTemporaryUrlsUsing(fn (string $path): string => 'https://files.example.test/'.$path.'?signature=abc');
+    $asset = processedVideo($this->workspace);
+    $vertical = AssetRendition::query()->where('kind', RenditionKind::Vertical)->sole();
+    $this->actingAs($this->manager);
+
+    Livewire::test(ViewAsset::class, ['record' => $asset->id])
+        ->assertSeeHtml('src="https://files.example.test/assets/renditions/preview.mp4?signature=abc"')
+        ->assertSeeHtml('poster="https://files.example.test/assets/renditions/thumbnail.jpg?signature=abc"')
+        ->assertSee(['1:05', 'h264', 'Vertical 9:16', '1080 × 1920 px', 'Square 1:1', 'Invalid data found when processing input'])
+        ->assertActionVisible('processVideo')
+        ->callAction('downloadPlatformVersion', ['rendition' => $vertical->id])
+        ->assertFileDownloaded('Launch Reel-9x16.mp4');
+
+    expect(AuditLog::query()->where('action', 'asset.downloaded')->sole())
+        ->subject_id->toBe($asset->id)
+        ->user_id->toBe($this->manager->id)
+        ->properties->toBe(['version' => 1, 'rendition' => 'vertical']);
+});
+
+it('offers only ready platform versions for download', function () {
+    $asset = processedVideo($this->workspace, failed: [RenditionKind::Square, RenditionKind::Landscape]);
+    $this->actingAs($this->manager);
+
+    Livewire::test(ViewAsset::class, ['record' => $asset->id])
+        ->mountAction('downloadPlatformVersion')
+        ->assertFormFieldExists('rendition', fn ($field): bool => array_values($field->getOptions()) === ['Vertical 9:16']);
+});
+
+it('makes a video\'s failed files again on request', function () {
+    config(['fynnhub.assets.ffmpeg' => '/usr/bin/ffmpeg']);
+    Queue::fake();
+    $asset = processedVideo($this->workspace);
+    $this->actingAs($this->manager);
+
+    Livewire::test(ViewAsset::class, ['record' => $asset->id])
+        ->callAction('processVideo')
+        ->assertNotified('1 file queued');
+
+    expect(AssetRendition::query()->where('kind', RenditionKind::Square)->sole()->status)->toBe(RenditionStatus::Pending);
+    Queue::assertPushed(RenderAssetMedia::class, 1);
+});
+
+it('offers processing again only for a video with files missing or failed and FFmpeg set up', function (?string $ffmpeg, array $failed, bool $offered) {
+    config(['fynnhub.assets.ffmpeg' => $ffmpeg]);
+    $asset = processedVideo($this->workspace, $failed);
+    $this->actingAs($this->manager);
+
+    Livewire::test(ViewAsset::class, ['record' => $asset->id])
+        ->{$offered ? 'assertActionVisible' : 'assertActionHidden'}('processVideo');
+})->with([
+    'a failed file' => ['/usr/bin/ffmpeg', [RenditionKind::Square], true],
+    'every file ready' => ['/usr/bin/ffmpeg', [], false],
+    'FFmpeg not set up' => [null, [RenditionKind::Square], false],
+]);
+
+it('says so when FFmpeg is not set up for a video without files', function () {
+    config(['fynnhub.assets.ffmpeg' => null]);
+    $asset = Asset::factory()->withVersion()->create(['workspace_id' => $this->workspace->id, 'type' => 'video']);
+    $asset->currentVersion->forceFill(['mime_type' => 'video/mp4'])->save();
+    $this->actingAs($this->manager);
+
+    Livewire::test(ViewAsset::class, ['record' => $asset->id])
+        ->assertSee('FFmpeg is not set up on this server')
+        ->assertActionHidden('downloadPlatformVersion');
 });
