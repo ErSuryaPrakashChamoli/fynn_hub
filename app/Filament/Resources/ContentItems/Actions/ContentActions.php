@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Enums\PublicationStatus;
 use App\Enums\ReviewDecision;
 use App\Enums\SocialAccountStatus;
+use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
 use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Support\DomainRules;
 use App\Filament\Support\TeamMembers;
@@ -15,9 +16,11 @@ use App\Models\Asset;
 use App\Models\ContentItem;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Ai\AiAssistant;
 use App\Services\Content\ContentWorkflow;
 use App\Services\Platform\Entitlements;
 use App\Services\Social\PublicationScheduler;
+use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
@@ -45,6 +48,7 @@ class ContentActions
         return [
             self::assign(),
             self::startProduction(),
+            self::suggestCopy(),
             self::submit(),
             self::approveInternally(),
             self::requestChangesInternally(),
@@ -91,6 +95,33 @@ class ContentActions
             ->action(fn (ContentItem $record) => self::run(fn () => self::workflow()->startProduction($record, self::user()), 'Production started'));
     }
 
+    /**
+     * Copy drafted by the AI, opened in the submission form to be edited.
+     * Nothing is saved until the member submits it.
+     */
+    public static function suggestCopy(): Action
+    {
+        return Action::make('suggestCopy')
+            ->label('Suggest copy')
+            ->icon(Heroicon::OutlinedSparkles)
+            ->color('gray')
+            ->authorize('update')
+            ->visible(fn (ContentItem $record): bool => $record->stage->canSubmit() && self::aiIsAvailable())
+            ->schema([
+                Textarea::make('guidance')
+                    ->label('What should the copy say?')
+                    ->placeholder('Optional: mention the festive offer, end with a call to apply')
+                    ->rows(3)
+                    ->maxLength(500),
+            ])
+            ->modalDescription('The AI is sent this item\'s format, platforms, title, objective and brief, the client\'s name, and when it came back for changes, the current draft and the reviewer\'s comment, with anything you add here. Nothing about leads or contacts is sent. You edit the suggestion before submitting it.')
+            ->modalSubmitActionLabel('Suggest')
+            ->action(function (ContentItem $record, array $data, ViewContentItem $livewire): void {
+                $copy = DomainRules::attempt(fn (): string => self::workflow()->suggestCopy($record, self::user(), $data['guidance'] ?? null), 'No suggestion');
+                $livewire->replaceMountedAction('submit', ['suggestion' => $copy]);
+            });
+    }
+
     public static function submit(): Action
     {
         return Action::make('submit')
@@ -100,8 +131,12 @@ class ContentActions
             ->authorize('update')
             ->visible(fn (ContentItem $record): bool => $record->stage->canSubmit())
             ->modalWidth('3xl')
-            ->modalDescription('Saved as a new version and sent to the reviewer.')
-            ->fillForm(fn (ContentItem $record): array => ['body' => $record->body, 'asset_ids' => $record->asset_ids ?? []])
+            ->modalDescription(fn (array $arguments): string => (isset($arguments['suggestion']) ? 'Suggested by AI: read and edit it before submitting. ' : '').'Saved as a new version and sent to the reviewer.')
+            ->fillForm(fn (ContentItem $record, array $arguments): array => [
+                'body' => $arguments['suggestion'] ?? $record->body,
+                'asset_ids' => $record->asset_ids ?? [],
+                'notes' => isset($arguments['suggestion']) ? 'Started from copy suggested by AI.' : null,
+            ])
             ->schema([
                 Textarea::make('body')->label('Copy / caption')->rows(8)->maxLength(20000),
                 Select::make('asset_ids')
@@ -319,6 +354,13 @@ class ContentActions
     {
         DomainRules::attempt($operation(...));
         Notification::make()->title($title)->success()->send();
+    }
+
+    private static function aiIsAvailable(): bool
+    {
+        $organization = TenantContext::organization();
+
+        return $organization !== null && app(AiAssistant::class)->isAvailableTo($organization);
     }
 
     private static function workflow(): ContentWorkflow

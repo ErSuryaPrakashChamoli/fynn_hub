@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AiOutcome;
 use App\Enums\ContentStage;
 use App\Enums\Plan;
 use App\Enums\ReviewDecision;
@@ -16,6 +17,8 @@ use App\Models\ContentItem;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Ai\AiDraftFailed;
+use App\Services\Ai\AiReply;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -79,6 +82,49 @@ it('runs the workflow from the record page', function () {
         ->callAction('approveInternally', data: ['comment' => 'Good to go']);
 
     expect($item->fresh())->stage->toBe(ContentStage::Approved)->current_version->toBe(1)->asset_ids->toBe([$asset->id]);
+});
+
+it('opens AI-suggested copy in the submission form, saving nothing until the member submits it', function () {
+    aiAnswers(new AiReply('Festive rates from 8.35%.', 'claude-opus-5-5', 500, 10));
+    switchOnAiDrafting();
+    $item = ContentItem::factory()->stage(ContentStage::InProduction)->create(['workspace_id' => $this->workspace->id, 'brief' => 'Festive rate post', 'body' => null]);
+    $this->actingAs($this->manager);
+
+    $page = Livewire::test(ViewContentItem::class, ['record' => $item->getRouteKey()])
+        ->callAction('suggestCopy', data: ['guidance' => 'Mention the rate'])
+        ->assertActionMounted('submit')
+        ->assertSchemaStateSet(['body' => 'Festive rates from 8.35%.', 'notes' => 'Started from copy suggested by AI.'])
+        ->assertMountedActionModalSee('Suggested by AI: read and edit it before submitting.');
+
+    expect($item->fresh())->body->toBeNull()->current_version->toBe(0);
+
+    $page->fillForm(['body' => 'Festive rates from 8.35%. Apply today.'])->callMountedAction()->assertHasNoFormErrors();
+
+    expect($item->fresh())->stage->toBe(ContentStage::InternalReview)->body->toBe('Festive rates from 8.35%. Apply today.')
+        ->and($item->versions()->sole())->notes->toBe('Started from copy suggested by AI.');
+});
+
+it('offers AI copy only where it applies, and says why a suggestion failed', function () {
+    $item = ContentItem::factory()->stage(ContentStage::InProduction)->create(['workspace_id' => $this->workspace->id]);
+    $this->actingAs($this->manager);
+    $page = fn () => Livewire::test(ViewContentItem::class, ['record' => $item->getRouteKey()]);
+
+    $page()->assertActionHidden('suggestCopy');
+
+    switchOnAiDrafting();
+    aiAnswers(new AiDraftFailed('The AI service is busy. Try again in a minute.', AiOutcome::Busy));
+
+    $page()->assertActionVisible('suggestCopy')
+        ->callAction('suggestCopy')
+        ->assertNotified('No suggestion')
+        ->assertActionMounted('suggestCopy');
+
+    $item->update(['stage' => ContentStage::InternalReview]);
+    $page()->assertActionHidden('suggestCopy');
+
+    $item->update(['stage' => ContentStage::InProduction]);
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $page()->assertActionHidden('suggestCopy');
 });
 
 it('shows a client only their content once it is in front of them, and lets them decide', function () {

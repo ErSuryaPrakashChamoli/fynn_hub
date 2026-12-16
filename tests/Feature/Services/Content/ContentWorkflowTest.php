@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AiOutcome;
 use App\Enums\AssetScanStatus;
 use App\Enums\ContentStage;
 use App\Enums\DeliverableStatus;
@@ -7,6 +8,7 @@ use App\Enums\ReviewDecision;
 use App\Enums\ReviewStage;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Models\AiUsage;
 use App\Models\Asset;
 use App\Models\ContentItem;
 use App\Models\Deliverable;
@@ -14,6 +16,8 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\ContentNotification;
+use App\Services\Ai\AiDraftFailed;
+use App\Services\Ai\AiReply;
 use App\Services\Content\ContentWorkflow;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -137,3 +141,63 @@ it('assigns work only to the content team', function () {
     expect(fn () => $this->workflow->assign($item, $this->client->id, null, $this->manager))->toThrow(ValidationException::class)
         ->and($item->fresh()->assigned_to_user_id)->toBe($this->designer->id);
 });
+
+it('suggests copy from the brief without saving it, sending only the brief and the client\'s name', function () {
+    $ai = aiAnswers(new AiReply("  Festive rates from 8.35%. Apply by [date] at [link].\n#HomeLoan  ", 'claude-opus-5-5', 540, 60));
+    switchOnAiDrafting();
+    $item = contentIn(ContentStage::InProduction, [
+        'title' => 'Festive offer carousel', 'format' => 'carousel', 'platforms' => ['instagram', 'facebook'],
+        'objective' => 'Home loan enquiries', 'brief' => 'Five slides on the festive rate.', 'body' => null,
+    ]);
+
+    $copy = app(ContentWorkflow::class)->suggestCopy($item, $this->designer, '  End with a call to apply  ');
+
+    expect($copy)->toBe("Festive rates from 8.35%. Apply by [date] at [link].\n#HomeLoan")
+        ->and($item->fresh())->body->toBeNull()->current_version->toBe(0)->stage->toBe(ContentStage::InProduction)
+        ->and($ai->prompts[0]->instructions)->toContain('marketing copy for '.$this->workspace->name.':')
+        ->and($ai->prompts[0]->input)->toBe(implode("\n", [
+            'Format: Carousel',
+            'Platforms: Instagram, Facebook',
+            'Title: Festive offer carousel',
+            'Objective: Home loan enquiries',
+            '',
+            '<brief>',
+            'Five slides on the festive rate.',
+            '</brief>',
+            '',
+            'The team\'s guidance for this draft: End with a call to apply',
+        ]))
+        ->and(AiUsage::query()->sole())->purpose->toBe('content.copy')->subject_id->toBe($item->id)->user_id->toBe($this->designer->id);
+});
+
+it('revises the current draft for the reviewer\'s requested changes', function () {
+    $ai = aiAnswers(new AiReply('Revised copy', 'claude-opus-5-5', 600, 20));
+    switchOnAiDrafting();
+    $item = contentIn(ContentStage::InProduction, ['brief' => 'Festive rate post', 'platforms' => ['linkedin']]);
+    $this->workflow->submit($item, $this->designer, 'Rates from 8.35%', []);
+    $this->workflow->reviewInternally($item->fresh(), $this->manager, ReviewDecision::ChangesRequested, 'Mention the processing fee waiver');
+
+    app(ContentWorkflow::class)->suggestCopy($item->fresh(), $this->designer);
+
+    expect($ai->prompts[0]->input)->toEndWith("<current_draft>\nRates from 8.35%\n</current_draft>\n\nThe reviewer asked for these changes: Mention the processing fee waiver");
+});
+
+it('suggests copy only while the content can be submitted, and only when AI drafting is available', function (Closure $arrange, string $message) {
+    aiAnswers(new AiDraftFailed('The AI declined to draft this. Write it yourself.', AiOutcome::Refused, 'claude-opus-5-5', 500, 5));
+    $item = $arrange();
+
+    expect(fn () => app(ContentWorkflow::class)->suggestCopy($item, $this->designer))->toThrow(ValidationException::class, $message)
+        ->and($item->fresh()->body)->toBe($item->body);
+})->with([
+    'still an idea' => [function () {
+        switchOnAiDrafting();
+
+        return contentIn(ContentStage::Idea);
+    }, 'only while the content is in production or back for changes'],
+    'AI switched off' => [fn () => contentIn(ContentStage::InProduction), 'AI drafting is switched off in organization settings.'],
+    'declined by the AI' => [function () {
+        switchOnAiDrafting();
+
+        return contentIn(ContentStage::InProduction);
+    }, 'The AI declined to draft this. Write it yourself.'],
+]);

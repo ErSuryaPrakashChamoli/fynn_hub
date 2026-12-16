@@ -15,6 +15,8 @@ use App\Models\Deliverable;
 use App\Models\Membership;
 use App\Models\User;
 use App\Notifications\ContentNotification;
+use App\Services\Ai\AiAssistant;
+use App\Services\Ai\AiDraftFailed;
 use App\Services\Audit\AuditLogger;
 use App\Services\Delivery\DeliveryTracker;
 use Illuminate\Support\Arr;
@@ -33,7 +35,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ContentWorkflow
 {
-    public function __construct(private AuditLogger $audit, private DeliveryTracker $tracker) {}
+    public function __construct(private AuditLogger $audit, private DeliveryTracker $tracker, private AiAssistant $ai) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -87,6 +89,24 @@ class ContentWorkflow
                 $this->tracker->startFromContent($item->deliverable, $actor);
             }
         });
+    }
+
+    /**
+     * Copy suggested by the AI for the next submission. Nothing is saved:
+     * the member edits the suggestion and submits it like any draft, and it
+     * goes through review.
+     */
+    public function suggestCopy(ContentItem $item, User $actor, ?string $guidance = null): string
+    {
+        if (! $item->stage->canSubmit()) {
+            throw ValidationException::withMessages(['body' => 'Copy can be suggested only while the content is in production or back for changes.']);
+        }
+
+        try {
+            return trim($this->ai->draft('content.copy', CopyPrompt::for($item, mb_substr(trim((string) $guidance), 0, 500)), $item, $actor));
+        } catch (AiDraftFailed $failure) {
+            throw ValidationException::withMessages(['body' => $failure->getMessage()]);
+        }
     }
 
     /**

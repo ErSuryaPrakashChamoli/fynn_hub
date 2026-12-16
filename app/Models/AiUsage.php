@@ -29,6 +29,7 @@ class AiUsage extends Model
      */
     public const array Purposes = [
         'reputation.reply' => 'Review reply',
+        'content.copy' => 'Content copy',
     ];
 
     /**
