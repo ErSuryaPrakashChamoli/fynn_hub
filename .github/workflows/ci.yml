@@ -58,16 +58,30 @@ jobs:
       - name: Dependency advisories
         run: composer audit --no-interaction
 
-      - name: Install FFmpeg (video processing is tested with the real tool)
+      - name: Install FFmpeg and ClamAV (video processing and malware scanning are tested with the real tools)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg clamav-daemon
+          sudo systemctl stop clamav-daemon clamav-freshclam || true
+
+      - name: Start clamd with a test database (the EICAR test signature only)
+        run: |
+          if [ -f /etc/apparmor.d/usr.sbin.clamd ]; then sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.clamd || true; fi
+          mkdir -p /tmp/fli-clamd/db /tmp/fli-clamd/tmp
+          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/fli-clamd/eicar
+          echo "$(md5sum < /tmp/fli-clamd/eicar | cut -d' ' -f1):$(wc -c < /tmp/fli-clamd/eicar):Eicar-Test-Signature" > /tmp/fli-clamd/db/test.hdb
+          printf '%s\n' 'LocalSocket /tmp/fli-clamd/clamd.sock' 'DatabaseDirectory /tmp/fli-clamd/db' 'TemporaryDirectory /tmp/fli-clamd/tmp' 'LogFile /tmp/fli-clamd/clamd.log' 'StreamMaxLength 2M' > /tmp/fli-clamd/clamd.conf
+          clamd -c /tmp/fli-clamd/clamd.conf
+          for i in $(seq 1 60); do [ -S /tmp/fli-clamd/clamd.sock ] && break; sleep 1; done
+          test -S /tmp/fli-clamd/clamd.sock || { cat /tmp/fli-clamd/clamd.log; exit 1; }
 
       - name: PHP tests (SQLite in memory)
         run: php artisan test --compact
         env:
           FLI_TEST_FFMPEG_PATH: /usr/bin/ffmpeg
           FLI_TEST_FFPROBE_PATH: /usr/bin/ffprobe
+          FLI_TEST_CLAMD_SOCKET: unix:///tmp/fli-clamd/clamd.sock
+          FLI_TEST_CLAMD_STREAM_MAX_BYTES: '2097152'
 
       - name: Website snippet tests
         run: npm run test:js
