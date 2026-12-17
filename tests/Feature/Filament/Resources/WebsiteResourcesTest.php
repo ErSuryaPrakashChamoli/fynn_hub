@@ -13,6 +13,9 @@ use App\Filament\Resources\Websites\Pages\EditWebsite;
 use App\Filament\Resources\Websites\Pages\ViewWebsite;
 use App\Filament\Resources\Websites\RelationManagers\ExperimentsRelationManager;
 use App\Filament\Resources\Websites\RelationManagers\FunnelsRelationManager;
+use App\Jobs\ImportGoogleFigures;
+use App\Models\GoogleAnalyticsDay;
+use App\Models\GoogleConnection;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\UtmLink;
@@ -26,7 +29,9 @@ use App\Services\Website\WebsiteSnippet;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
@@ -295,4 +300,114 @@ it('deletes website events past the retention period', function () {
 
     expect(WebsiteEvent::query()->pluck('id')->all())->toBe([$kept->id])
         ->and($old->id)->not->toBe($kept->id);
+});
+
+it('connects the website to a GA4 property the chosen Google account can see, for an admin', function () {
+    Bus::fake([ImportGoogleFigures::class]);
+    $connection = GoogleConnection::factory()->create(['google_email' => 'reports@agency.example']);
+    GoogleConnection::factory()->onlyFor(GoogleConnection::DataManagerScope)->create(['google_email' => 'ads-only@agency.example']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'analyticsadmin.googleapis.com/*' => Http::response(jsonFixture('google/ga4_account_summaries')),
+        'analyticsdata.googleapis.com/*' => Http::response(['rows' => [], 'rowCount' => 0]),
+    ]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->assertActionHidden('importGoogleAnalytics')
+        ->assertSee('Not connected: use "Connect Google Analytics"')
+        ->mountAction('googleAnalytics')
+        ->assertMountedActionModalSee('reports@agency.example')
+        ->assertMountedActionModalDontSee('ads-only@agency.example')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('The account can see: Acme – GA4 (345678901) · Acme Lending; Acme blog (345678902) · Acme Lending; Bright Homes site (456789012) · Bright Homes.')
+        ->fillForm(['ga4_property_id' => '345678901'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Google Analytics connected')
+        ->assertActionVisible('importGoogleAnalytics')
+        ->assertSee(['Acme – GA4 (345678901)', 'reports@agency.example']);
+
+    expect($this->website->fresh())->google_connection_id->toBe($connection->id)->ga4_property_id->toBe('345678901');
+    Bus::assertDispatched(ImportGoogleFigures::class);
+});
+
+it('says why a GA4 property was not connected', function () {
+    Bus::fake([ImportGoogleFigures::class]);
+    $connection = GoogleConnection::factory()->create(['google_email' => 'reports@agency.example']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'analyticsadmin.googleapis.com/*' => Http::response(googleApiError(403, 'PERMISSION_DENIED', 'Google Analytics Admin API is disabled.'), 403),
+        'analyticsdata.googleapis.com/*' => Http::response(googleApiError(403, 'PERMISSION_DENIED', 'No access to this property.'), 403),
+    ]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->mountAction('googleAnalytics')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('Google Analytics did not list the properties: Google Analytics Admin API is disabled.')
+        ->fillForm(['ga4_property_id' => '345678901'])
+        ->callMountedAction()
+        ->assertNotified(Notification::make()->title('Not saved')->body('The Google account reports@agency.example cannot read GA4 property 345678901 (No access to this property.). Give it at least Viewer access in Google Analytics → Admin → Property access management.')->danger());
+
+    expect($this->website->fresh()->importsGoogleAnalytics())->toBeFalse();
+    Bus::assertNotDispatched(ImportGoogleFigures::class);
+});
+
+it('imports a connected website again on request and stops importing it, but leaves choosing the Google account to those who manage integrations', function () {
+    Bus::fake([ImportGoogleFigures::class]);
+    $connection = GoogleConnection::factory()->create();
+    $this->website->forceFill(['google_connection_id' => $connection->id, 'ga4_property_id' => '345678901', 'ga4_last_error' => 'Google Analytics could not answer now.'])->save();
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->assertActionHidden('googleAnalytics')
+        ->assertSee('Google Analytics could not answer now.')
+        ->callAction('importGoogleAnalytics')
+        ->assertNotified('Importing Google Analytics')
+        ->callAction('disconnectGoogleAnalytics')
+        ->assertNotified('Google Analytics is no longer imported')
+        ->assertActionHidden('importGoogleAnalytics')
+        ->assertActionHidden('disconnectGoogleAnalytics');
+
+    Bus::assertDispatched(ImportGoogleFigures::class, fn (ImportGoogleFigures $job): bool => $job->kind === ImportGoogleFigures::Analytics && $job->id === $this->website->id && $job->days === 30);
+    expect($this->website->fresh()->importsGoogleAnalytics())->toBeFalse();
+
+    $this->website->refresh()->forceFill(['google_connection_id' => $connection->id, 'ga4_property_id' => '345678901'])->save();
+    expect($this->website->fresh()->importsGoogleAnalytics())->toBeTrue();
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->assertActionHidden('googleAnalytics')
+        ->assertActionHidden('importGoogleAnalytics')
+        ->assertActionHidden('disconnectGoogleAnalytics');
+});
+
+it('shows the figures imported from Google Analytics for the chosen days', function () {
+    $this->website->forceFill(['google_connection_id' => GoogleConnection::factory()->create()->id, 'ga4_property_id' => '345678901', 'ga4_property_name' => 'Acme – GA4', 'ga4_imported_at' => '2026-12-15 01:00:00', 'ga4_last_error' => 'Google Analytics could not answer now (503: The service is currently unavailable.). It is tried again on the next import.'])->save();
+    GoogleAnalyticsDay::factory()->for($this->website)->create(['date' => '2026-12-14', 'channel_group' => 'Organic Search', 'source' => 'google', 'medium' => 'organic', 'sessions' => 120, 'new_users' => 80, 'page_views' => 300, 'engaged_sessions' => 60, 'key_events' => 2.5]);
+    GoogleAnalyticsDay::factory()->for($this->website)->create(['date' => '2026-12-01', 'channel_group' => 'Email', 'source' => 'newsletter', 'medium' => 'email']);
+    $other = Website::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Other site']);
+
+    Livewire::actingAs($this->manager)
+        ->withQueryParams(['website' => $this->website->id])
+        ->test(WebsiteAnalytics::class)
+        ->fillForm(['from' => '2026-12-10', 'until' => '2026-12-15'])
+        ->assertSee('GA4 property Acme – GA4 (345678901) · last import 15 Dec 2026, 06:30')
+        ->assertSee('The last import failed: Google Analytics could not answer now (503: The service is currently unavailable.). It is tried again on the next import.')
+        ->assertSeeInOrder(['Google Analytics', 'GA4 property', 'Sessions', '120', 'Engagement rate', '50.0%', 'Key events', '2.50', 'Organic Search', '100.0%'])
+        ->assertSee('Last import')
+        ->assertDontSee('newsletter')
+        ->fillForm(['from' => '2026-12-12', 'until' => '2026-12-13'])
+        ->assertSee('No Google Analytics figures for')
+        ->fillForm(['website_id' => $other->id])
+        ->assertDontSee('GA4 property')
+        ->assertDontSee('No Google Analytics figures for');
+
+    $this->website->forceFill(['google_connection_id' => null, 'ga4_property_id' => null])->save();
+    Livewire::actingAs($this->manager)
+        ->withQueryParams(['website' => $this->website->id])
+        ->test(WebsiteAnalytics::class)
+        ->fillForm(['from' => '2026-12-10', 'until' => '2026-12-15'])
+        ->assertSeeInOrder(['Engagement rate', '50.0%', 'Organic Search', '100.0%'])
+        ->assertDontSee('GA4 property');
 });

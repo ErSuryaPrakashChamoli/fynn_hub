@@ -30,8 +30,8 @@ class GoogleConnections
         $tokens = $this->oauth->exchange($code);
         $scopes = array_values(array_filter(explode(' ', (string) ($tokens['scope'] ?? ''))));
 
-        if (! in_array(GoogleConnection::DataManagerScope, $scopes, true)) {
-            throw new GoogleOAuthException('Google did not give FLI access to send conversions (the Data Manager API). Connect again and leave every box ticked on Google\'s consent screen.');
+        if (array_intersect(array_keys(GoogleConnection::Uses), $scopes) === []) {
+            throw new GoogleOAuthException('Google did not give FLI access to anything it uses (Google Ads conversions, Google Analytics or Search Console). Connect again and leave the boxes ticked on Google\'s consent screen.');
         }
 
         $identity = $this->identity((string) ($tokens['id_token'] ?? ''));

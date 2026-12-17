@@ -116,6 +116,12 @@ class SeoProjectResource extends Resource
                         ViewEntry::make('speed')->hiddenLabel()->view('filament.infolists.seo-speed-checks'),
                     ])
                     ->collapsible(),
+                Section::make('Search Console')
+                    ->description('Google Search clicks and impressions from the project\'s Search Console property.')
+                    ->schema([
+                        ViewEntry::make('searchConsole')->hiddenLabel()->view('filament.infolists.seo-search-console'),
+                    ])
+                    ->collapsible(),
                 Section::make('Keyword groups')
                     ->schema([
                         ViewEntry::make('groups')->hiddenLabel()->view('filament.infolists.seo-keyword-groups'),

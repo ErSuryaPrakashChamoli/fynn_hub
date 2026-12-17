@@ -16,6 +16,7 @@ use App\Models\LeadStatusChange;
 use App\Models\MarketingMessage;
 use App\Models\OutboundDelivery;
 use App\Models\Publication;
+use App\Models\SeoProject;
 use App\Models\TimeEntry;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
@@ -56,6 +57,8 @@ class DataFreshness
             DataSource::Invoicing => Invoice::query()->max('issued_at'),
             DataSource::Timesheets => $this->ofVisibleWorkspaces(TimeEntry::query())->max('updated_at'),
             DataSource::Expenses => $this->ofVisibleWorkspaces(Expense::query())->max('updated_at'),
+            DataSource::GoogleAnalytics => Website::query()->max('ga4_imported_at'),
+            DataSource::SearchConsole => SeoProject::query()->max('search_console_imported_at'),
             DataSource::Website => Website::query()->pluck('id')
                 ->map(fn (int $id): mixed => $this->latestWebsiteEvent($id))
                 ->filter()

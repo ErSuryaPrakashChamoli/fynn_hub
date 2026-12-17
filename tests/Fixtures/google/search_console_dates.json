@@ -1,0 +1,7 @@
+{
+    "rows": [
+        {"keys": ["2026-12-13"], "clicks": 42, "impressions": 1200, "ctr": 0.035, "position": 11.24},
+        {"keys": ["2026-12-14"], "clicks": 38, "impressions": 800, "ctr": 0.0475, "position": 9.6}
+    ],
+    "responseAggregationType": "byProperty"
+}

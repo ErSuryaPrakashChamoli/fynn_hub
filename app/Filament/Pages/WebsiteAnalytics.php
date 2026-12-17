@@ -11,6 +11,7 @@ use App\Models\WebsiteExperiment;
 use App\Models\WebsiteFunnel;
 use App\Services\Platform\Entitlements;
 use App\Services\Reports\DataFreshness;
+use App\Services\Website\GoogleAnalyticsFigures;
 use App\Services\Website\WebsiteAnalytics as Analytics;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -21,6 +22,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
@@ -95,9 +97,10 @@ class WebsiteAnalytics extends Page
 
         $analytics = app(Analytics::class);
         [$from, $until] = $this->period();
+        $googleAnalytics = $this->googleAnalytics($website);
 
         return [
-            'provenance' => app(DataFreshness::class)->describe([DataSource::Website]),
+            'provenance' => app(DataFreshness::class)->describe($googleAnalytics === null ? [DataSource::Website] : [DataSource::Website, DataSource::GoogleAnalytics]),
             'website' => $website,
             'period' => $this->from()->format('d M Y').' – '.$this->until()->format('d M Y'),
             'totals' => $analytics->totals($website, $from, $until),
@@ -108,10 +111,35 @@ class WebsiteAnalytics extends Page
             'forms' => $analytics->forms($website, $from, $until),
             'devices' => $analytics->devices($website, $from, $until),
             'funnels' => $website->funnels()->orderBy('name')->get()->map(fn (WebsiteFunnel $funnel): array => ['name' => $funnel->name, 'steps' => $analytics->funnel($funnel, $from, $until)]),
+            'googleAnalytics' => $googleAnalytics,
             'experiments' => $website->experiments()->where('status', '!=', ExperimentStatus::Draft)->latest('started_at')->get()
                 ->map(fn (WebsiteExperiment $experiment): array => ['experiment' => $experiment, 'results' => $analytics->experiment($experiment)]),
             'minimum' => (int) config('fynnhub.website.experiment_min_visitors'),
             'significance' => (float) config('fynnhub.website.experiment_significance'),
+        ];
+    }
+
+    /**
+     * The figures imported from the website's GA4 property for the period's
+     * days, when it is or was connected.
+     *
+     * @return array{property: ?string, imported_at: ?CarbonImmutable, last_error: ?string, totals: array<string, mixed>, channels: Collection<int, array<string, mixed>>, sources: Collection<int, array<string, mixed>>}|null
+     */
+    private function googleAnalytics(Website $website): ?array
+    {
+        if (! $website->importsGoogleAnalytics() && ! $website->googleAnalyticsDays()->exists()) {
+            return null;
+        }
+
+        $figures = app(GoogleAnalyticsFigures::class);
+
+        return [
+            'property' => $website->importsGoogleAnalytics() ? trim(($website->ga4_property_name ?? '').' ('.$website->ga4_property_id.')') : null,
+            'imported_at' => $website->ga4_imported_at === null ? null : CarbonImmutable::instance($website->ga4_imported_at)->setTimezone($this->timezone()),
+            'last_error' => $website->ga4_last_error,
+            'totals' => $figures->totals($website, $this->from(), $this->until()),
+            'channels' => $figures->channels($website, $this->from(), $this->until()),
+            'sources' => $figures->sources($website, $this->from(), $this->until()),
         ];
     }
 

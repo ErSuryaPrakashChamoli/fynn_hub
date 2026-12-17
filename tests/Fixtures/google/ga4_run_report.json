@@ -1,0 +1,36 @@
+{
+    "dimensionHeaders": [
+        {"name": "date"},
+        {"name": "sessionDefaultChannelGroup"},
+        {"name": "sessionSource"},
+        {"name": "sessionMedium"}
+    ],
+    "metricHeaders": [
+        {"name": "sessions", "type": "TYPE_INTEGER"},
+        {"name": "newUsers", "type": "TYPE_INTEGER"},
+        {"name": "screenPageViews", "type": "TYPE_INTEGER"},
+        {"name": "engagedSessions", "type": "TYPE_INTEGER"},
+        {"name": "keyEvents", "type": "TYPE_FLOAT"}
+    ],
+    "rows": [
+        {
+            "dimensionValues": [{"value": "20261215"}, {"value": "Organic Search"}, {"value": "google"}, {"value": "organic"}],
+            "metricValues": [{"value": "120"}, {"value": "80"}, {"value": "310"}, {"value": "75"}, {"value": "6"}]
+        },
+        {
+            "dimensionValues": [{"value": "20261215"}, {"value": "Paid Social"}, {"value": "facebook"}, {"value": "paid"}],
+            "metricValues": [{"value": "40"}, {"value": "35"}, {"value": "52"}, {"value": "12"}, {"value": "2.5"}]
+        },
+        {
+            "dimensionValues": [{"value": "20261216"}, {"value": "Organic Search"}, {"value": "google"}, {"value": "organic"}],
+            "metricValues": [{"value": "100"}, {"value": "60"}, {"value": "250"}, {"value": "65"}, {"value": "4"}]
+        },
+        {
+            "dimensionValues": [{"value": "20261216"}, {"value": "Direct"}, {"value": "(direct)"}, {"value": "(none)"}],
+            "metricValues": [{"value": "30"}, {"value": "20"}, {"value": "45"}, {"value": "18"}, {"value": "0"}]
+        }
+    ],
+    "rowCount": 4,
+    "metadata": {"currencyCode": "INR", "timeZone": "Asia/Kolkata"},
+    "kind": "analyticsData#runReport"
+}

@@ -12,6 +12,7 @@ use Database\Factories\SeoProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -34,7 +35,39 @@ class SeoProject extends Model
         return [
             'is_active' => 'boolean',
             'audit_frequency' => SeoAuditFrequency::class,
+            'search_console_imported_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The Google account its Search Console figures are imported through.
+     *
+     * @return BelongsTo<GoogleConnection, $this>
+     */
+    public function googleConnection(): BelongsTo
+    {
+        return $this->belongsTo(GoogleConnection::class);
+    }
+
+    /**
+     * @return HasMany<SearchConsoleDay, $this>
+     */
+    public function searchConsoleDays(): HasMany
+    {
+        return $this->hasMany(SearchConsoleDay::class);
+    }
+
+    /**
+     * @return HasMany<SearchConsoleRow, $this>
+     */
+    public function searchConsoleRows(): HasMany
+    {
+        return $this->hasMany(SearchConsoleRow::class);
+    }
+
+    public function importsSearchConsole(): bool
+    {
+        return $this->google_connection_id !== null && filled($this->search_console_site);
     }
 
     /**

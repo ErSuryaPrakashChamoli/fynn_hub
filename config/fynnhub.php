@@ -324,8 +324,9 @@ return [
     |
     | FLI's OAuth client in Google Cloud. A member connects a Google account
     | under Integrations -> Google accounts; its refresh token is kept
-    | encrypted and used for Google Ads conversions (Data Manager API). The
-    | client's redirect URI must be <APP_URL>/oauth/google/callback.
+    | encrypted and used for Google Ads conversions (Data Manager API) and to
+    | read GA4 (Analytics Data and Admin APIs) and Search Console figures.
+    | The client's redirect URI must be <APP_URL>/oauth/google/callback.
     |
     */
 
@@ -335,7 +336,18 @@ return [
         'auth_url' => 'https://accounts.google.com/o/oauth2/v2/auth',
         'token_url' => env('FLI_GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
         'revoke_url' => env('FLI_GOOGLE_REVOKE_URL', 'https://oauth2.googleapis.com/revoke'),
-        'scopes' => ['openid', 'email', 'https://www.googleapis.com/auth/datamanager'],
+        'scopes' => [
+            'openid',
+            'email',
+            'https://www.googleapis.com/auth/datamanager',
+            'https://www.googleapis.com/auth/analytics.readonly',
+            'https://www.googleapis.com/auth/webmasters.readonly',
+        ],
+        'analytics_data_url' => env('FLI_GA4_DATA_URL', 'https://analyticsdata.googleapis.com/v1beta'),
+        'analytics_admin_url' => env('FLI_GA4_ADMIN_URL', 'https://analyticsadmin.googleapis.com/v1beta'),
+        'search_console_url' => env('FLI_SEARCH_CONSOLE_URL', 'https://www.googleapis.com/webmasters/v3'),
+        // Search Console queries and pages kept per day (the most clicked).
+        'search_console_top_rows' => (int) env('FLI_SEARCH_CONSOLE_TOP_ROWS', 250),
         'timeout' => (int) env('FLI_GOOGLE_TIMEOUT', 15),
     ],
 

@@ -39,6 +39,17 @@ it('lists connected Google accounts for integration managers and never shows a t
         ->assertActionHasUrl('connect', route('google.connect', ['organization' => $this->organization->slug]));
 });
 
+it('shows what each account lets FLI do', function () {
+    GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope, GoogleConnection::SearchConsoleScope)->create(['google_email' => 'reports@agency.example']);
+    GoogleConnection::factory()->onlyFor()->create(['google_email' => 'nothing@agency.example']);
+
+    Livewire::actingAs($this->integrations)
+        ->test(ManageGoogleConnections::class)
+        ->assertSeeInOrder(['reports@agency.example', 'Google Analytics, Search Console'])
+        ->assertSeeInOrder(['nothing@agency.example', 'None FLI uses'])
+        ->assertDontSee('Google Ads conversions');
+});
+
 it('keeps the screen from anyone who does not manage integrations', function () {
     $manager = User::factory()->role(UserRole::AccountManager)->create();
 

@@ -1,0 +1,7 @@
+{
+    "siteEntry": [
+        {"siteUrl": "sc-domain:acme-lending.example", "permissionLevel": "siteOwner"},
+        {"siteUrl": "https://blog.acme-lending.example/", "permissionLevel": "siteFullUser"},
+        {"siteUrl": "https://bright-homes.example/", "permissionLevel": "siteUnverifiedUser"}
+    ]
+}

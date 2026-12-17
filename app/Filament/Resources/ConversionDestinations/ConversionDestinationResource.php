@@ -223,8 +223,7 @@ class ConversionDestinationResource extends Resource
         return [
             Select::make('google_connection_id')
                 ->label('Google account')
-                ->options(fn (): array => GoogleConnection::query()->where('is_active', true)->orderBy('id')->get()
-                    ->mapWithKeys(fn (GoogleConnection $connection): array => [$connection->getKey() => $connection->label()])->all())
+                ->options(fn (): array => GoogleConnection::optionsFor(GoogleConnection::DataManagerScope))
                 ->helperText('Connected under Integrations → Google accounts; it needs access to the Google Ads account.')
                 ->required(fn (Get $get): bool => $visible($get))
                 ->visible(fn (Get $get): bool => $visible($get)),

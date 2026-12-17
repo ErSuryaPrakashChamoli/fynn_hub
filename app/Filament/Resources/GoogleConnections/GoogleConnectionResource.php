@@ -20,8 +20,9 @@ use UnitEnum;
 
 /**
  * Google accounts connected through Google's consent screen, used to send
- * Google Ads conversions. Tokens are never shown; an account Google stopped
- * accepting is marked and must be connected again.
+ * Google Ads conversions and to import Google Analytics and Search Console
+ * figures. Tokens are never shown; an account Google stopped accepting is
+ * marked and must be connected again.
  */
 class GoogleConnectionResource extends Resource
 {
@@ -45,7 +46,7 @@ class GoogleConnectionResource extends Resource
             ->columns([
                 TextColumn::make('google_email')->label('Google account'),
                 TextColumn::make('scopes')->label('Access')
-                    ->state(fn (GoogleConnection $record): string => $record->hasScope(GoogleConnection::DataManagerScope) ? 'Google Ads conversions' : 'None FLI uses'),
+                    ->state(fn (GoogleConnection $record): string => implode(', ', $record->uses()) ?: 'None FLI uses'),
                 TextColumn::make('connectedBy.name')->label('Connected by')->placeholder('—'),
                 TextColumn::make('checked_at')->label('Last checked')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
                     ->description(fn (GoogleConnection $record): ?string => $record->last_error),
@@ -82,7 +83,7 @@ class GoogleConnectionResource extends Resource
                     }),
             ])
             ->emptyStateHeading('No Google accounts')
-            ->emptyStateDescription('Connect the Google account that has access to your clients\' Google Ads accounts, to report their lead progress as Google Ads conversions.');
+            ->emptyStateDescription('Connect the Google account that has access to your clients\' Google Ads, Analytics and Search Console, to report their lead progress as Google Ads conversions and import their website figures.');
     }
 
     public static function getPages(): array

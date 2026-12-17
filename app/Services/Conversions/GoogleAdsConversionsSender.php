@@ -45,7 +45,7 @@ class GoogleAdsConversionsSender implements ConversionSender
         }
 
         try {
-            $token = $this->oauth->accessToken($connection);
+            $token = $this->oauth->accessToken($connection, GoogleConnection::DataManagerScope);
         } catch (GoogleOAuthException $exception) {
             $response = new RemoteResponse(null, error: $exception->getMessage());
 

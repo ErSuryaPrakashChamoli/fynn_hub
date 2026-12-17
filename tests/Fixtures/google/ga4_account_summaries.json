@@ -1,0 +1,21 @@
+{
+    "accountSummaries": [
+        {
+            "name": "accountSummaries/1000",
+            "account": "accounts/1000",
+            "displayName": "Acme Lending",
+            "propertySummaries": [
+                {"property": "properties/345678901", "displayName": "Acme – GA4", "propertyType": "PROPERTY_TYPE_ORDINARY", "parent": "accounts/1000"},
+                {"property": "properties/345678902", "displayName": "Acme blog", "propertyType": "PROPERTY_TYPE_ORDINARY", "parent": "accounts/1000"}
+            ]
+        },
+        {
+            "name": "accountSummaries/2000",
+            "account": "accounts/2000",
+            "displayName": "Bright Homes",
+            "propertySummaries": [
+                {"property": "properties/456789012", "displayName": "Bright Homes site", "propertyType": "PROPERTY_TYPE_ORDINARY", "parent": "accounts/2000"}
+            ]
+        }
+    ]
+}

@@ -83,14 +83,21 @@ class GoogleOAuth
 
     /**
      * A valid access token for the connection, refreshed when it has run
-     * out or is about to.
+     * out or is about to. With a scope, the account must have given FLI
+     * that access; without one, any access FLI uses.
      *
      * @throws GoogleOAuthException
      */
-    public function accessToken(GoogleConnection $connection): string
+    public function accessToken(GoogleConnection $connection, ?string $scope = null): string
     {
-        if (! $connection->isUsable()) {
+        if (! $connection->is_active || blank($connection->refresh_token)) {
             throw new GoogleOAuthException('The Google account '.$connection->label().' is disconnected. Connect it again under Integrations → Google accounts.');
+        }
+
+        if ($scope === null ? $connection->uses() === [] : ! $connection->hasScope($scope)) {
+            throw new GoogleOAuthException($scope === null
+                ? 'The Google account '.$connection->label().' has not given FLI access to anything it uses. Connect it again under Integrations → Google accounts and leave the boxes ticked.'
+                : 'The Google account '.$connection->label().' has not given FLI access to '.(GoogleConnection::Uses[$scope] ?? $scope).'. Connect it again under Integrations → Google accounts and leave that box ticked.');
         }
 
         $expiresAt = $connection->access_token_expires_at;

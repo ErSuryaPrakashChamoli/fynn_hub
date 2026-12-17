@@ -228,6 +228,18 @@ it('fails without sending through a disconnected Google account', function () {
         ->last_error->toBe('Not sent: The Google account agency.ads@gmail.com is disconnected. Connect it again under Integrations → Google accounts.');
 });
 
+it('fails without sending through a Google account that has not given FLI Google Ads access', function () {
+    $this->connection->update(['scopes' => ['openid', GoogleConnection::AnalyticsScope]]);
+    Http::fake();
+
+    reachAdsStage(adsLead(), ConversionStage::Qualified);
+
+    Http::assertNothingSent();
+    expect(OutboundDelivery::query()->sole())
+        ->status->toBe(DeliveryStatus::Failed)
+        ->last_error->toBe('Not sent: The Google account agency.ads@gmail.com has not given FLI access to Google Ads conversions. Connect it again under Integrations → Google accounts and leave that box ticked.');
+});
+
 it('does not send a lead Google Ads could not match: no click ID, email or mobile', function () {
     Http::fake();
     $lead = adsLead([]);

@@ -47,7 +47,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
-| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected and Google Ads conversions are not sent |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent and Google Analytics and Search Console figures are not imported |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -169,10 +169,12 @@ run `optimize` (step 5) or the listener will not run.
    endpoints and timeout can be changed with `FLI_GA4_COLLECT_URL`,
    `FLI_GA4_DEBUG_URL` and `FLI_CONVERSIONS_TIMEOUT` (see `.env.example`);
    leave them at their defaults in production.
-7. Google accounts and Google Ads conversions: in a Google Cloud project,
-   enable the Data Manager API, configure the OAuth consent screen
-   (external, published; verified if Google classes the Data Manager scope
-   as sensitive) and create an OAuth client of the "Web application" kind
+7. Google accounts, Google Ads conversions, Google Analytics and Search
+   Console: in a Google Cloud project, enable the Data Manager API, the
+   Google Analytics Data API, the Google Analytics Admin API and the Google
+   Search Console API, configure the OAuth consent screen (external,
+   published; verified if Google classes any of the requested scopes as
+   sensitive) and create an OAuth client of the "Web application" kind
    with the authorised redirect URI `<APP_URL>/oauth/google/callback`
    (exactly the `APP_URL` of section 2, `https://`). Set its ID and secret
    as `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`, then run
@@ -184,6 +186,14 @@ run `optimize` (step 5) or the listener will not run.
    Google expires the connection after 7 days. Connected accounts are
    checked daily at 08:20 IST (`php artisan fynnhub:google-check` runs it
    by hand); an account Google stops accepting raises a critical alert.
+   Websites and SEO projects connected to a GA4 or Search Console property
+   (on their own pages) have their last 5 days imported again daily at
+   09:15 IST (`php artisan fynnhub:google-imports --days=5` runs it by
+   hand); the first 30 days are imported on the `sync` queue when a
+   property is connected. Google accounts connected before this release
+   must be connected again to grant reading. The endpoints can be changed
+   with `FLI_GA4_DATA_URL`, `FLI_GA4_ADMIN_URL` and
+   `FLI_SEARCH_CONSOLE_URL`; leave them at their defaults in production.
 
 ## 8. Workers and scheduler
 

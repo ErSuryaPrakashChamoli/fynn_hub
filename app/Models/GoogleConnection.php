@@ -26,6 +26,21 @@ class GoogleConnection extends Model
 
     public const string DataManagerScope = 'https://www.googleapis.com/auth/datamanager';
 
+    public const string AnalyticsScope = 'https://www.googleapis.com/auth/analytics.readonly';
+
+    public const string SearchConsoleScope = 'https://www.googleapis.com/auth/webmasters.readonly';
+
+    /**
+     * The Google access FLI uses, by scope, as members know it.
+     *
+     * @var array<string, string>
+     */
+    public const array Uses = [
+        self::DataManagerScope => 'Google Ads conversions',
+        self::AnalyticsScope => 'Google Analytics',
+        self::SearchConsoleScope => 'Search Console',
+    ];
+
     /**
      * @return array<string, string>
      */
@@ -56,12 +71,36 @@ class GoogleConnection extends Model
     }
 
     /**
-     * Whether it can be used to send: on, with a refresh token and access
-     * to the Data Manager API.
+     * Whether it can be used: on, with a refresh token, and with the given
+     * access (or, without one, access to anything FLI uses).
      */
-    public function isUsable(): bool
+    public function isUsable(?string $scope = null): bool
     {
-        return $this->is_active && filled($this->refresh_token) && $this->hasScope(self::DataManagerScope);
+        return $this->is_active && filled($this->refresh_token) && ($scope === null ? $this->uses() !== [] : $this->hasScope($scope));
+    }
+
+    /**
+     * What FLI may use the account for, as members know it.
+     *
+     * @return list<string>
+     */
+    public function uses(): array
+    {
+        return array_values(array_filter(self::Uses, fn (string $scope): bool => $this->hasScope($scope), ARRAY_FILTER_USE_KEY));
+    }
+
+    /**
+     * The connected accounts with the given access, as ID => email, for a
+     * form's choice.
+     *
+     * @return array<int, string>
+     */
+    public static function optionsFor(string $scope): array
+    {
+        return self::query()->where('is_active', true)->orderBy('id')->get()
+            ->filter(fn (self $connection): bool => $connection->isUsable($scope))
+            ->mapWithKeys(fn (self $connection): array => [$connection->getKey() => $connection->label()])
+            ->all();
     }
 
     public function label(): string

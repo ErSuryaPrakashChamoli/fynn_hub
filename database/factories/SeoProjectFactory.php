@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\GoogleConnection;
 use App\Models\SeoProject;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
@@ -28,5 +29,17 @@ class SeoProjectFactory extends Factory
             'start_url' => 'https://'.$domain.'/',
             'is_active' => true,
         ];
+    }
+
+    /**
+     * Its search figures are imported from a Search Console property
+     * through a connected Google account.
+     */
+    public function searchConsole(?GoogleConnection $connection = null, ?string $site = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'google_connection_id' => $connection ?? GoogleConnection::factory(),
+            'search_console_site' => $site ?? 'sc-domain:'.$attributes['domain'],
+        ]);
     }
 }

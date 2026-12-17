@@ -293,6 +293,7 @@ it('refuses Google Ads details Google would not accept', function (Closure $conn
     'no Google account' => [fn () => null, '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Choose a Google account connected under Integrations → Google accounts.'],
     'another organization\'s Google account' => [fn () => TenantContext::run(Organization::factory()->create(), fn (): int => GoogleConnection::factory()->create()->id), '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Choose a Google account connected under Integrations → Google accounts.'],
     'a Google account Google stopped accepting' => [fn () => GoogleConnection::factory()->inactive()->create(['google_email' => 'old@gmail.com'])->id, '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Google no longer accepts old@gmail.com. Connect it again under Integrations → Google accounts, or choose another.'],
+    'a Google account without Google Ads access' => [fn () => GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope, GoogleConnection::SearchConsoleScope)->create(['google_email' => 'reports@gmail.com'])->id, '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'reports@gmail.com has not given FLI access to Google Ads conversions. Connect it again under Integrations → Google accounts with that box ticked, or choose another.'],
 ]);
 
 it('moves a Google Ads destination to another Google account, but only a Google Ads one', function () {

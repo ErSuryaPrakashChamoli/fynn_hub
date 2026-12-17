@@ -106,6 +106,19 @@ class WebsiteResource extends Resource
                             ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
                     ])
                     ->columns(4),
+                Section::make('Google Analytics')
+                    ->description('Figures read every night from the website\'s GA4 property, shown under Analytics.')
+                    ->schema([
+                        TextEntry::make('ga4_property')
+                            ->label('Property')
+                            ->state(fn (Website $record): ?string => $record->importsGoogleAnalytics() ? trim(($record->ga4_property_name ?? '').' ('.$record->ga4_property_id.')') : null)
+                            ->placeholder('Not connected: use "Connect Google Analytics"'),
+                        TextEntry::make('google_account')->label('Google account')->state(fn (Website $record): ?string => $record->googleConnection?->label())->placeholder('—'),
+                        TextEntry::make('ga4_imported_at')->label('Last import')->since()->placeholder('Not yet'),
+                        TextEntry::make('ga4_last_error')->label('Last problem')->color('danger')->placeholder('None')->columnSpanFull(),
+                    ])
+                    ->columns(3)
+                    ->collapsible(),
                 Section::make('Install')
                     ->description('Paste this tag into the <head> of every page.')
                     ->schema([

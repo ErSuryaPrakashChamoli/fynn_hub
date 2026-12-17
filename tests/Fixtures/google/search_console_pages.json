@@ -1,0 +1,6 @@
+{
+    "rows": [
+        {"keys": ["https://acme-lending.example/personal-loans/"], "clicks": 20, "impressions": 500, "ctr": 0.04, "position": 6.3}
+    ],
+    "responseAggregationType": "byPage"
+}

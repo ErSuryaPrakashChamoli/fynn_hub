@@ -2,6 +2,7 @@
 
 use App\Enums\PageSpeedStrategy;
 use App\Enums\Plan;
+use App\Enums\SearchConsoleDimension;
 use App\Enums\SeoAuditFrequency;
 use App\Enums\SeoAuditStatus;
 use App\Enums\SeoDevice;
@@ -16,7 +17,11 @@ use App\Filament\Resources\SeoProjects\Pages\ListSeoProjects;
 use App\Filament\Resources\SeoProjects\Pages\ViewSeoProject;
 use App\Filament\Resources\SeoProjects\RelationManagers\CompetitorsRelationManager;
 use App\Filament\Resources\SeoProjects\RelationManagers\KeywordsRelationManager;
+use App\Jobs\ImportGoogleFigures;
+use App\Models\GoogleConnection;
 use App\Models\Membership;
+use App\Models\SearchConsoleDay;
+use App\Models\SearchConsoleRow;
 use App\Models\SeoAudit;
 use App\Models\SeoCompetitor;
 use App\Models\SeoCompetitorRanking;
@@ -29,9 +34,11 @@ use App\Models\Workspace;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -368,4 +375,106 @@ it('groups keywords in bulk and filters them by group', function () {
         ->assertNotified('1 keywords taken out of their group');
 
     expect($other->fresh()->group)->toBeNull();
+});
+
+it('connects the project to a Search Console property the chosen Google account can use, for an admin', function () {
+    Bus::fake([ImportGoogleFigures::class]);
+    $connection = GoogleConnection::factory()->create(['google_email' => 'seo@agency.example']);
+    GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create(['google_email' => 'ga-only@agency.example']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'www.googleapis.com/webmasters/v3/sites' => Http::response(jsonFixture('google/search_console_sites')),
+        'www.googleapis.com/webmasters/v3/sites/*' => Http::response(['rows' => []]),
+    ]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('Not connected. Use Search Console → Connect Search Console')
+        ->assertActionHidden('importSearchConsole')
+        ->mountAction('searchConsole')
+        ->assertMountedActionModalSee('seo@agency.example')
+        ->assertMountedActionModalDontSee('ga-only@agency.example')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('The account can use: https://blog.acme-lending.example/, sc-domain:acme-lending.example.')
+        ->fillForm(['search_console_site' => 'sc-domain:acme.test'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Search Console connected')
+        ->assertActionVisible('importSearchConsole')
+        ->assertSee('Property sc-domain:acme.test · not imported yet');
+
+    expect($this->project->fresh())->google_connection_id->toBe($connection->id)->search_console_site->toBe('sc-domain:acme.test');
+    Bus::assertDispatched(ImportGoogleFigures::class);
+});
+
+it('says why the Google account\'s Search Console properties could not be listed', function () {
+    $connection = GoogleConnection::factory()->create();
+    Http::preventStrayRequests();
+    Http::fake(['www.googleapis.com/webmasters/v3/sites' => Http::response(googleApiError(403, 'PERMISSION_DENIED', 'Google Search Console API has not been used in project 1234567890 before or it is disabled.'), 403)]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->mountAction('searchConsole')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('Search Console did not list the properties: Google Search Console API has not been used in project 1234567890 before or it is disabled.')
+        ->assertMountedActionModalDontSee('The account is not a user of any Search Console property yet');
+});
+
+it('says why a Search Console property was not connected', function () {
+    $connection = GoogleConnection::factory()->create();
+    Http::preventStrayRequests();
+    Http::fake(['www.googleapis.com/webmasters/v3/sites' => Http::response(['siteEntry' => []])]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->mountAction('searchConsole')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('The account is not a user of any Search Console property yet')
+        ->fillForm(['search_console_site' => 'acme.test'])
+        ->callMountedAction()
+        ->assertNotified(Notification::make()->title('Not saved')->body('Enter the property as Search Console names it: sc-domain:example.com for a domain property, or the address with https:// and a closing slash for a URL-prefix property.')->danger());
+
+    expect($this->project->fresh()->importsSearchConsole())->toBeFalse();
+});
+
+it('shows the last 28 days of Search Console figures with the most clicked queries and pages', function () {
+    $this->project->forceFill(['google_connection_id' => GoogleConnection::factory()->create()->id, 'search_console_site' => 'sc-domain:acme.test', 'search_console_imported_at' => '2026-12-17 03:30:00', 'search_console_last_error' => 'Search Console could not answer now.'])->save();
+    SearchConsoleDay::factory()->for($this->project, 'project')->create(['date' => '2026-12-14', 'clicks' => 40, 'impressions' => 1000, 'position' => 12.5]);
+    SearchConsoleRow::factory()->for($this->project, 'project')->create(['date' => '2026-12-14', 'dimension' => SearchConsoleDimension::Query, 'value' => 'acme home loans', 'clicks' => 12, 'impressions' => 150]);
+    SearchConsoleRow::factory()->for($this->project, 'project')->create(['date' => '2026-12-14', 'dimension' => SearchConsoleDimension::Page, 'value' => 'https://www.acme.test/home-loans/', 'clicks' => 30]);
+    SearchConsoleRow::factory()->for($this->project, 'project')->create(['date' => '2026-11-01', 'dimension' => SearchConsoleDimension::Query, 'value' => 'an old query']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('Property sc-domain:acme.test · last import 17 Dec 2026, 09:00')
+        ->assertSee('The last import failed: Search Console could not answer now.')
+        ->assertSeeInOrder(['Clicks', '40', 'Impressions', '1,000', 'Click-through rate', '4.00%', 'Average position', '12.5'])
+        ->assertSee(['17 Nov 2026', '14 Dec 2026', 'acme home loans', 'https://www.acme.test/home-loans/'])
+        ->assertDontSee('an old query');
+});
+
+it('imports a connected project again on request and stops importing it, but leaves choosing the Google account to those who manage integrations', function () {
+    Bus::fake([ImportGoogleFigures::class]);
+    $connection = GoogleConnection::factory()->create();
+    $this->project->forceFill(['google_connection_id' => $connection->id, 'search_console_site' => 'sc-domain:acme.test'])->save();
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertActionHidden('searchConsole')
+        ->callAction('importSearchConsole')
+        ->assertNotified('Importing Search Console')
+        ->callAction('disconnectSearchConsole')
+        ->assertNotified('Search Console is no longer imported')
+        ->assertActionHidden('importSearchConsole');
+
+    Bus::assertDispatched(ImportGoogleFigures::class, fn (ImportGoogleFigures $job): bool => $job->kind === ImportGoogleFigures::SearchConsole && $job->id === $this->project->id && $job->days === 30);
+    expect($this->project->fresh()->importsSearchConsole())->toBeFalse();
+
+    $this->project->refresh()->forceFill(['google_connection_id' => $connection->id, 'search_console_site' => 'sc-domain:acme.test'])->save();
+    expect($this->project->fresh()->importsSearchConsole())->toBeTrue();
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertActionHidden('searchConsole')
+        ->assertActionHidden('importSearchConsole')
+        ->assertActionHidden('disconnectSearchConsole');
 });

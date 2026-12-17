@@ -3,29 +3,40 @@
 namespace App\Filament\Resources\SeoProjects\Pages;
 
 use App\Enums\PageSpeedStrategy;
+use App\Enums\Permission;
+use App\Enums\SearchConsoleDimension;
 use App\Enums\SeoSpeedCheckStatus;
 use App\Filament\Resources\LeadImports\LeadImportResource;
 use App\Filament\Resources\SeoAudits\SeoAuditResource;
 use App\Filament\Resources\SeoProjects\SeoProjectResource;
 use App\Filament\Support\DomainRules;
+use App\Jobs\ImportGoogleFigures;
+use App\Models\GoogleConnection;
 use App\Models\SeoCompetitor;
 use App\Models\SeoProject;
 use App\Models\SeoSpeedCheck;
 use App\Models\User;
+use App\Services\Google\SearchConsoleImport;
+use App\Services\Seo\SearchConsoleReport;
 use App\Services\Seo\SeoProjects;
 use App\Services\Seo\SeoRankingImporter;
 use App\Services\Seo\SeoRankingReport;
 use App\Services\Seo\SeoSpeedChecks;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -39,6 +50,13 @@ class ViewSeoProject extends ViewRecord
      * @var Collection<int, array<string, mixed>>|null
      */
     private ?Collection $keywordReport = null;
+
+    /**
+     * The Search Console properties listed in this request, by Google account.
+     *
+     * @var array<int, array{sites: array<string, string>, error: ?string}>
+     */
+    private array $searchConsoleSites = [];
 
     /**
      * The latest completed check on each device, and the latest check of
@@ -71,14 +89,120 @@ class ViewSeoProject extends ViewRecord
         return app(SeoRankingReport::class)->competition($this->record, $this->keywordReport());
     }
 
+    /**
+     * The Search Console figures of the 28 days up to the latest imported.
+     *
+     * @return array{connected: bool, site: ?string, imported_at: ?CarbonImmutable, last_error: ?string, period: ?string, totals: ?array<string, mixed>, queries: Collection<int, array<string, mixed>>, pages: Collection<int, array<string, mixed>>}
+     */
+    public function searchConsole(): array
+    {
+        $report = app(SearchConsoleReport::class);
+        $period = $report->latestPeriod($this->record);
+
+        return [
+            'connected' => $this->record->importsSearchConsole(),
+            'site' => $this->record->search_console_site,
+            'imported_at' => $this->record->search_console_imported_at === null ? null : CarbonImmutable::instance($this->record->search_console_imported_at)->setTimezone(TenantContext::timezone()),
+            'last_error' => $this->record->search_console_last_error,
+            'period' => $period === null ? null : $period[0]->format('d M Y').' – '.$period[1]->format('d M Y'),
+            'totals' => $period === null ? null : $report->totals($this->record, ...$period),
+            'queries' => $period === null ? collect() : $report->top($this->record, SearchConsoleDimension::Query, ...$period),
+            'pages' => $period === null ? collect() : $report->top($this->record, SearchConsoleDimension::Page, ...$period),
+        ];
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             $this->auditAction(),
             $this->speedAction(),
             $this->importRankingsAction(),
+            ActionGroup::make([
+                $this->searchConsoleAction(),
+                $this->importSearchConsoleAction(),
+                $this->disconnectSearchConsoleAction(),
+            ])
+                ->label('Search Console')
+                ->icon(Heroicon::OutlinedMagnifyingGlass)
+                ->color('gray')
+                ->button(),
             EditAction::make(),
         ];
+    }
+
+    /**
+     * Choosing the Google account and property is for members who manage
+     * integrations: the account may see other clients' properties, which a
+     * member limited to some clients must not import or list.
+     */
+    protected function searchConsoleAction(): Action
+    {
+        return Action::make('searchConsole')
+            ->label(fn (): string => $this->record->importsSearchConsole() ? 'Change property' : 'Connect Search Console')
+            ->icon(Heroicon::OutlinedLink)
+            ->authorize(fn (): bool => Gate::allows('update', $this->record) && Gate::allows(Permission::ManageIntegrations->value))
+            ->modalHeading('Search Console')
+            ->modalDescription('FLI reads the property\'s Google Search clicks, impressions and average position every night, with each day\'s most clicked queries and pages. The last 30 days are read at once.')
+            ->fillForm(fn (): array => [
+                'google_connection_id' => $this->record->google_connection_id,
+                'search_console_site' => $this->record->search_console_site,
+            ])
+            ->schema([
+                Select::make('google_connection_id')
+                    ->label('Google account')
+                    ->options(fn (): array => GoogleConnection::optionsFor(GoogleConnection::SearchConsoleScope))
+                    ->helperText('Connected under Integrations → Google accounts; it needs to be a user of the Search Console property.')
+                    ->required()
+                    ->live(),
+                TextInput::make('search_console_site')
+                    ->label('Search Console property')
+                    ->placeholder('sc-domain:'.$this->record->domain)
+                    ->required()
+                    ->maxLength(300)
+                    ->datalist(fn (Get $get): array => array_keys($this->searchConsoleSites($get)['sites']))
+                    ->helperText(fn (Get $get): string => $this->searchConsoleSitesHelp($get)),
+            ])
+            ->action(function (array $data): void {
+                DomainRules::attempt(fn (): SeoProject => app(SearchConsoleImport::class)->connect(
+                    $this->record,
+                    filled($data['google_connection_id'] ?? null) ? (int) $data['google_connection_id'] : null,
+                    $data['search_console_site'] ?? null,
+                ));
+
+                Notification::make()->title('Search Console connected')->body('The last 30 days are being imported; then every night.')->success()->send();
+            });
+    }
+
+    protected function importSearchConsoleAction(): Action
+    {
+        return Action::make('importSearchConsole')
+            ->label('Import now')
+            ->icon(Heroicon::OutlinedArrowDownTray)
+            ->authorize('update')
+            ->visible(fn (): bool => $this->record->importsSearchConsole())
+            ->requiresConfirmation()
+            ->modalDescription('The last 30 days are read again from Search Console and replace what FLI holds for them.')
+            ->action(function (): void {
+                ImportGoogleFigures::dispatch(ImportGoogleFigures::SearchConsole, $this->record->getKey(), 30);
+
+                Notification::make()->title('Importing Search Console')->body('The figures are updated in a few minutes.')->success()->send();
+            });
+    }
+
+    protected function disconnectSearchConsoleAction(): Action
+    {
+        return Action::make('disconnectSearchConsole')
+            ->label('Stop importing')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->authorize('update')
+            ->visible(fn (): bool => $this->record->importsSearchConsole())
+            ->requiresConfirmation()
+            ->modalDescription('FLI stops reading the property. Figures already imported stay.')
+            ->action(function (): void {
+                app(SearchConsoleImport::class)->disconnect($this->record);
+
+                Notification::make()->title('Search Console is no longer imported')->success()->send();
+            });
     }
 
     protected function speedAction(): Action
@@ -172,6 +296,37 @@ class ViewSeoProject extends ViewRecord
     private function keywordReport(): Collection
     {
         return $this->keywordReport ??= app(SeoRankingReport::class)->keywords($this->record);
+    }
+
+    /**
+     * The properties the chosen account can use, or why they could not be
+     * listed.
+     *
+     * @return array{sites: array<string, string>, error: ?string}
+     */
+    private function searchConsoleSites(Get $get): array
+    {
+        $connectionId = (int) $get('google_connection_id');
+
+        return $this->searchConsoleSites[$connectionId] ??= (function () use ($connectionId): array {
+            $connection = $connectionId === 0 ? null : GoogleConnection::query()->find($connectionId);
+
+            return $connection instanceof GoogleConnection && $connection->isUsable(GoogleConnection::SearchConsoleScope)
+                ? app(SearchConsoleImport::class)->cachedSites($connection)
+                : ['sites' => [], 'error' => null];
+        })();
+    }
+
+    private function searchConsoleSitesHelp(Get $get): string
+    {
+        $found = $this->searchConsoleSites($get);
+
+        return match (true) {
+            $found['error'] !== null => $found['error'],
+            $found['sites'] !== [] => 'The account can use: '.implode(', ', array_slice($found['sites'], 0, 8)).(count($found['sites']) > 8 ? ' and '.(count($found['sites']) - 8).' more.' : '.'),
+            filled($get('google_connection_id')) => 'The account is not a user of any Search Console property yet: add it in Search Console → Settings → Users and permissions.',
+            default => 'sc-domain:example.com for a domain property, or the address with https:// and a closing slash for a URL-prefix property.',
+        };
     }
 
     private function user(): User

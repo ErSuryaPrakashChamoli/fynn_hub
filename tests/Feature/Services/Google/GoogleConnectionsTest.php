@@ -48,6 +48,16 @@ it('uses the access token it has while it is valid for more than a minute', func
     Http::assertNothingSent();
 });
 
+it('gives an access token only for access the account has given FLI, without asking Google otherwise', function () {
+    $connection = GoogleConnection::factory()->onlyFor(GoogleConnection::SearchConsoleScope)->create(['google_email' => 'seo@gmail.com', 'access_token' => 'ya29.current']);
+    Http::fake();
+
+    expect(app(GoogleOAuth::class)->accessToken($connection, GoogleConnection::SearchConsoleScope))->toBe('ya29.current')
+        ->and(fn () => app(GoogleOAuth::class)->accessToken($connection, GoogleConnection::AnalyticsScope))
+        ->toThrow(GoogleOAuthException::class, 'The Google account seo@gmail.com has not given FLI access to Google Analytics. Connect it again under Integrations → Google accounts and leave that box ticked.');
+    Http::assertNothingSent();
+});
+
 it('renews an access token that has run out or is about to, from the refresh token', function (int $secondsLeft) {
     $connection = GoogleConnection::factory()->create(['refresh_token' => '1//0g-refresh', 'access_token_expires_at' => now()->addSeconds($secondsLeft), 'last_error' => 'Google could not renew access for now.']);
     Http::fake(['oauth2.googleapis.com/token' => Http::response(googleRefreshes())]);
@@ -121,16 +131,16 @@ it('notes what the check found when Google cannot renew access for now, keeping 
         ->checked_at->toEqual(now());
 });
 
-it('refuses to use a disconnected account or one without access to send conversions', function (array $attributes) {
-    $connection = GoogleConnection::factory()->create($attributes);
+it('refuses to use a disconnected account or one without access to anything FLI uses', function (array $attributes, string $message) {
+    $connection = GoogleConnection::factory()->create(['google_email' => 'ops@agency.example', ...$attributes]);
     Http::fake();
 
-    expect(fn () => app(GoogleOAuth::class)->accessToken($connection))->toThrow(GoogleOAuthException::class);
+    expect(fn () => app(GoogleOAuth::class)->accessToken($connection))->toThrow(GoogleOAuthException::class, $message);
     Http::assertNothingSent();
 })->with([
-    'disconnected' => [['is_active' => false]],
-    'without a refresh token' => [['refresh_token' => null]],
-    'without the Data Manager scope' => [['scopes' => ['openid']]],
+    'disconnected' => [['is_active' => false], 'The Google account ops@agency.example is disconnected. Connect it again under Integrations → Google accounts.'],
+    'without a refresh token' => [['refresh_token' => null], 'The Google account ops@agency.example is disconnected. Connect it again under Integrations → Google accounts.'],
+    'without any access FLI uses' => [['scopes' => ['openid']], 'The Google account ops@agency.example has not given FLI access to anything it uses. Connect it again under Integrations → Google accounts and leave the boxes ticked.'],
 ]);
 
 it('asks Google to forget FLI\'s access when an account is disconnected, and drops the tokens', function (Closure $answer, bool $confirmed) {

@@ -1,0 +1,7 @@
+{
+    "error": {
+        "code": CODE,
+        "message": "MESSAGE",
+        "status": "STATUS"
+    }
+}

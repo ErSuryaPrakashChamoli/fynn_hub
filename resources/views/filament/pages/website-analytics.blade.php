@@ -63,6 +63,10 @@
             </x-filament::section>
         @endif
 
+        @if ($googleAnalytics !== null)
+            @include('filament.website.google-analytics', ['figures' => $googleAnalytics, 'period' => $period])
+        @endif
+
         @foreach ($funnels as $funnel)
             <x-filament::section :heading="'Funnel: '.$funnel['name']" description="Visitors reaching each step after the one before it">
                 <div class="overflow-x-auto">

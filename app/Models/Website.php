@@ -10,6 +10,7 @@ use Database\Factories\WebsiteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -35,7 +36,31 @@ class Website extends Model
             'last_event_at' => 'datetime',
             'install_status' => SnippetInstallStatus::class,
             'install_checked_at' => 'datetime',
+            'ga4_imported_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The Google account its GA4 figures are imported through.
+     *
+     * @return BelongsTo<GoogleConnection, $this>
+     */
+    public function googleConnection(): BelongsTo
+    {
+        return $this->belongsTo(GoogleConnection::class);
+    }
+
+    /**
+     * @return HasMany<GoogleAnalyticsDay, $this>
+     */
+    public function googleAnalyticsDays(): HasMany
+    {
+        return $this->hasMany(GoogleAnalyticsDay::class);
+    }
+
+    public function importsGoogleAnalytics(): bool
+    {
+        return $this->google_connection_id !== null && filled($this->ga4_property_id);
     }
 
     /**

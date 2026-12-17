@@ -15,6 +15,7 @@ use App\Models\Lead;
 use App\Models\MarketingMessage;
 use App\Models\Organization;
 use App\Models\Publication;
+use App\Models\SeoProject;
 use App\Models\TimeEntry;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
@@ -121,5 +122,26 @@ it('says when invoices were issued and time and expenses last recorded, within t
         'Last invoice issued' => '01 Dec 2026, 14:30',
         'Last time logged' => '02 Dec 2026, 14:30',
         'Last expense recorded' => '03 Dec 2026, 14:30',
+    ]);
+});
+
+it('says when Google Analytics and Search Console figures were last imported, within the clients a member can see', function () {
+    $at = fn (string $time): CarbonImmutable => CarbonImmutable::parse($time, 'UTC');
+    $ours = Workspace::factory()->create();
+    $theirs = Workspace::factory()->create();
+    Website::factory()->create(['workspace_id' => $ours->id])->forceFill(['ga4_imported_at' => $at('2026-12-01 09:00')])->save();
+    Website::factory()->create(['workspace_id' => $theirs->id])->forceFill(['ga4_imported_at' => $at('2026-12-05 09:00')])->save();
+    SeoProject::factory()->create(['workspace_id' => $ours->id])->forceFill(['search_console_imported_at' => $at('2026-12-02 09:00')])->save();
+    SeoProject::factory()->create(['workspace_id' => $theirs->id])->forceFill(['search_console_imported_at' => $at('2026-12-06 09:00')])->save();
+    TenantContext::run(Organization::factory()->create(), fn () => Website::factory()->create()->forceFill(['ga4_imported_at' => $at('2026-12-09 09:00')])->save());
+
+    expect(app(DataFreshness::class)->latest(DataSource::GoogleAnalytics)?->toDateString())->toBe('2026-12-05')
+        ->and(app(DataFreshness::class)->latest(DataSource::SearchConsole)?->toDateString())->toBe('2026-12-06');
+
+    TenantContext::restrictToWorkspaces([$ours->id]);
+
+    expect(collect(app(DataFreshness::class)->describe([DataSource::GoogleAnalytics, DataSource::SearchConsole]))->map(fn (array $source): array => [$source['source']->getLabel(), $source['label'], $source['as_of']])->all())->toBe([
+        ['Google Analytics', 'Last import', '01 Dec 2026, 14:30'],
+        ['Search Console', 'Last import', '02 Dec 2026, 14:30'],
     ]);
 });

@@ -85,7 +85,7 @@ it('sends a member who manages integrations to Google\'s consent screen for last
             'client_id' => '1234567890-fli.apps.googleusercontent.com',
             'redirect_uri' => 'https://fli.example.com/oauth/google/callback',
             'response_type' => 'code',
-            'scope' => 'openid email https://www.googleapis.com/auth/datamanager',
+            'scope' => 'openid email https://www.googleapis.com/auth/datamanager https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly',
             'access_type' => 'offline',
             'prompt' => 'consent',
         ])
@@ -187,13 +187,26 @@ it('saves nothing when the member refused, took too long, or Google withheld acc
 })->with([
     'refused on the consent screen' => [fn () => Http::response(googleTokens()), null, ['error' => 'access_denied'], 'Google\'s consent screen was closed or access was refused.'],
     'after 16 minutes' => [fn () => Http::response(googleTokens()), 16, ['code' => 'code'], 'The sign-in took more than 15 minutes. Start again.'],
-    'without the Data Manager box ticked' => [fn () => Http::response(googleTokens(['scope' => 'openid https://www.googleapis.com/auth/userinfo.email'])), null, ['code' => 'code'], 'Google did not give FLI access to send conversions (the Data Manager API). Connect again and leave every box ticked on Google\'s consent screen.'],
+    'without any box ticked' => [fn () => Http::response(googleTokens(['scope' => 'openid https://www.googleapis.com/auth/userinfo.email'])), null, ['code' => 'code'], 'Google did not give FLI access to anything it uses (Google Ads conversions, Google Analytics or Search Console). Connect again and leave the boxes ticked on Google\'s consent screen.'],
     'without a refresh token' => [fn () => Http::response(googleTokens(['refresh_token' => null])), null, ['code' => 'code'], 'Google did not give FLI lasting access to the account. Remove FLI under the account\'s third-party access at myaccount.google.com, then connect again.'],
     'without saying which account' => [fn () => Http::response(googleTokens(['id_token' => 'not-a-token'])), null, ['code' => 'code'], 'Google did not say which account was signed in. Connect again.'],
     'with an account ID Google does not use' => [fn () => Http::response(googleTokens(['id_token' => googleIdToken('../112233')])), null, ['code' => 'code'], 'Google did not say which account was signed in. Connect again.'],
     'an error sent along with a code' => [fn () => Http::response(googleTokens()), null, ['error' => 'access_denied', 'code' => 'code'], 'Google\'s consent screen was closed or access was refused.'],
     'a code Google refuses' => [fn () => Http::response(['error' => 'invalid_grant', 'error_description' => 'Bad Request'], 400), null, ['code' => 'code'], 'Google did not connect the account: invalid_grant: Bad Request'],
 ]);
+
+it('saves an account that gave only some of the access, for what it allows', function () {
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(googleTokens(['scope' => 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/webmasters.readonly']))]);
+    $state = startGoogleSignIn($this->admin, $this->organization);
+
+    $this->get(route('google.callback', ['state' => $state, 'code' => 'code']))->assertRedirect();
+
+    expect(GoogleConnection::query()->sole())
+        ->uses()->toBe(['Search Console'])
+        ->isUsable(GoogleConnection::SearchConsoleScope)->toBeTrue()
+        ->isUsable(GoogleConnection::DataManagerScope)->toBeFalse()
+        ->isUsable(GoogleConnection::AnalyticsScope)->toBeFalse();
+});
 
 it('saves the account to the organization the sign-in started from, for a member of several', function () {
     $other = Organization::factory()->create();

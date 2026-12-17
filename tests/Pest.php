@@ -96,6 +96,16 @@ function jsonFixture(string $name, array $replace = []): array
 }
 
 /**
+ * Google's standard error body, as its APIs answer a refused request.
+ *
+ * @return array<string, mixed>
+ */
+function googleApiError(int $code, string $status, string $message): array
+{
+    return jsonFixture('google/google_api_error', ['CODE' => (string) $code, 'STATUS' => $status, 'MESSAGE' => $message]);
+}
+
+/**
  * Issue a real API client with a plain key and signing secret.
  */
 function issueApiClient(ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = []): IssuedCredentials

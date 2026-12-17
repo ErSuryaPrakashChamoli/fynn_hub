@@ -1,0 +1,7 @@
+{
+    "rows": [
+        {"keys": ["personal loan"], "clicks": 12, "impressions": 300, "ctr": 0.04, "position": 4.2},
+        {"keys": ["acme lending"], "clicks": 9, "impressions": 40, "ctr": 0.225, "position": 1.1}
+    ],
+    "responseAggregationType": "byProperty"
+}

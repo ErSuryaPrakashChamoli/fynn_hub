@@ -143,7 +143,7 @@ it('connects a client\'s Google Ads account through a connected Google account, 
         ->stages->toBe(['qualified' => '6543210001', 'disbursed' => '6543210003']);
 });
 
-it('offers only Google accounts still connected', function (Closure $connection) {
+it('offers only Google accounts still connected with access to Google Ads conversions', function (Closure $connection) {
     Livewire::actingAs($this->admin)
         ->test(ManageConversionDestinations::class)
         ->callAction('connect', ['workspace_id' => $this->workspace->id, 'platform' => ConversionPlatform::GoogleAds->value, 'account_id' => '1234567890', 'google_connection_id' => $connection(), 'stages' => ['qualified' => '6543210001']])
@@ -153,6 +153,7 @@ it('offers only Google accounts still connected', function (Closure $connection)
 })->with([
     'none chosen' => [fn (): ?int => null],
     'disconnected' => [fn (): int => GoogleConnection::factory()->inactive()->create()->id],
+    'connected for Google Analytics only' => [fn (): int => GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create()->id],
 ]);
 
 it('changes the Google account a Google Ads destination sends through, and offers it no secret', function () {

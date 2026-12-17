@@ -368,6 +368,7 @@ class ConversionDestinations
             'google_connection_id' => match (true) {
                 $connection === null => 'Choose a Google account connected under Integrations → Google accounts.',
                 ! $connection->isUsable() => 'Google no longer accepts '.$connection->label().'. Connect it again under Integrations → Google accounts, or choose another.',
+                ! $connection->hasScope(GoogleConnection::DataManagerScope) => $connection->label().' has not given FLI access to Google Ads conversions. Connect it again under Integrations → Google accounts with that box ticked, or choose another.',
                 default => null,
             },
             'login_account_id' => $loginAccountId !== null && preg_match('/^\d{10}$/', $loginAccountId) !== 1
