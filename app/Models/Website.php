@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToOrganization;
 use App\Concerns\BelongsToWorkspace;
 use App\Concerns\RecordsAuditTrail;
+use App\Enums\SnippetInstallStatus;
 use Database\Factories\WebsiteFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +33,8 @@ class Website extends Model
             'allowed_origins' => 'array',
             'is_active' => 'boolean',
             'last_event_at' => 'datetime',
+            'install_status' => SnippetInstallStatus::class,
+            'install_checked_at' => 'datetime',
         ];
     }
 

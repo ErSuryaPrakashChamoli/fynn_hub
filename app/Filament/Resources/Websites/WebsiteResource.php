@@ -25,6 +25,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
@@ -108,6 +109,13 @@ class WebsiteResource extends Resource
                 Section::make('Install')
                     ->description('Paste this tag into the <head> of every page.')
                     ->schema([
+                        Grid::make(3)
+                            ->schema([
+                                TextEntry::make('install_status')->label('Last check')->badge()->placeholder('Not checked yet: use "Check installation"'),
+                                TextEntry::make('install_checked_at')->label('Checked')->since()->placeholder('—'),
+                                TextEntry::make('install_checked_url')->label('Page')->placeholder('—'),
+                                TextEntry::make('install_detail')->hiddenLabel()->placeholder('')->columnSpanFull(),
+                            ]),
                         TextEntry::make('tag')
                             ->hiddenLabel()
                             ->state(fn (Website $record): string => app(WebsiteSnippet::class)->tag($record))

@@ -9,6 +9,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 ### 2026-12-17 — Milestone M3, marketing features
 
 - Conversion rate for each landing page and traffic source on Website analytics: the sessions that sent a form, counted once per session (P8-04).
+- "Check installation" on a website: fetches a page of its domain through the outbound guard and records whether the FLI tag with this site's key is there, with the address and time of the check (P8-05).
 
 ### 2026-12-17 — Milestone M2, core commercial features
 

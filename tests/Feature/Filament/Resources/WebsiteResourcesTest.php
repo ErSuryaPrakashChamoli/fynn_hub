@@ -2,6 +2,7 @@
 
 use App\Enums\ExperimentStatus;
 use App\Enums\Plan;
+use App\Enums\SnippetInstallStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Pages\WebsiteAnalytics;
@@ -21,10 +22,12 @@ use App\Models\WebsiteExperiment;
 use App\Models\WebsiteExperimentExposure;
 use App\Models\WebsiteFunnel;
 use App\Models\Workspace;
+use App\Services\Website\WebsiteSnippet;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
@@ -76,6 +79,22 @@ it('changes a website but not its client or key', function () {
         ->assertHasNoFormErrors();
 
     expect($this->website->fresh())->domain->toBe('acme-finance.test')->is_active->toBeFalse()->site_key->toBe($key)->workspace_id->toBe($this->workspace->id);
+});
+
+it('checks a page of the website for its tag and shows the result', function () {
+    Http::fake(['https://acme.test/loans' => Http::response('<html><head>'.app(WebsiteSnippet::class)->tag($this->website).'</head></html>', 200, ['Content-Type' => 'text/html'])]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->callAction('checkInstall', ['path' => 'loans'])
+        ->assertNotified('Snippet: Installed')
+        ->assertSee(['Installed', 'https://acme.test/loans']);
+
+    expect($this->website->fresh()->install_status)->toBe(SnippetInstallStatus::Installed);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ViewWebsite::class, ['record' => $this->website->getRouteKey()])
+        ->assertActionHidden('checkInstall');
 });
 
 it('shows the install tag and replaces the site key on request', function () {

@@ -2,11 +2,16 @@
 
 namespace App\Filament\Resources\Websites\Pages;
 
+use App\Enums\SnippetInstallStatus;
 use App\Filament\Pages\WebsiteAnalytics;
 use App\Filament\Resources\Websites\WebsiteResource;
+use App\Models\User;
 use App\Models\Website;
+use App\Services\Website\SnippetInstallCheck;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
@@ -25,6 +30,28 @@ class ViewWebsite extends ViewRecord
                 ->label('Analytics')
                 ->icon(Heroicon::OutlinedChartBar)
                 ->url(fn (): string => WebsiteAnalytics::getUrl(['website' => $this->record->getKey()])),
+            Action::make('checkInstall')
+                ->label('Check installation')
+                ->icon(Heroicon::OutlinedSignal)
+                ->color('gray')
+                ->authorize('update')
+                ->modalDescription('FLI opens one page of the website and looks for this website\'s tag in its HTML.')
+                ->schema([
+                    TextInput::make('path')->label('Page')->prefix(fn (): string => 'https://'.$this->record->domain.'/')->placeholder('home page')->maxLength(300),
+                ])
+                ->action(function (array $data): void {
+                    /** @var User $actor */
+                    $actor = Filament::auth()->user();
+                    $status = app(SnippetInstallCheck::class)->check($this->record, $actor, $data['path'] ?? null);
+                    $this->record->refresh();
+
+                    Notification::make()
+                        ->title('Snippet: '.$status->getLabel())
+                        ->body($this->record->install_detail)
+                        ->color($status->getColor())
+                        ->status($status === SnippetInstallStatus::Installed ? 'success' : 'warning')
+                        ->send();
+                }),
             Action::make('rotateKey')
                 ->label('New site key')
                 ->icon(Heroicon::OutlinedArrowPath)

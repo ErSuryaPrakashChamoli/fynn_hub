@@ -217,6 +217,10 @@ return [
         'experiment_min_visitors' => 100,
         'experiment_significance' => 0.05,
         'script_cache_seconds' => 300,
+        // Checking that a website carries the snippet (one page, redirects followed through the outbound guard).
+        'install_check_timeout_seconds' => 10,
+        'install_check_max_kilobytes' => 2048,
+        'install_check_user_agent' => 'FynnHubSnippetCheck/1.0 (+https://fynnedge.com)',
     ],
 
     /*
