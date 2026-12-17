@@ -240,6 +240,30 @@ it('drafts each organization\'s retainers monthly from the command and tells its
     $this->artisan('fynnhub:prepare-retainers', ['--month' => 'December'])->assertExitCode(2);
 });
 
+it('bills a charge agreed with the client at the agreed price, only on a draft and only from this client\'s agreements in the invoice\'s currency', function () {
+    $workspace = app(WorkspaceManager::class)->defaultFor($this->organization->id);
+    $charges = ['additional_charges' => [['description' => 'Extra reel', 'amount' => '5000'], ['description' => 'Rush delivery', 'amount' => '2000']]];
+    $agreed = ServiceAgreement::factory()->create(['workspace_id' => $workspace->id, ...$charges]);
+    $otherClients = ServiceAgreement::factory()->create(['workspace_id' => Workspace::factory()->create()->id, ...$charges]);
+    ServiceAgreement::factory()->create(['workspace_id' => $workspace->id, 'currency' => 'USD', ...$charges]);
+    ServiceAgreement::factory()->create(['workspace_id' => $workspace->id, 'status' => AgreementStatus::Draft, ...$charges]);
+    $draft = Invoice::factory()->create(['workspace_id' => $workspace->id, 'tax_mode' => TaxMode::Gst, 'place_of_supply' => '27']);
+
+    expect(array_keys($this->invoicing->agreedCharges($draft)))->toBe(["{$agreed->id}:0", "{$agreed->id}:1"]);
+
+    $line = $this->invoicing->addAgreedCharge($draft, "{$agreed->id}:0", 2, $this->finance);
+
+    expect($line->only(['quantity', 'unit_price', 'tax_rate', 'sac_code']))->toBe(['quantity' => '2.00', 'unit_price' => '5000.00', 'tax_rate' => '18.00', 'sac_code' => '998361'])
+        ->and($line->description)->toStartWith('Extra reel (')
+        ->and($draft->fresh()->total)->toBe('11800.00')
+        ->and(fn () => $this->invoicing->addAgreedCharge($draft, "{$otherClients->id}:0", 1))->toThrow(ValidationException::class, 'Choose a charge agreed with this client')
+        ->and(fn () => $this->invoicing->addAgreedCharge($draft, "{$agreed->id}:1", 0))->toThrow(ValidationException::class, 'Give a quantity above 0');
+
+    $this->invoicing->issue($draft->fresh(), 15);
+
+    expect(fn () => $this->invoicing->addAgreedCharge($draft, "{$agreed->id}:1", 1))->toThrow(ValidationException::class, 'only be added to a draft');
+});
+
 it('emails an issued invoice to the client\'s portal users and other addresses', function () {
     Notification::fake();
     $client = Workspace::factory()->create();

@@ -128,7 +128,7 @@ class ServiceAgreementResource extends Resource
                             ->label('Additional charges')
                             ->schema([
                                 TextInput::make('description')->required()->maxLength(200),
-                                TextInput::make('amount')->label('Amount (INR)')->numeric()->minValue(0)->required(),
+                                TextInput::make('amount')->label('Amount, in the agreement\'s currency')->numeric()->minValue(0)->required(),
                             ])
                             ->columns(2)
                             ->defaultItems(0)

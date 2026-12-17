@@ -174,6 +174,18 @@ it('opens invoices to finance staff and client users only, on plans with finance
     $this->actingAs($this->admin)->get(route('filament.admin.pages.billing-settings'))->assertForbidden();
 });
 
+it('adds a charge agreed with the client to a draft', function () {
+    $agreement = ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'additional_charges' => [['description' => 'Extra reel', 'amount' => '5000']]]);
+    $draft = Invoice::factory()->create(['workspace_id' => $this->workspace->id]);
+    $this->actingAs($this->admin);
+
+    Livewire::test(ViewInvoice::class, ['record' => $draft->getRouteKey()])
+        ->callAction('addAgreedCharge', data: ['charge' => "{$agreement->id}:0", 'quantity' => 3])
+        ->assertNotified('Charge added');
+
+    expect($draft->lines()->sole())->quantity->toBe('3.00')->unit_price->toBe('5000.00');
+});
+
 it('saves billing settings, checking the GSTIN and the state it is registered in', function () {
     $this->actingAs($this->admin);
 

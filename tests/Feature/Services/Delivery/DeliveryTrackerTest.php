@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\DeliverableNotification;
 use App\Services\Delivery\DeliveryTracker;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -61,6 +62,24 @@ it('counts revisions and reports the one beyond the agreement limit', function (
         ->status->toBe(DeliverableStatus::InProgress)
         ->revision_count->toBe(2)
         ->last_feedback->toBe('Different colour');
+});
+
+it('makes revised work due again within the agreed turnaround, in working days', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00', 'Asia/Kolkata'));
+    $this->agreement->update(['turnaround_days' => 3]);
+    $this->deliverable->update(['status' => DeliverableStatus::Completed, 'due_on' => '2026-12-31']);
+    $withoutTurnaround = Deliverable::factory()->create([
+        'workspace_id' => $this->workspace->id,
+        'service_agreement_id' => ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'turnaround_days' => null])->id,
+        'status' => DeliverableStatus::Completed,
+        'due_on' => '2026-12-31',
+    ]);
+
+    $this->tracker->requestRevision($this->deliverable->fresh(), $this->client, 'Bigger logo');
+    $this->tracker->requestRevision($withoutTurnaround, $this->client, 'Bigger logo');
+
+    expect($this->deliverable->fresh()->due_on->toDateString())->toBe('2026-12-22')
+        ->and($withoutTurnaround->fresh()->due_on->toDateString())->toBe('2026-12-31');
 });
 
 it('refuses a move the workflow does not allow', function (DeliverableStatus $from, Closure $move) {

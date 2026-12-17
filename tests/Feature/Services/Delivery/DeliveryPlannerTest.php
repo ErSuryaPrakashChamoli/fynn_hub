@@ -4,6 +4,7 @@ use App\Enums\AgreementStatus;
 use App\Enums\DeliverableKind;
 use App\Enums\DeliverableStatus;
 use App\Enums\Plan;
+use App\Enums\ReportingFrequency;
 use App\Models\Deliverable;
 use App\Models\Organization;
 use App\Models\ServiceAgreement;
@@ -83,3 +84,24 @@ it('plans every organization with service delivery from the command', function (
 it('refuses a month that is not YYYY-MM', function () {
     $this->artisan('fynnhub:plan-deliverables', ['--month' => '12-2026'])->assertExitCode(2);
 });
+
+it('plans client reports at the agreed reporting frequency when the commitments do not count them', function (ReportingFrequency $frequency, string $month, ?string $endsOn, array $dueDates) {
+    $agreement = ServiceAgreement::factory()->create([
+        'commitments' => [['kind' => DeliverableKind::SocialPost->value, 'quantity' => 1]],
+        'reporting_frequency' => $frequency,
+        'starts_on' => '2026-10-01',
+        'ends_on' => $endsOn,
+    ]);
+
+    $this->planner->planMonth($agreement, CarbonImmutable::parse($month));
+    $this->planner->planMonth($agreement, CarbonImmutable::parse($month));
+
+    expect(Deliverable::query()->where('kind', DeliverableKind::Report)->orderBy('due_on')->get()->map(fn (Deliverable $report): string => $report->due_on->toDateString())->all())->toBe($dueDates);
+})->with([
+    'weekly, on Fridays' => [ReportingFrequency::Weekly, '2026-12-01', null, ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25']],
+    'weekly, until the agreement ends' => [ReportingFrequency::Weekly, '2026-12-01', '2026-12-20', ['2026-12-04', '2026-12-11', '2026-12-18']],
+    'fortnightly' => [ReportingFrequency::Fortnightly, '2026-12-01', null, ['2026-12-15', '2026-12-31']],
+    'monthly' => [ReportingFrequency::Monthly, '2026-12-01', null, ['2026-12-31']],
+    'quarterly, in the quarter\'s last month' => [ReportingFrequency::Quarterly, '2026-12-01', null, ['2026-12-31']],
+    'quarterly, within the quarter' => [ReportingFrequency::Quarterly, '2026-11-01', null, []],
+]);

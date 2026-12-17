@@ -8,6 +8,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ### 2026-12-17 — Milestone M2, core commercial features
 
+- Agreement terms take effect: turnaround sets due times of change requests and revisions; reporting frequency plans client reports; agreed additional charges are added to drafts in one step (P3-06).
 - Retainer invoices drafted on the 1st of each month; client statements with ageing; optional overdue reminders to clients 1, 7, 14 and 30 days after the due date (P16-03).
 - Production tasks on content items (caption, script, design, video edit) with their own assignee, due date and status; content cannot go to review while one is open (P4-05).
 - Projects for one-off client work: milestones, tasks with assignees and due dates, progress, overdue flags and notifications; a reached milestone is invoiced once as a draft; client users see their projects and milestones (P3-05).

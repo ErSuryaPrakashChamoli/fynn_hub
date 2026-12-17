@@ -18,6 +18,8 @@ use App\Models\Workspace;
 use App\Notifications\ClientRequestNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
+use App\Support\WorkingDays;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -28,10 +30,11 @@ use Illuminate\Validation\ValidationException;
 /**
  * Handles client requests from the portal and the agency side: raising,
  * the conversation, assignment, status, escalation. Due times follow the
- * priority's resolution target; the first answer is due within the shortest
- * response time agreed in the client's active service agreements, if any. The agency hears about client activity and
- * the client hears about the agency's answers; internal notes stay
- * internal.
+ * priority's resolution target, brought forward for changes and new work to
+ * the agreed turnaround; the first answer is due within the shortest
+ * response time agreed in the client's active service agreements, if any.
+ * The agency hears about client activity and the client hears about the
+ * agency's answers; internal notes stay internal.
  */
 class ClientRequestDesk
 {
@@ -53,7 +56,7 @@ class ClientRequestDesk
             'status' => RequestStatus::Open,
             'raised_by_user_id' => $user->getKey(),
             'assigned_to_user_id' => $this->activeMember($workspace->accountManager)?->getKey(),
-            'due_at' => now()->addHours($priority->targetHours()),
+            'due_at' => $this->resolutionDeadline($workspace, $this->enum(RequestCategory::class, $data['category']), $priority),
             'respond_by_at' => $this->responseDeadline($workspace),
         ]);
 
@@ -312,14 +315,44 @@ class ClientRequestDesk
      */
     private function responseDeadline(Workspace $workspace): ?CarbonImmutable
     {
-        $hours = ServiceAgreement::query()
+        $hours = $this->agreementsInForce($workspace)->whereNotNull('response_hours')->min('response_hours');
+
+        return $hours === null ? null : CarbonImmutable::now()->addHours((int) $hours);
+    }
+
+    /**
+     * When the request is due: the priority's resolution target, brought
+     * forward for a change or new work to the shortest turnaround among the
+     * client's service agreements in force, counted in working days.
+     */
+    private function resolutionDeadline(Workspace $workspace, ?RequestCategory $category, RequestPriority $priority): CarbonImmutable
+    {
+        $byPriority = CarbonImmutable::now()->addHours($priority->targetHours());
+
+        if (! in_array($category, [RequestCategory::ChangeRequest, RequestCategory::NewRequirement], true)) {
+            return $byPriority;
+        }
+
+        $days = $this->agreementsInForce($workspace)->whereNotNull('turnaround_days')->min('turnaround_days');
+
+        if ($days === null) {
+            return $byPriority;
+        }
+
+        $byTurnaround = WorkingDays::add(CarbonImmutable::now(TenantContext::timezone()), (int) $days)->setTimezone((string) config('app.timezone'));
+
+        return $byTurnaround->lt($byPriority) ? $byTurnaround : $byPriority;
+    }
+
+    /**
+     * @return Builder<ServiceAgreement>
+     */
+    private function agreementsInForce(Workspace $workspace): Builder
+    {
+        return ServiceAgreement::query()
             ->where('workspace_id', $workspace->getKey())
             ->where('status', AgreementStatus::Active)
             ->whereDate('starts_on', '<=', today())
-            ->where(fn (Builder $query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', today()))
-            ->whereNotNull('response_hours')
-            ->min('response_hours');
-
-        return $hours === null ? null : CarbonImmutable::now()->addHours((int) $hours);
+            ->where(fn (Builder $query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', today()));
     }
 }

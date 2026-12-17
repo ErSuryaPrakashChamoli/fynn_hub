@@ -2,12 +2,14 @@
 
 namespace App\Services\Finance;
 
+use App\Enums\AgreementStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\TaxMode;
 use App\Enums\UserRole;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\InvoiceLine;
 use App\Models\InvoicePayment;
 use App\Models\Membership;
 use App\Models\ProposalLine;
@@ -28,7 +30,7 @@ use InvalidArgumentException;
 
 /**
  * An invoice's life: drafts (by hand, or one per active retainer and
- * month), issuing (numbered, dated, the parties' details kept as they
+ * month, with the client's agreed additional charges as lines), issuing (numbered, dated, the parties' details kept as they
  * were), payments, voiding, and sending to the client. Issued invoices
  * never change: they only receive payments, or are voided while nothing
  * has been paid against them.
@@ -129,6 +131,80 @@ class Invoicing
         }
 
         return $this->recalculate($invoice);
+    }
+
+    /**
+     * The additional charges agreed with the invoice's client, in the
+     * invoice's currency, from agreements that came into force (active,
+     * paused or ended), keyed "agreement id:position".
+     *
+     * @return array<string, array{agreement: ServiceAgreement, description: string, amount: string}>
+     */
+    public function agreedCharges(Invoice $invoice): array
+    {
+        $profile = $this->profile();
+        $charges = [];
+
+        ServiceAgreement::query()
+            ->where('workspace_id', $invoice->workspace_id)
+            ->whereIn('status', [AgreementStatus::Active, AgreementStatus::Paused, AgreementStatus::Ended])
+            ->with('service')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (ServiceAgreement $agreement): bool => ($agreement->currency ?: $profile->currency) === $invoice->currency)
+            ->each(function (ServiceAgreement $agreement) use (&$charges): void {
+                foreach (array_values($agreement->additional_charges ?? []) as $position => $charge) {
+                    if (filled($charge['description'] ?? null) && is_numeric($charge['amount'] ?? null)) {
+                        $charges[$agreement->getKey().':'.$position] = [
+                            'agreement' => $agreement,
+                            'description' => mb_substr(trim((string) $charge['description']), 0, 200),
+                            'amount' => self::decimal(Invoice::toMinor($charge['amount'])),
+                        ];
+                    }
+                }
+            });
+
+        return $charges;
+    }
+
+    /**
+     * Bill an agreed additional charge on a draft: a line at the agreed
+     * price, for the quantity used.
+     */
+    public function addAgreedCharge(Invoice $draft, string $chargeKey, mixed $quantity, ?User $actor = null): InvoiceLine
+    {
+        if (! is_numeric($quantity) || (float) $quantity <= 0 || (float) $quantity > 1000) {
+            throw ValidationException::withMessages(['quantity' => 'Give a quantity above 0, up to 1,000.']);
+        }
+
+        return DB::transaction(function () use ($draft, $chargeKey, $quantity, $actor): InvoiceLine {
+            $invoice = Invoice::query()->whereKey($draft->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $invoice->isEditable()) {
+                throw ValidationException::withMessages(['charge' => 'Charges can only be added to a draft invoice.']);
+            }
+
+            $charge = $this->agreedCharges($invoice)[$chargeKey] ?? null;
+
+            if ($charge === null) {
+                throw ValidationException::withMessages(['charge' => 'Choose a charge agreed with this client, in the invoice\'s currency.']);
+            }
+
+            $profile = $this->profile();
+            $line = $invoice->lines()->create([
+                'position' => (int) $invoice->lines()->max('position') + 1,
+                'description' => mb_substr($charge['description'].' ('.$charge['agreement']->name.')', 0, 500),
+                'sac_code' => $profile->defaultSacCode,
+                'quantity' => $quantity,
+                'unit_price' => $charge['amount'],
+                'tax_rate' => $profile->defaultTaxRate,
+            ]);
+
+            $this->recalculate($invoice);
+            $this->audit->log('invoice.agreed_charge_added', "Agreed charge \"{$charge['description']}\" added to invoice {$invoice->name}", $invoice, ['service_agreement_id' => $charge['agreement']->getKey(), 'quantity' => (float) $quantity], $actor);
+
+            return $line;
+        });
     }
 
     /**

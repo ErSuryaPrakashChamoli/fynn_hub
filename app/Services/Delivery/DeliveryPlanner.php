@@ -5,6 +5,7 @@ namespace App\Services\Delivery;
 use App\Enums\AgreementStatus;
 use App\Enums\DeliverableKind;
 use App\Enums\DeliverableStatus;
+use App\Enums\ReportingFrequency;
 use App\Models\Deliverable;
 use App\Models\ServiceAgreement;
 use App\Models\User;
@@ -14,8 +15,12 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Turns an agreement's monthly commitments into planned deliverables. A
- * month is planned at most once per commitment: running it again only
+ * Turns an agreement's monthly commitments into planned deliverables, and
+ * its reporting frequency into client reports due through the month
+ * (weekly on Fridays, fortnightly on the 15th and the last day, monthly on
+ * the last day, quarterly on the last day of March, June, September and
+ * December), unless the commitments already count reports. A month is
+ * planned at most once per commitment: running it again only
  * tops up what is missing, and cancelled deliverables still count, so a
  * deliberate cancellation is not undone.
  */
@@ -62,12 +67,57 @@ class DeliveryPlanner
                 }
             }
 
+            if (! array_key_exists(DeliverableKind::Report->value, $agreement->committedQuantities())) {
+                $created += $this->planReports($agreement, $month);
+            }
+
             if ($created > 0) {
                 $this->audit->log('delivery.planned', "{$created} deliverables planned for {$month->format('M Y')}", $agreement, ['month' => $month->format('Y-m'), 'created' => $created], $user);
             }
 
             return $created;
         });
+    }
+
+    /**
+     * The month's client reports at the agreement's reporting frequency,
+     * within its period.
+     */
+    private function planReports(ServiceAgreement $agreement, CarbonImmutable $month): int
+    {
+        $dates = collect(match ($agreement->reporting_frequency) {
+            ReportingFrequency::Weekly => collect(range(0, $month->daysInMonth - 1))
+                ->map(fn (int $day): CarbonImmutable => $month->addDays($day))
+                ->filter(fn (CarbonImmutable $day): bool => $day->isFriday())
+                ->all(),
+            ReportingFrequency::Fortnightly => [$month->addDays(14), $month->endOfMonth()->startOfDay()],
+            ReportingFrequency::Monthly => [$month->endOfMonth()->startOfDay()],
+            ReportingFrequency::Quarterly => $month->month % 3 === 0 ? [$month->endOfMonth()->startOfDay()] : [],
+            default => [],
+        })
+            ->filter(fn (CarbonImmutable $day): bool => $day->gte($agreement->starts_on->toDateString()) && ($agreement->ends_on === null || $day->lte($agreement->ends_on->toDateString())))
+            ->values();
+
+        $existing = Deliverable::query()
+            ->where('service_agreement_id', $agreement->getKey())
+            ->where('kind', DeliverableKind::Report)
+            ->whereDate('period_start', $month->toDateString())
+            ->count();
+        $count = $dates->count();
+
+        foreach ($dates->slice($existing) as $index => $dueOn) {
+            Deliverable::query()->create([
+                'workspace_id' => $agreement->workspace_id,
+                'service_agreement_id' => $agreement->getKey(),
+                'kind' => DeliverableKind::Report,
+                'title' => ($count === 1 ? "{$agreement->reporting_frequency->getLabel()} client report" : 'Client report '.($index + 1)." of {$count}").' — '.$month->format('M Y'),
+                'period_start' => $month->toDateString(),
+                'due_on' => $dueOn->toDateString(),
+                'status' => DeliverableStatus::Planned,
+            ]);
+        }
+
+        return max(0, $count - $existing);
     }
 
     /**

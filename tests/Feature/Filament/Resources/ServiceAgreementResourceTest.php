@@ -51,7 +51,10 @@ it('records an agreement and plans this month\'s deliverables at once', function
     expect($agreement)
         ->workspace_id->toBe($this->workspace->id)
         ->created_by_user_id->toBe($this->manager->id)
-        ->and(Deliverable::query()->where('service_agreement_id', $agreement->id)->count())->toBe(12);
+        ->and(Deliverable::query()->where('service_agreement_id', $agreement->id)->where('kind', DeliverableKind::SocialPost)->count())->toBe(12)
+        ->and(Deliverable::query()->where('service_agreement_id', $agreement->id)->where('kind', DeliverableKind::Report)->sole())
+        ->title->toBe('Monthly client report — Dec 2026')
+        ->due_on->toDateString()->toBe('2026-12-31');
 });
 
 it('refuses a contract that belongs to another client', function () {
@@ -82,7 +85,8 @@ it('tops up the month when commitments rise and stops planning once ended', func
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect(Deliverable::query()->count())->toBe(5);
+    expect(Deliverable::query()->where('kind', DeliverableKind::SocialPost)->count())->toBe(5)
+        ->and(Deliverable::query()->where('kind', DeliverableKind::Report)->count())->toBe(1);
 
     Livewire::test(ViewServiceAgreement::class, ['record' => $agreement->getRouteKey()])
         ->callAction('end', data: ['ends_on' => '2026-12-31'])

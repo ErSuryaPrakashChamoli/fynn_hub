@@ -89,6 +89,26 @@ class ViewInvoice extends ViewRecord
                     $this->refreshRecord();
                     Notification::make()->title("{$added} expense(s) added")->success()->send();
                 }),
+            Action::make('addAgreedCharge')
+                ->label('Add an agreed charge')
+                ->icon(Heroicon::OutlinedPlusCircle)
+                ->color('gray')
+                ->authorize('manage')
+                ->visible(fn (): bool => $this->record->status === InvoiceStatus::Draft && app(Invoicing::class)->agreedCharges($this->record) !== [])
+                ->modalDescription('Adds a line at the price agreed with the client, taxed at your default rate.')
+                ->schema([
+                    Select::make('charge')
+                        ->options(fn (): array => collect(app(Invoicing::class)->agreedCharges($this->record))
+                            ->map(fn (array $charge): string => $charge['description'].' · '.$this->money($charge['amount']).' · '.$charge['agreement']->name)
+                            ->all())
+                        ->required(),
+                    TextInput::make('quantity')->numeric()->minValue(0.01)->maxValue(1000)->default(1)->required(),
+                ])
+                ->action(function (array $data): void {
+                    DomainRules::attempt(fn () => app(Invoicing::class)->addAgreedCharge($this->record, (string) $data['charge'], $data['quantity'], $this->user()));
+                    $this->refreshRecord();
+                    Notification::make()->title('Charge added')->success()->send();
+                }),
             Action::make('recordPayment')
                 ->label('Record payment')
                 ->icon(Heroicon::OutlinedBanknotes)

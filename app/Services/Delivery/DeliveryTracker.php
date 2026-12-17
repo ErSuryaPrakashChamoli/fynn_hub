@@ -10,6 +10,9 @@ use App\Models\Membership;
 use App\Models\User;
 use App\Notifications\DeliverableNotification;
 use App\Services\Audit\AuditLogger;
+use App\Support\Tenancy\TenantContext;
+use App\Support\WorkingDays;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -18,7 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Moves deliverables through their life: assigned, in progress, completed
  * (awaiting the client's approval), approved, published; revisions send
- * work back and are counted against the agreement's revision limit. The
+ * work back, due again within the agreement's turnaround, and are counted
+ * against its revision limit. The
  * client hears when work is ready to approve; the team hears when the
  * client approves or asks for changes.
  */
@@ -87,8 +91,10 @@ class DeliveryTracker
         $revisions = $deliverable->revision_count + 1;
         $limit = $deliverable->agreement?->revision_limit;
         $beyondLimit = $limit !== null && $revisions > $limit;
+        $turnaround = $deliverable->agreement?->turnaround_days;
 
         $this->transition($deliverable, DeliverableStatus::InProgress, $actor, [
+            ...($turnaround === null ? [] : ['due_on' => WorkingDays::add(CarbonImmutable::today(TenantContext::timezone()), $turnaround)->toDateString()]),
             'revision_count' => $revisions,
             'last_feedback' => mb_substr($feedback, 0, 5000),
             'completed_at' => null,

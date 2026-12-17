@@ -15,6 +15,7 @@ use App\Models\Workspace;
 use App\Notifications\ClientRequestNotification;
 use App\Services\Clients\ClientRequestDesk;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -132,6 +133,18 @@ it('makes the first answer due within the shortest response time agreed for the 
     ServiceAgreement::factory()->create(['response_hours' => 1]);
 
     expect(raisedByClient()->respond_by_at->toDateTimeString())->toBe(now()->addHours(4)->toDateTimeString());
+});
+
+it('brings changes and new work forward to the shortest agreed turnaround, in working days', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00', 'Asia/Kolkata'));
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'turnaround_days' => 5]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'turnaround_days' => 2]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'turnaround_days' => 1, 'status' => AgreementStatus::Draft]);
+
+    expect(raisedByClient(['priority' => 'low'])->due_at->equalTo(CarbonImmutable::parse('2026-12-21 10:00', 'Asia/Kolkata')))->toBeTrue()
+        ->and(raisedByClient(['category' => 'new_requirement', 'priority' => 'low'])->due_at->equalTo(CarbonImmutable::parse('2026-12-21 10:00', 'Asia/Kolkata')))->toBeTrue()
+        ->and(raisedByClient(['priority' => 'urgent'])->due_at->equalTo(now()->addHours(8)))->toBeTrue()
+        ->and(raisedByClient(['category' => 'question', 'priority' => 'low'])->due_at->equalTo(now()->addHours(120)))->toBeTrue();
 });
 
 it('sets no response deadline when no agreement in force names a response time', function () {
