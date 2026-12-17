@@ -76,4 +76,44 @@
             </div>
         @endif
     </x-filament::section>
+    <x-filament::section heading="Workload against capacity" description="Planned hours of open deliverables, project tasks and content tasks in the week they are due (overdue work counts this week), against each member's weekly capacity. Work without an estimate takes the standard hours of its kind.">
+        @if ($capacity['rows']->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">No team members work on delivery or content.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Team member</th>
+                            <th class="py-2 pe-3 text-end font-medium">Capacity a week</th>
+                            @foreach ($capacity['weeks'] as $index => $week)
+                                <th class="py-2 pe-3 text-end font-medium">{{ $index === 0 ? 'This week' : 'Week of '.$week->format('d M') }}</th>
+                            @endforeach
+                            <th class="py-2 pe-3 text-end font-medium">No due date</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($capacity['rows'] as $member)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">
+                                    {{ $member['name'] }}
+                                    @if ($member['over_allocated'])
+                                        <x-filament::badge color="danger" class="ms-1 inline-flex">Over capacity</x-filament::badge>
+                                    @endif
+                                    @if ($member['not_estimated'] > 0)
+                                        <span class="ms-1 text-xs text-gray-500 dark:text-gray-400">({{ $member['not_estimated'] }} task(s) not estimated)</span>
+                                    @endif
+                                </td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($member['capacity'], 1) }} h</td>
+                                @foreach ($member['weeks'] as $hours)
+                                    <td class="py-2 pe-3 text-end tabular-nums {{ $hours > $member['capacity'] ? 'text-danger-600 font-medium' : '' }}">{{ number_format($hours, 1) }} h</td>
+                                @endforeach
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($member['unscheduled'], 1) }} h</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
 </x-filament-panels::page>

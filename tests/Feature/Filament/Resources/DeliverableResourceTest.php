@@ -41,12 +41,14 @@ it('adds extra work for a client and assigns it', function () {
             'kind' => 'video',
             'title' => 'Launch reel',
             'period' => now()->format('Y-m'),
+            'estimated_hours' => 7.5,
             'assigned_to_user_id' => $this->designer->id,
         ])
         ->call('create')
         ->assertHasNoFormErrors();
 
     expect(Deliverable::query()->sole())
+        ->estimated_hours->toBe('7.50')
         ->service_agreement_id->toBeNull()
         ->assigned_to_user_id->toBe($this->designer->id)
         ->status->toBe(DeliverableStatus::Assigned);

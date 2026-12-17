@@ -26,7 +26,7 @@ it('shows each client\'s month and exports it', function () {
     $this->actingAs(User::factory()->role(UserRole::Owner)->create());
 
     Livewire::test(DeliveryDashboard::class)
-        ->assertSee('Acme Housing Finance')
+        ->assertSee(['Acme Housing Finance', 'Workload against capacity'])
         ->callAction('export')
         ->assertFileDownloaded('fynnhub-delivery-'.now()->format('Y-m').'.csv');
 });

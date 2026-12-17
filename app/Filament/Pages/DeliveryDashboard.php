@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Filament\Resources\Deliverables\DeliverableResource;
 use App\Filament\Support\Months;
 use App\Services\Audit\AuditLogger;
+use App\Services\Delivery\CapacityPlanner;
 use App\Services\Delivery\DeliveryReport;
 use App\Services\Platform\Entitlements;
 use App\Services\Reports\CsvExport;
@@ -23,8 +24,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 /**
- * Promised against delivered, client by client, for a month; and each
- * team member's outstanding, overdue and soon-due work.
+ * Promised against delivered, client by client, for a month; each team
+ * member's outstanding, overdue and soon-due work; and their planned hours
+ * against capacity for the next four weeks.
  *
  * @property-read Schema $form
  */
@@ -96,6 +98,7 @@ class DeliveryDashboard extends Page
                 ->mapWithKeys(fn (string $key): array => [$key => $rows->sum($key)])
                 ->all(),
             'workload' => $report->workload(),
+            'capacity' => app(CapacityPlanner::class)->ahead(4),
             'deliverablesUrl' => DeliverableResource::getUrl('index'),
         ];
     }

@@ -28,7 +28,7 @@ class EditDeliverable extends EditRecord
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        return Arr::only($data, ['kind', 'title', 'due_on', 'description']);
+        return Arr::only($data, ['kind', 'title', 'due_on', 'estimated_hours', 'description']);
     }
 
     protected function getRedirectUrl(): string

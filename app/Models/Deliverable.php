@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * revisions and tells the people involved.
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'service_agreement_id', 'kind', 'title', 'description', 'period_start', 'due_on', 'status',
+    'organization_id', 'workspace_id', 'service_agreement_id', 'kind', 'title', 'description', 'period_start', 'due_on', 'estimated_hours', 'status',
     'assigned_to_user_id', 'revision_count', 'last_feedback', 'completed_at', 'approved_at', 'approved_by_user_id', 'published_at',
     'published_url', 'cancelled_at', 'cancel_reason',
 ])]
@@ -39,6 +39,7 @@ class Deliverable extends Model
             'status' => DeliverableStatus::class,
             'period_start' => 'date',
             'due_on' => 'date',
+            'estimated_hours' => 'decimal:2',
             'revision_count' => 'integer',
             'completed_at' => 'datetime',
             'approved_at' => 'datetime',

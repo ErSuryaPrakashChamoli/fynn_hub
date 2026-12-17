@@ -111,6 +111,12 @@ class DeliverableResource extends Resource
                     ->dehydrated()
                     ->visibleOn('create'),
                 DatePicker::make('due_on')->label('Due on'),
+                TextInput::make('estimated_hours')
+                    ->label('Estimate (hours)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->maxValue(999)
+                    ->helperText('For workload planning. Empty: the standard hours for its kind.'),
                 Select::make('assigned_to_user_id')
                     ->label('Assign to')
                     ->options(fn (): array => TeamMembers::options(Permission::ViewDelivery))

@@ -40,7 +40,7 @@ class CreateDeliverable extends CreateRecord
 
         return DB::transaction(function () use ($data): Deliverable {
             $deliverable = Deliverable::query()->create([
-                ...Arr::only($data, ['workspace_id', 'service_agreement_id', 'kind', 'title', 'due_on', 'description']),
+                ...Arr::only($data, ['workspace_id', 'service_agreement_id', 'kind', 'title', 'due_on', 'estimated_hours', 'description']),
                 'period_start' => Months::parse($data['period'] ?? null)->toDateString(),
                 'status' => DeliverableStatus::Planned,
             ]);

@@ -109,6 +109,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Delivery
+    |--------------------------------------------------------------------------
+    |
+    | Standard hours per deliverable kind and per content production task,
+    | used for workload planning when the work has no estimate of its own.
+    |
+    */
+
+    'delivery' => [
+        'standard_hours' => [
+            'social_post' => 2, 'carousel' => 3, 'story' => 1, 'reel' => 6, 'video' => 10, 'graphic' => 2,
+            'blog_article' => 4, 'newsletter' => 3, 'ad_creative' => 2, 'ad_campaign' => 4, 'landing_page' => 12,
+            'web_page' => 8, 'website_update' => 2, 'seo_audit' => 8, 'backlink' => 1, 'review_response' => 0.25,
+            'automation_flow' => 4, 'report' => 3, 'meeting' => 1, 'other' => 2,
+        ],
+        'content_task_standard_hours' => [
+            'caption' => 1, 'script' => 2, 'design' => 3, 'video_edit' => 6, 'other' => 2,
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Finance
     |--------------------------------------------------------------------------
     |
