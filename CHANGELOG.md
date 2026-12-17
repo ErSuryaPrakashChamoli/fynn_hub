@@ -1,0 +1,38 @@
+# Changelog
+
+Notable changes to FLI (FynnHub). Dates are when the change was committed.
+Tracker rows (P…) refer to `docs/audit/ROADMAP_TRACEABILITY_MATRIX.md`;
+tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
+
+## Unreleased — commercial release (`fli/commercial-release`)
+
+### 2026-12-17 — Milestone M1, baseline audit
+
+- Added an automated test for the guard that keeps tests off any real database (P18-05).
+- Re-checked every tracker row; named the tests behind P12-07 and P12-14; added rows P1-24, P1-25, P7-03, P8-05, P16-05 and P16-06; moved P8-02, P17-02, P18-09 and P18-10 into the commercial scope.
+- Added the commercial-release master plan, owner actions, integration status, architecture decisions, test and QA report and readiness documents.
+
+## Controlled-launch release candidate (`fli/saas-foundation`)
+
+### Security
+
+- 2026-12-17: Guzzle 8.8.1 with PSR-7 3.6.2 (proxy header used as the HTTP proxy on CLI servers, high) and nette/php-generator 4.2.5 (untrusted input printed as code, medium).
+- 2026-12-16: Symfony components moved to their 8.2 patch releases, closing 33 advisories.
+
+### 2026-12-16
+
+- Overdue review responses raise an hourly alert, critical while a negative review waits (P10-02).
+- Overlapping distribution policies of equal priority are flagged; a manual assignment needs a reason, kept in the decision and audit log (P13-10).
+- Client requests get a "respond by" time from the client's agreements; overdue first answers are filterable (P3-06).
+- Reports, the dashboard and lead quality can be filtered by client or brand.
+- Tests prove secrets and personal data are encrypted at rest, Meta token expiry and revocation are handled, and reports and connections are isolated per organisation.
+- Video renditions, monthly client reports, malware scanning verified against a real ClamAV daemon.
+
+### 2026-12-14 to 2026-12-15
+
+- Multi-tenant platform: organisations, workspaces, memberships, roles, invitations, plans, entitlements, usage, audit log.
+- Agency CRM, client onboarding, brands, documents, request desk, client portal.
+- Services, agreements, deliverables, content studio, asset library, social publishing.
+- Ads spend, SEO projects and audits, website analytics, email campaigns, automation, reputation, creators.
+- Lead intake (website, partner API, spreadsheets, manual, Meta, Google Ads), attribution, distribution engine, LMS outbox, events and reconciliation.
+- Reports, finance (proposals, invoices, payments, credit notes, expenses, time), AI drafting, monitoring, deployment kit and CI.

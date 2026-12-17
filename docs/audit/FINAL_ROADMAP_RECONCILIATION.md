@@ -2,6 +2,11 @@
 
 Date: 2026-12-16. Branch `fli/saas-foundation`.
 
+> Snapshot of the controlled-launch release. The commercial-release audit of
+> 2026-12-17 re-counted the tracker at 134 rows; current figures are in
+> `COMMERCIAL_RELEASE_READINESS.md` and the tasks in
+> `COMMERCIAL_RELEASE_MASTER_PLAN.md` (branch `fli/commercial-release`).
+
 ## 1. Summary
 
 FLI is built as a multi-tenant SaaS product for agency operations,

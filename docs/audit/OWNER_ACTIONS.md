@@ -1,0 +1,62 @@
+# Owner Actions — FLI (FynnHub)
+
+Everything here needs the owner, a partner team or a provider. Nothing in
+this list is done by development alone, and nothing here is assumed done
+until the owner confirms it. Development continues around each item: the
+code is built up to its adapter and contract tests, and live use waits.
+
+Last updated 2026-12-17. Earlier references (H1, P1, F1, M1, G1, C1, A1,
+W1–W6, L1–L8, R1) are kept in brackets so older documents still match.
+
+## 1. Decisions and approvals
+
+| ID | What is needed | Why | Unblocks | When |
+|---|---|---|---|---|
+| O-17 | Push `fli/saas-foundation`, review and approve its pull request into `main` | Release discipline: no merge or deployment without the owner | Controlled launch | Now |
+| O-04 | Choose the payment provider (for example Razorpay, Stripe, Cashfree or PayU) and open its account in test mode first | Self-service plans need a provider; it is a commercial commitment | M5-02 | Before M5 (planned after M4) |
+| O-05 | Choose the email sending provider for production (for example Amazon SES, Postmark or Mailgun) | Bounce and complaint webhooks differ per provider; SMTP alone sends no bounce reports | M3-13, production email | Before M3-13 |
+| O-09 | WhatsApp: use Meta's Cloud API directly, or a business solution provider | Different accounts, prices and webhooks | M3-11 live | Before M3-11 goes live |
+| O-10 | SMS: choose a DLT-registered SMS provider | Indian commercial SMS must go through DLT | M3-12 live | Before M3-12 goes live |
+| O-11 | Choose an SEO and social-listening data provider (keywords, rankings, backlinks, hashtags, competitors), or decide to keep importing exports | These providers are paid | M3-05, M3-15 live | Before M3 goes live |
+| O-14 | Error tracking: keep FLI's own error log with alerts (default, no new service), or add an external service | An external service is a new account and dependency | M5-06 option | Any time |
+| O-18 | Record approval of decisions D1–D18 of the FynnHub v2 plan | The plan asked for it; it was never recorded | Documentation only | Any time |
+| O-16 (R1) | Supply the separate original FLI roadmap, if one exists | It has never been available; its contents are not assumed | Tracker completeness | Any time |
+
+## 2. Accounts and credentials
+
+Credentials are entered by the owner in the server's environment or in
+FLI's integration screens. They are never sent in chat, committed or
+written into documents.
+
+| ID | Account | Exactly what is needed | Sandbox or test mode | Unblocks |
+|---|---|---|---|---|
+| O-01 (H1) | Hosting | Server or platform, domain, HTTPS, MySQL 8.4, Redis, SMTP with SPF and DKIM, private S3-compatible bucket, ClamAV with freshclam, FFmpeg, backups | — | Any deployment |
+| O-03 (A1) | AI provider (Anthropic) | An API key with a monthly spend limit set in the provider's console | No sandbox; every request is billed | M6-01, M6-02 live |
+| O-06 (M1) | Meta | Meta app, business verification, App Review for lead ads, page posting, Instagram publishing, insights and ads reading; a Conversions API token per pixel | Development-mode app with test pages, the Lead Ads Testing Tool, Conversions API Test Events | Meta leads, publishing, insights, ads, conversions |
+| O-07 (G1) | Google Ads | FLI's webhook URL and key in each lead form; a developer token and OAuth client for spend sync and conversion upload | Test manager and test accounts for the API; "send test data" in lead forms | Google leads, spend, conversions |
+| O-08 | Google Analytics, Search Console, Tag Manager | A Google Cloud project with an OAuth client; a service account given read access to each property; a Measurement Protocol API secret per GA4 property | GA4 Measurement Protocol validation endpoint; no sandbox for reading data | M3-09, M3-10 |
+| O-12 | Google PageSpeed Insights | A free API key from the same Google Cloud project | Works at a low rate without a key | M3-04 at volume |
+| O-13 | Google Business Profile | Approval of Google Business Profile API access for the project | None | M3-06 |
+| O-19 | TikTok, Threads, Pinterest, LinkedIn Marketing, Microsoft Advertising | Developer apps and their reviews, when a customer needs them | TikTok posts privately before audit; Pinterest and Microsoft Advertising offer sandboxes | Automatic posting and ad sync on those platforms |
+
+## 3. Legal and finance
+
+| ID | Who | What | Unblocks |
+|---|---|---|---|
+| O-02 (P1) | Owner's counsel | Privacy notice and data-processing terms under the DPDP Act 2023; the retention period for leads' personal data; erasure agreed with the LMS and website teams | Any real personal data in production; M5-05's period |
+| O-15 (F1) | Owner's chartered accountant | Invoice layout, GST treatment, credit notes, whether e-invoicing (IRN) applies | Invoicing from FLI; P16-06 |
+
+## 4. Partner teams
+
+Details of each item are in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md`.
+
+| ID | Team | Items | What FLI already has |
+|---|---|---|---|
+| W1–W3, W5, W6 | FynnEdge website | Lead push to FLI, signatures, status, consent, snippet | Intake API, signature checks, status push, consent fields, snippet and collection endpoint |
+| L1–L8 | Fynn-ON LMS | Machine API, create-lead, state and history, events, settings, eligible employees and capacity, assignment requests, pool claims | Outbox, signed client, event receiver, reconciliation, distribution engine, a simulated LMS for tests |
+
+## 5. Status log
+
+| Date | Item | Change |
+|---|---|---|
+| 2026-12-17 | All | List created from the final reconciliation and the commercial directive; nothing confirmed yet |

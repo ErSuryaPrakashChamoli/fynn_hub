@@ -30,6 +30,17 @@ abstract class TestCase extends BaseTestCase
     {
         $app = parent::createApplication();
 
+        static::refuseUnsafeDatabase($app);
+
+        return $app;
+    }
+
+    /**
+     * Throw unless the application uses the in-memory SQLite database from an
+     * uncached configuration.
+     */
+    public static function refuseUnsafeDatabase(Application $app): void
+    {
         $connection = $app['config']->get('database.default');
         $database = $app['config']->get("database.connections.{$connection}.database");
 
@@ -39,8 +50,6 @@ abstract class TestCase extends BaseTestCase
                 ."[{$connection}]. Run `php artisan config:clear` (or `composer test`) and try again."
             );
         }
-
-        return $app;
     }
 
     protected function setUp(): void

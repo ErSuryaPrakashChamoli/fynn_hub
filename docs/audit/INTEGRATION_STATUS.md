@@ -1,0 +1,106 @@
+# Integration Status — FLI (FynnHub)
+
+Last updated 2026-12-17. **No integration has yet run against a live
+provider.** "Contract-tested" means automated tests against recorded or
+documented responses; it is not live verification. Live verification is
+recorded here only with the date, the environment and the evidence.
+
+Sandbox notes come from each provider's public documentation and are to be
+confirmed when the account is opened. Owner items (O-xx) are in
+`OWNER_ACTIONS.md`.
+
+## 1. Summary
+
+| Integration | Built in FLI | Contract-tested | Sandbox run | Live verified | Blocked on |
+|---|---|---|---|---|---|
+| Fynn-ON LMS (lead delivery, events, reconciliation) | Yes | Yes | Simulated LMS only | No | L1–L5 |
+| Fynn-ON eligibility, capacity, assignment, pool claims | FLI side | Yes | Simulated LMS only | No | L6–L8 |
+| Website lead push (FynnOn module) | Yes | Yes | — | No | W1–W3 |
+| Website snippet and analytics | Yes | Yes (simulated browser) | — | No | W6, O-01 |
+| Partner lead API | Yes | Yes | — | No (no partner yet) | A partner |
+| Meta Lead Ads | Yes | Yes | No | No | O-06 |
+| Meta page and Instagram publishing | Yes | Yes | No | No | O-06 |
+| Meta post engagement | Yes | Yes | No | No | O-06 |
+| Meta Marketing API (ad spend) | Yes | Yes | No | No | O-06 |
+| Google Ads lead forms | Yes | Yes | No | No | O-07 |
+| Google Ads API (spend, conversions) | No | — | — | No | O-07; M3-03, M3-09 |
+| GA4, Search Console, Tag Manager | No | — | — | No | O-08; M3-09, M3-10 |
+| Meta Conversions API | No | — | — | No | O-06; M3-09 |
+| PageSpeed Insights (Core Web Vitals) | No | — | — | No | M3-04 (O-12 for volume) |
+| Google Business Profile | No | — | — | No | O-13 |
+| SEO data provider | No (imports work) | — | — | No | O-11 |
+| Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
+| Email bounces and complaints | No | — | — | No | O-05; M3-13 |
+| WhatsApp Business | Templates only | — | — | No | O-09; M3-11 |
+| SMS (DLT) | Templates with DLT ID only | — | — | No | O-10; M3-12 |
+| Payment provider | No | — | — | No | O-04; M5-02 |
+| AI (Anthropic) | Yes | Yes | No sandbox exists | No | O-03 |
+| Object storage (S3-compatible) | Yes | Yes (in-memory S3 answers) | Planned against a local S3 server (M6-03) | No | O-01 |
+| ClamAV | Yes | Yes | Real clamd 1.5.5 with a test signature database | No (production host) | O-01 |
+| FFmpeg | Yes | Yes | Real FFmpeg 8.0.1 | No (production host) | O-01 |
+
+## 2. Each integration
+
+### Fynn-ON LMS
+
+- **In FLI:** `LmsClient` interface; signed HTTP client per organisation (`TenantLmsClient`, `HttpLmsClient`); outbox with fixed idempotency keys and backoff; event receiver with signatures, deduplication and gap recovery; reconciliation runs; status mapping; distribution engine that asks the LMS to confirm every assignment; simulated LMS for tests and demos.
+- **Missing in code:** nothing on FLI's side for L1–L5. M4-07 re-checks the contract against the LMS repository when its API is built.
+- **Needed:** the LMS team builds L1–L8 (about 19.5 developer-days for L1–L5, estimated in the v2 plan). Connection settings per organisation are entered in FLI.
+- **Testable without it:** everything, against the simulated LMS.
+
+### FynnEdge website
+
+- **In FLI:** website lead endpoint matching the FynnOn module's payload; signatures with secret rotation; idempotency; status push; snippet, collection endpoint, funnels, experiments.
+- **Needed:** website team items W1–W3, W5, W6.
+- **Testable without it:** yes; the snippet runs in a simulated browser in CI.
+
+### Meta (leads, publishing, insights, ads, conversions)
+
+- **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; engagement for the last 30 days; Marketing API spend sync.
+- **Missing in code:** Conversions API forwarding (M3-09); insights shown in the panel (M3-01).
+- **Needed (O-06):** Meta app, business verification, App Review of the permissions each feature uses; a Conversions API token per pixel.
+- **Sandbox:** development-mode app with test pages; Lead Ads Testing Tool; Conversions API Test Events.
+
+### Google Ads
+
+- **In FLI:** lead form webhook with per-form keys, deduplication and field mapping.
+- **Missing in code:** API spend sync and conversion upload (M3-03, M3-09).
+- **Needed (O-07):** webhook set in each lead form; developer token; OAuth client.
+- **Sandbox:** test manager and test accounts; lead forms can send test data.
+
+### Google Analytics, Search Console, Tag Manager
+
+- **In FLI:** none; the website renders its own tags.
+- **Missing in code:** GA4 Measurement Protocol forwarding of confirmed conversions; GA4 and Search Console reporting import (M3-09, M3-10).
+- **Needed (O-08):** Google Cloud project, OAuth client, property access, Measurement Protocol secrets.
+- **Sandbox:** the Measurement Protocol validation endpoint; reading data needs real properties.
+
+### Email
+
+- **In FLI:** campaigns, templates, consent, unsubscribe (including one-click), link tracking, through Laravel's mailer.
+- **Missing in code:** bounce and complaint intake and the suppression list (M3-13).
+- **Needed:** SMTP or provider credentials (O-01), the provider choice (O-05).
+
+### WhatsApp and SMS
+
+- **In FLI:** channel enum, templates with an approved template name or DLT template ID, consent per channel, a driver registry that refuses channels without a driver.
+- **Missing in code:** provider drivers and their webhooks (M3-11, M3-12).
+- **Needed:** O-09, O-10.
+
+### Payment provider
+
+- **In FLI:** plans and entitlements; platform admins change plans.
+- **Missing in code:** subscription lifecycle (M5-01, buildable now) and the provider adapter with webhooks (M5-02).
+- **Needed:** O-04.
+
+### AI (Anthropic)
+
+- **In FLI:** `TextGenerator` contract with a `none` driver (default) and an Anthropic driver on the official SDK; per-plan switch, owner opt-in, monthly usage counts, usage log, human review of every draft.
+- **Missing in code:** further AI drafts (M6-02).
+- **Needed (O-03):** API key with a spend limit. No sandbox exists, so the first live run is the live verification (M6-01).
+
+## 3. Live verification log
+
+| Date | Integration | Environment | Evidence | Result |
+|---|---|---|---|---|
+| — | — | — | — | None yet |

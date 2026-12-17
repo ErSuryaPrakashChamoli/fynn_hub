@@ -1,0 +1,141 @@
+# Commercial Release Master Plan — FLI (FynnHub)
+
+Started 2026-12-17 under the owner's directive "Complete the entire
+commercial release". This is the task and dependency tracker for the work
+between the controlled launch and the commercial release. Each task names
+the tracker rows it closes in `ROADMAP_TRACEABILITY_MATRIX.md`.
+
+## 1. Branches
+
+| Branch | Holds | Rule |
+|---|---|---|
+| `fli/saas-foundation` | The controlled-launch release (pull request into `main`) | Only release fixes, such as security patches, go here |
+| `fli/commercial-release` | Everything in this plan | Branched from `fli/saas-foundation`; takes its fixes by merge; proposed to `main` only after the controlled launch is merged |
+
+Nothing is merged into `main` or deployed without the owner's approval.
+
+## 2. Milestones
+
+| # | Milestone | Scope | Tracker rows |
+|---|---|---|---|
+| M1 | Baseline audit | Re-check every row against the code, fix the evidence, produce this tracker and the owner, integration, architecture, QA and readiness documents | All 128 rows |
+| M2 | Core commercial features | Projects, roles, client reporting, finance and workforce | P1-07, P1-23, P2-10, P3-05, P3-06, P4-05, P15-06, P16-03, P16-04, P16-05; P16-06 waits for O-15 |
+| M3 | Marketing features | Social, SEO, advertising, website analytics, messaging, reputation and creators | P5-07, P5-08, P6-03, P7-01, P7-02, P7-03, P8-02, P8-04, P8-05, P9-01, P9-04, P10-02, P11-02 |
+| M4 | Lead intelligence | Fynn-ON, distribution conditions, historical replay, sales outcomes, distribution reports | P1-22, P13-09, P13-10, P14-05, P14-07, P15-05, P15-07 |
+| M5 | SaaS commercialisation | Subscriptions, payments, self-service signup, tenant settings and security controls, retention, error tracking | P1-01, P1-13, P1-17, P1-24, P1-25, P18-09, P18-10 |
+| M6 | AI and final quality assurance | Live AI, further AI uses, live integration checks, full test and security pass, deployment documents, release evidence | P17-01, P17-02, P19-02, P19-03, P19-05 and every *not live-verified* row |
+
+Every milestone ends with a report in the owner's format: tasks completed,
+commits, test results, integration status, blockers, owner actions, next
+milestone.
+
+## 3. Definition of done for each task
+
+A task is done only when all of these hold. A task missing one stays open.
+
+1. The business workflow works end to end in the panel (and API, where one exists).
+2. Permissions are checked on the server, and another organisation's data cannot be reached.
+3. Input is validated, and failures give a clear message.
+4. Important changes are audited.
+5. Automated tests cover the workflow and its failure cases, and pass.
+6. Integrations have contract tests against recorded or documented responses; live verification is recorded separately in `INTEGRATION_STATUS.md`.
+7. The tracker row, `CHANGELOG.md` and, where needed, the documentation are updated.
+
+## 4. Tasks
+
+"Depends on" names another task or an external item from `OWNER_ACTIONS.md`.
+A task blocked on an external item is still built as far as the code allows:
+the adapter, its contract tests, the settings and the documentation.
+
+### M1 — Baseline audit
+
+| ID | Task | Rows | Depends on | Status |
+|---|---|---|---|---|
+| M1-01 | Check every tracker row's evidence against the code; replace vague evidence with named tests | All | — | Done 2026-12-17 |
+| M1-02 | Automated test for the test-database guard (was verified by hand) | P18-05 | — | Done 2026-12-17 |
+| M1-03 | Re-run dependency audits; apply new security fixes to the release branch | P18-04 | — | Done 2026-12-17 (Guzzle 8.8.1, php-generator 4.2.5) |
+| M1-04 | Add rows for requirements of the commercial directive not yet tracked | P1-24, P1-25, P7-03, P8-05, P16-05, P16-06 | — | Done 2026-12-17 |
+| M1-05 | Write this plan, `OWNER_ACTIONS.md`, `INTEGRATION_STATUS.md`, `ARCHITECTURE_DECISIONS.md`, `TEST_AND_QA_REPORT.md`, `COMMERCIAL_RELEASE_READINESS.md`, `CHANGELOG.md` | — | — | Done 2026-12-17 |
+
+### M2 — Core commercial features
+
+| ID | Task | Rows | Depends on | Acceptance |
+|---|---|---|---|---|
+| M2-01 | Projects for one-off client work: milestones with due dates and amounts, tasks with assignees, deadlines and status, project progress; client users see their projects | P3-05 | — | A project can be planned, worked and closed; overdue tasks and milestones are visible; client users see only their own workspace's projects |
+| M2-02 | Milestone billing: a completed milestone can be invoiced once, as a draft invoice line | P3-05 | M2-01 | Invoicing a milestone twice is impossible, also when two people try at once |
+| M2-03 | Custom roles: an organisation defines roles from the permission list, including production roles (content writer, designer, video editor, social manager, SEO specialist, ads specialist); members can hold a custom role | P1-07, P1-23 | — | Permissions of a custom role are enforced on the server like built-in roles; owner-only powers cannot be granted |
+| M2-04 | Agreement terms acted upon: turnaround sets deliverable due dates; additional charges become billable lines; reporting frequency schedules the client report | P3-06 | M2-07 | Each term changes behaviour, with a test per term |
+| M2-05 | Monthly client report adds SEO, website, social engagement, reviews and creator figures, each only for modules in the plan | P2-10 | — | Figures are frozen like the existing ones and match the module reports |
+| M2-06 | Content production sub-tasks (caption, script, design, video edit) with assignee, due date and status per content item | P4-05 | — | Sub-tasks block internal review until done; assignees are notified |
+| M2-07 | Scheduled retainers: recurring draft invoices from active agreements; client statements; overdue reminders | P16-03 | — | One invoice per agreement and period, also on re-runs; statement balances match invoices, payments and credit notes |
+| M2-08 | Service and campaign profitability | P16-03 | M2-07 | Revenue, time cost and expenses per service and per campaign |
+| M2-09 | Workload against capacity: weekly capacity per member, planned work from deliverables, tasks and sub-tasks, looking ahead | P16-04 | M2-01, M2-06 | Over-allocated members are flagged |
+| M2-10 | Departments: members belong to a department; utilisation and capacity per department | P16-05 | M2-09 | Department totals equal the sum of their members |
+| M2-11 | Agency overview: client retention, outstanding balances with ageing, lead ageing, delivery health | P15-06 | M2-07 | Ageing buckets match the statements |
+
+### M3 — Marketing features
+
+| ID | Task | Rows | Depends on | Acceptance |
+|---|---|---|---|---|
+| M3-01 | Post and account insights shown in the panel and client report | P5-07 | O-06 for live data | Figures show their source and date |
+| M3-02 | Reschedule a post; variant title, hashtags and cover; TikTok, Threads and Pinterest accounts with their limits (posted by hand until their APIs are approved) | P5-08 | — | Rescheduling keeps idempotency; limits enforced per platform |
+| M3-03 | One campaign record across channels with budgets at campaign, ad set and ad level, outcome value, ROAS and per-ad reporting | P6-03 | — | Imported and synced figures attach to the campaign; ROAS uses confirmed outcomes only |
+| M3-04 | SEO depth: keyword groups, competitors, structured-data checks, Core Web Vitals from Google PageSpeed Insights | P7-02 | PageSpeed key (O-12) for volume | Checks run on schedule and show their date |
+| M3-05 | Keyword and ranking provider adapter | P7-01 | Provider choice (O-11) | Contract tests; imports keep working without it |
+| M3-06 | Google Business Profile reviews and posts | P7-03 | Google API access (O-13) | Contract tests; file import keeps working |
+| M3-07 | Conversion rate per landing page and source | P8-04 | — | Matches funnel counts |
+| M3-08 | Snippet installation check: fetch the site and confirm the FLI snippet and its key | P8-05 | — | SSRF-guarded; result and date recorded |
+| M3-09 | Conversion forwarding through the outbox: GA4 Measurement Protocol, Meta Conversions API, Google Ads conversion upload; consent-aware | P8-02 | O-06, O-07, O-08 | Only consented events leave FLI; duplicates are not re-sent |
+| M3-10 | GA4 and Search Console reporting import | P8-02 | O-08 | Contract tests |
+| M3-11 | WhatsApp Business (Cloud API) sending with templates and a signed webhook for delivery status and replies | P9-01 | O-09 | Webhook signature verified; duplicates ignored |
+| M3-12 | SMS with Indian DLT data (entity, sender header, template IDs) through a provider adapter | P9-01 | O-10 | Messages without a registered template are refused |
+| M3-13 | Email bounces, complaints and suppression list; provider webhook adapter | P9-04 | O-05 | Suppressed addresses never receive marketing |
+| M3-14 | Automation triggers beyond lead events (content approved, request overdue, review received, invoice overdue) | P9-04 | — | Each trigger has a test |
+| M3-15 | Hashtag and competitor monitoring: tracked terms and competitors; import now, provider adapter later | P10-02 | O-11 | Mentions land in the reputation inbox |
+| M3-16 | Creators: several profiles per creator, audience data, briefs, approval files | P11-02 | — | Briefs and files go through scanning and approval |
+
+### M4 — Lead intelligence
+
+| ID | Task | Rows | Depends on | Acceptance |
+|---|---|---|---|---|
+| M4-01 | Campaign condition in distribution policies (using M3-03) and team condition (team from the LMS candidate list) | P13-10 | M3-03; L6 for team data | Overlap check covers the new conditions |
+| M4-02 | Historical replay: run past leads through a draft policy and compare with what happened | P13-10 | — | Replay never changes data; results reproducible with a seed |
+| M4-03 | Bulk sales outcome import from a spreadsheet | P14-07 | — | Re-import does not double outcomes; row-level problems shown |
+| M4-04 | Distribution dashboard per employee: received, accepted, capacity use, outcomes | P15-07 | L6 for capacity | Figures match decisions and outcomes |
+| M4-05 | Campaign, platform and team report filters; custom report builder (choose metrics, dimensions, filters; save; schedule) | P15-05 | M3-03 | Only allowed metrics; respects workspace scope |
+| M4-06 | Each agency client's own CRM/LMS and website connection (per-workspace integration) | P1-22 | — | A lead goes only to its workspace's connection |
+| M4-07 | Re-check the Fynn-ON contract against the LMS repository and refresh contract tests | P14-05, P13-09 | L1–L8 | Contract tests match the documented API |
+
+### M5 — SaaS commercialisation
+
+| ID | Task | Rows | Depends on | Acceptance |
+|---|---|---|---|---|
+| M5-01 | Subscription lifecycle: trial, active, past due, grace, cancelled; upgrade and downgrade with limit checks; renewal | P1-13 | — | Downgrade refused while over a limit; every change audited |
+| M5-02 | Payment provider adapter: checkout, signed webhooks, idempotent processing, invoices for subscriptions | P1-13 | O-04 | Duplicate webhooks change nothing; signature failures rejected |
+| M5-03 | Self-service signup and onboarding (organisation, mode, first workspace, invitations, plan) | P1-01, P1-25 | M5-01 | Abuse limits; email verification |
+| M5-04 | Tenant settings and security controls: require MFA for members, session lifetime, working hours and holidays, currency | P1-17, P1-24 | — | Enforced on the server |
+| M5-05 | Personal-data retention: per-organisation period, daily job anonymising leads past it; off until the period is decided | P18-09 | O-02 for the period | Dry-run report before any change; audited |
+| M5-06 | Error tracking: exceptions grouped and counted in FLI with alerts; optional external service | P18-10 | O-14 (optional) | Repeated errors alert once per group |
+
+### M6 — AI and final quality assurance
+
+| ID | Task | Rows | Depends on | Acceptance |
+|---|---|---|---|---|
+| M6-01 | Live AI check of the three existing uses | P17-01 | O-03 | Recorded outputs reviewed by a person |
+| M6-02 | Further AI drafts: content ideas, SEO suggestions, marketing analysis, questions about reports; each a draft for a person, with cost limits and usage log | P17-02 | — (live use needs O-03) | Never shown as fact; per-plan monthly limits |
+| M6-03 | Object storage check against a real S3-compatible server | P1-19 | — | Upload, download, delete through FLI |
+| M6-04 | Full quality pass: suite, migrations on MySQL, upgrade from the controlled-launch schema, concurrency, security review, isolation | All | — | Results in `TEST_AND_QA_REPORT.md` |
+| M6-05 | Deployment, backup, restore, monitoring and operations documents; release evidence | P19-02, P19-03 | H1 for the production run | `COMMERCIAL_RELEASE_READINESS.md` complete |
+| M6-06 | Container image, if the hosting choice calls for it | P19-05 | H1 | Deferred until then |
+
+## 5. Order and dependencies
+
+```
+M1 ─► M2 ─► M3 ─► M4 ─► M5 ─► M6
+       │      │      ▲
+       │      └ M3-03 campaign record ─► M4-01, M4-05
+       └ M2-07 retainers ─► M2-04, M2-08, M2-11
+```
+
+External items never stop the next task: a blocked task is built up to its
+adapter and contract tests, and the work moves on.
