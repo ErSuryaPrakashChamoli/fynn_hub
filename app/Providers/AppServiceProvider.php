@@ -15,6 +15,7 @@ use App\Services\Distribution\RandomSource;
 use App\Services\Distribution\SecureRandomSource;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\TenantLmsClient;
+use App\Services\Marketing\Sms\SmsGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -43,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(TextGenerator::class, fn (): TextGenerator => config('fynnhub.ai.driver') === 'anthropic' && filled(config('fynnhub.ai.anthropic.api_key'))
             ? AnthropicTextGenerator::fromConfig((array) config('fynnhub.ai.anthropic'))
             : new DisabledTextGenerator);
+
+        $smsGateway = config('fynnhub.sms.gateways.'.config('fynnhub.sms.gateway'));
+
+        if (is_string($smsGateway) && is_subclass_of($smsGateway, SmsGateway::class)) {
+            $this->app->bind(SmsGateway::class, $smsGateway);
+        }
     }
 
     /**

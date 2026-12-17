@@ -15,6 +15,7 @@ use App\Models\MessageTemplate;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Marketing\Drivers\DriverRegistry;
+use App\Services\Marketing\Sms\DltTemplates;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,7 @@ class CampaignManager
         private DriverRegistry $drivers,
         private TemplateRenderer $renderer,
         private AuditLogger $audit,
+        private DltTemplates $dlt,
     ) {}
 
     /**
@@ -58,6 +60,7 @@ class CampaignManager
             $segment === null || $segment->workspace_id !== $campaign->workspace_id ? 'The audience belongs to another workspace.' : null,
             $template !== null && $campaign->channel === MessageChannel::Email && blank($template->subject) ? 'An email template needs a subject.' : null,
             $this->drivers->for($campaign->channel) === null ? 'No '.$campaign->channel->getLabel().' provider is connected.' : null,
+            ...($template !== null && $template->channel === $campaign->channel ? array_values($this->dlt->problems($template)) : []),
         ]));
     }
 

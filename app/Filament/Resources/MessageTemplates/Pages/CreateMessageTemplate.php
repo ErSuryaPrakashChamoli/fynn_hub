@@ -30,18 +30,25 @@ class CreateMessageTemplate extends CreateRecord
 
         $channel = $data['channel'] instanceof MessageChannel ? $data['channel'] : MessageChannel::from((string) $data['channel']);
         $email = $channel === MessageChannel::Email;
+        $sms = $channel === MessageChannel::Sms;
 
-        return [
+        $attributes = [
             'workspace_id' => $data['workspace_id'],
             'name' => $data['name'],
             'channel' => $data['channel'],
             'purpose' => $data['purpose'],
             'subject' => $email ? $data['subject'] : null,
             'body' => $data['body'],
-            'provider_template' => $email ? null : $data['provider_template'],
+            'provider_template' => $email ? null : trim((string) $data['provider_template']),
+            'sms_header_id' => $sms ? $data['sms_header_id'] : null,
+            'dlt_text' => $sms ? $data['dlt_text'] : null,
             'is_active' => true,
             'created_by_user_id' => Filament::auth()->id(),
         ];
+
+        MessageTemplateResource::ensureRegistered(new MessageTemplate($attributes));
+
+        return $attributes;
     }
 
     protected function getRedirectUrl(): string

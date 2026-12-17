@@ -36,14 +36,21 @@ class EditMessageTemplate extends EditRecord
         }
 
         $email = $this->record->channel === MessageChannel::Email;
+        $sms = $this->record->channel === MessageChannel::Sms;
 
-        return [
+        $attributes = [
             'name' => $data['name'],
             'subject' => $email ? $data['subject'] : null,
             'body' => $data['body'],
-            'provider_template' => $email ? null : $data['provider_template'],
+            'provider_template' => $email ? null : trim((string) $data['provider_template']),
+            'sms_header_id' => $sms ? $data['sms_header_id'] : null,
+            'dlt_text' => $sms ? $data['dlt_text'] : null,
             'is_active' => (bool) ($data['is_active'] ?? $this->record->is_active),
         ];
+
+        MessageTemplateResource::ensureRegistered($this->record->replicate()->fill($attributes));
+
+        return $attributes;
     }
 
     protected function getRedirectUrl(): string

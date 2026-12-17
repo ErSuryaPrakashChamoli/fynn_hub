@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
 use App\Models\MessageTemplate;
+use App\Models\SmsHeader;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -30,6 +31,21 @@ class MessageTemplateFactory extends Factory
             'body' => "Hello {{first_name}},\n\nOur home loan rates start at 8.4% this month.",
             'is_active' => true,
         ];
+    }
+
+    /**
+     * A promotional SMS registered on DLT, as its registered text allows.
+     */
+    public function sms(?SmsHeader $header = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'channel' => MessageChannel::Sms,
+            'subject' => null,
+            'body' => 'Hi {{first_name}}, home loans from 8.4% this month. Apply: https://acme.example/offers/apply -ACME',
+            'provider_template' => fake()->unique()->numerify('1107#############'),
+            'sms_header_id' => $header?->getKey() ?? SmsHeader::factory(),
+            'dlt_text' => 'Hi {#alphanumeric#}, home loans from {#numeric#}.4% this month. Apply: {#url#} -ACME',
+        ]);
     }
 
     public function service(): static

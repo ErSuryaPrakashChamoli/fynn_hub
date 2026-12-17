@@ -250,6 +250,23 @@ return [
         'suppression_import_max_rows' => 20000,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | SMS (India, DLT)
+    |--------------------------------------------------------------------------
+    |
+    | The DLT-registered SMS provider: `gateway` names one of `gateways`,
+    | each an adapter class implementing App\Services\Marketing\Sms\SmsGateway.
+    | None exists until the provider is chosen (owner action O-10), so SMS
+    | campaigns cannot be scheduled yet.
+    |
+    */
+
+    'sms' => [
+        'gateway' => env('FLI_SMS_GATEWAY'),
+        'gateways' => [],
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,

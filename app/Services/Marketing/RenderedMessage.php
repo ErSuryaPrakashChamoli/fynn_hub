@@ -2,9 +2,12 @@
 
 namespace App\Services\Marketing;
 
+use App\Services\Marketing\Sms\DltMessage;
+
 /**
  * A template filled in for one person: plain text, escaped by the channel
- * that sends it.
+ * that sends it; an SMS also carries the DLT registration it was checked
+ * against.
  */
 final readonly class RenderedMessage
 {
@@ -16,6 +19,7 @@ final readonly class RenderedMessage
         public string $body,
         public ?string $unsubscribeUrl = null,
         public array $links = [],
+        public ?DltMessage $dlt = null,
     ) {}
 
     /**
@@ -23,6 +27,11 @@ final readonly class RenderedMessage
      */
     public function withLinks(array $links): self
     {
-        return new self($this->subject, $this->body, $this->unsubscribeUrl, $links);
+        return new self($this->subject, $this->body, $this->unsubscribeUrl, $links, $this->dlt);
+    }
+
+    public function withDlt(DltMessage $dlt): self
+    {
+        return new self($this->subject, $this->body, $this->unsubscribeUrl, $this->links, $dlt);
     }
 }

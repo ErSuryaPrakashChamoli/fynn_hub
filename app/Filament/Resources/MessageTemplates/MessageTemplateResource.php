@@ -11,8 +11,10 @@ use App\Filament\Resources\MessageTemplates\Pages\EditMessageTemplate;
 use App\Filament\Resources\MessageTemplates\Pages\ListMessageTemplates;
 use App\Filament\Support\DomainRules;
 use App\Models\MessageTemplate;
+use App\Models\SmsHeader;
 use App\Models\User;
 use App\Services\Marketing\CampaignManager;
+use App\Services\Marketing\Sms\DltTemplates;
 use App\Services\Marketing\TemplateRenderer;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
@@ -39,6 +41,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
@@ -122,6 +125,20 @@ class MessageTemplateResource extends Resource
                     ->visible(fn (Get $get): bool => self::channel($get) !== null && self::channel($get) !== MessageChannel::Email)
                     ->maxLength(150)
                     ->helperText('The text must match the template registered with the operator or approved by WhatsApp, or the message is refused.'),
+                Select::make('sms_header_id')
+                    ->label('DLT header')
+                    ->options(fn (Get $get): array => self::headerOptions($get('workspace_id'), $get('purpose')))
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::Sms)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::Sms)
+                    ->helperText('The sender ID the template is registered under, from Marketing → SMS registration (DLT). Marketing goes through promotional headers.'),
+                Textarea::make('dlt_text')
+                    ->label('Text as registered on DLT')
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::Sms)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::Sms)
+                    ->rows(4)
+                    ->maxLength(2000)
+                    ->helperText('Copied from the DLT platform, with each variable tagged: {#alphanumeric#} (text up to 40 characters), {#numeric#}, {#url#}, {#urlott#}, {#cbn#} or {#email#}. The message must match it, with a merge field or fixed text where it has a variable; each SMS is checked before it is sent.')
+                    ->columnSpanFull(),
                 Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit')
                     ->helperText('Switched-off templates cannot be chosen for new campaigns.'),
             ])
@@ -187,6 +204,20 @@ class MessageTemplateResource extends Resource
     }
 
     /**
+     * An SMS template must carry a DLT registration its message fits.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureRegistered(MessageTemplate $template): void
+    {
+        $problems = app(DltTemplates::class)->problems($template);
+
+        if ($problems !== []) {
+            throw ValidationException::withMessages(collect($problems)->mapWithKeys(fn (string $problem, string $field): array => ["data.{$field}" => $problem])->all());
+        }
+    }
+
+    /**
      * Merge fields must be ones the renderer fills.
      */
     public static function mergeFieldRule(): Closure
@@ -214,6 +245,26 @@ class MessageTemplateResource extends Resource
                 return $name;
             }
         }
+    }
+
+    /**
+     * Active DLT headers of the client whose category fits the purpose.
+     *
+     * @return array<int, string>
+     */
+    private static function headerOptions(mixed $workspaceId, mixed $purpose): array
+    {
+        $purpose = $purpose instanceof MessagePurpose ? $purpose : MessagePurpose::tryFrom((string) $purpose);
+
+        return SmsHeader::query()
+            ->with('entity')
+            ->where('workspace_id', (int) $workspaceId)
+            ->where('is_active', true)
+            ->orderBy('header')
+            ->get()
+            ->filter(fn (SmsHeader $header): bool => $purpose === null || $header->category->fits($purpose))
+            ->mapWithKeys(fn (SmsHeader $header): array => [$header->getKey() => "{$header->header} · {$header->category->getLabel()} · {$header->entity?->name}"])
+            ->all();
     }
 
     private static function channel(Get $get): ?MessageChannel

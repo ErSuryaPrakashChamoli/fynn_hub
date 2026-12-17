@@ -32,7 +32,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
 | Email bounces and complaints | Imports of any provider's export; no provider webhook yet | Yes (imports) | — | No | O-05 (webhook) |
 | WhatsApp Business | Templates only | — | — | No | O-09; M3-11 |
-| SMS (DLT) | Templates with DLT ID only | — | — | No | O-10; M3-12 |
+| SMS (DLT) | DLT registry, template matching and the SMS driver; no provider adapter yet | Yes (a test gateway) | — | No | O-10 |
 | Payment provider | No | — | — | No | O-04; M5-02 |
 | AI (Anthropic) | Yes | Yes | No sandbox exists | No | O-03 |
 | Object storage (S3-compatible) | Yes | Yes (in-memory S3 answers) | Planned against a local S3 server (M6-03) | No | O-01 |
@@ -92,8 +92,9 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### WhatsApp and SMS
 
-- **In FLI:** channel enum, templates with an approved template name or DLT template ID, consent per channel, a driver registry that refuses channels without a driver.
-- **Missing in code:** provider drivers and their webhooks (M3-11, M3-12).
+- **In FLI:** channel enum, templates with an approved template name or DLT template ID, consent per channel, a driver registry that refuses channels without a driver. Since 2026-12-17 (M3-12): DLT entities, headers and registered template text; every SMS checked against its registration (TRAI's variable tags of 18 November 2025, registered links and call-back numbers) before sending; `SmsDriver` passing entity, header, template ID, category and the Unicode flag to an `SmsGateway` adapter selected by `FLI_SMS_GATEWAY`.
+- **Missing in code:** the chosen SMS provider's `SmsGateway` adapter and its delivery reports (O-10); the WhatsApp driver and webhook (M3-11).
+- **Live verification (SMS):** send one promotional and one service SMS to a test number through the provider with a registered template, and record the date, provider and delivery report here.
 - **Needed:** O-09, O-10.
 
 ### Payment provider

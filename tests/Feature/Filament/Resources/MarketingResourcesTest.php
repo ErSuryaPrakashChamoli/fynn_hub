@@ -14,15 +14,18 @@ use App\Filament\Resources\Campaigns\Pages\CreateCampaign;
 use App\Filament\Resources\Campaigns\Pages\ViewCampaign;
 use App\Filament\Resources\Campaigns\RelationManagers\MessagesRelationManager;
 use App\Filament\Resources\MessageTemplates\Pages\CreateMessageTemplate;
+use App\Filament\Resources\MessageTemplates\Pages\EditMessageTemplate;
 use App\Filament\Resources\MessageTemplates\Pages\ListMessageTemplates;
 use App\Jobs\ProcessCampaign;
 use App\Mail\MarketingEmail;
 use App\Models\AudienceSegment;
 use App\Models\Campaign;
+use App\Models\DltEntity;
 use App\Models\Lead;
 use App\Models\MarketingMessage;
 use App\Models\Membership;
 use App\Models\MessageTemplate;
+use App\Models\SmsHeader;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Marketing\LinkTracker;
@@ -30,6 +33,7 @@ use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -64,17 +68,54 @@ it('writes an email template with merge fields', function () {
         ->created_by_user_id->toBe($this->manager->id);
 });
 
-it('needs the registered template for SMS, which has no subject', function () {
+it('needs the DLT registration for SMS, which has no subject', function () {
+    $entity = DltEntity::factory()->create();
+    $promotional = SmsHeader::factory()->create(['dlt_entity_id' => $entity->id, 'header' => '512345']);
+    $service = SmsHeader::factory()->service()->create(['dlt_entity_id' => $entity->id]);
+    $registered = ['provider_template' => '1107161234567890123', 'sms_header_id' => $promotional->id, 'dlt_text' => 'Hi {#alphanumeric#}, rates from {#numeric#}.4%. -ACME'];
     $form = fn (array $data) => Livewire::actingAs($this->manager)
         ->test(CreateMessageTemplate::class)
         ->fillForm(['workspace_id' => $this->workspace->id, 'name' => 'SMS offer', 'channel' => 'sms', 'purpose' => 'marketing', 'subject' => 'Ignored', 'body' => 'Hi {{first_name}}, rates from 8.4%. -ACME', ...$data])
         ->call('create');
 
-    $form([])->assertHasFormErrors(['provider_template' => 'required']);
-    $form(['provider_template' => '1107161234567890123', 'body' => str_repeat('x', 1001)])->assertHasFormErrors(['body' => 'max']);
-    $form(['provider_template' => '1107161234567890123'])->assertHasNoFormErrors();
+    Livewire::actingAs($this->manager)
+        ->test(CreateMessageTemplate::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'channel' => 'sms', 'purpose' => 'marketing'])
+        ->assertFormFieldExists('sms_header_id', fn (Select $field): bool => array_keys($field->getOptions()) === [$promotional->id])
+        ->fillForm(['purpose' => 'service'])
+        ->assertFormFieldExists('sms_header_id', fn (Select $field): bool => array_keys($field->getOptions()) === [$service->id]);
 
-    expect(MessageTemplate::query()->sole())->subject->toBeNull()->provider_template->toBe('1107161234567890123');
+    $form([])->assertHasFormErrors(['provider_template' => 'required', 'sms_header_id' => 'required', 'dlt_text' => 'required']);
+    $form([...$registered, 'body' => str_repeat('x', 1001)])->assertHasFormErrors(['body' => 'max']);
+    $form([...$registered, 'sms_header_id' => $service->id])->assertHasFormErrors(['sms_header_id']);
+    $form([...$registered, 'dlt_text' => 'Hi {#var#}, rates from {#var#}.4%. -ACME'])->assertHasFormErrors(['dlt_text']);
+    $form([...$registered, 'body' => 'Hi {{first_name}}, rates fell. -ACME'])->assertHasFormErrors(['body']);
+    $form([...$registered, 'provider_template' => 'OFFER-1'])->assertHasFormErrors(['provider_template']);
+    $form($registered)->assertHasNoFormErrors();
+
+    expect(MessageTemplate::query()->sole())
+        ->subject->toBeNull()
+        ->provider_template->toBe('1107161234567890123')
+        ->sms_header_id->toBe($promotional->id)
+        ->dlt_text->toBe('Hi {#alphanumeric#}, rates from {#numeric#}.4%. -ACME');
+});
+
+it('keeps an SMS template registered when it is changed', function () {
+    $template = MessageTemplate::factory()->sms()->create();
+
+    Livewire::actingAs($this->manager)
+        ->test(EditMessageTemplate::class, ['record' => $template->getRouteKey()])
+        ->fillForm(['body' => 'Hi {{first_name}}, rates fell this month. -ACME'])
+        ->call('save')
+        ->assertHasFormErrors(['body']);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditMessageTemplate::class, ['record' => $template->getRouteKey()])
+        ->fillForm(['body' => 'Hi {{name}}, home loans from 9.4% this month. Apply: https://acme.example/offers -ACME'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($template->fresh()->body)->toBe('Hi {{name}}, home loans from 9.4% this month. Apply: https://acme.example/offers -ACME');
 });
 
 it('locks a template once a campaign was scheduled with it; a copy can be changed', function () {

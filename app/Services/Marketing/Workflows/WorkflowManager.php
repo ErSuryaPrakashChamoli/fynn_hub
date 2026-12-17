@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Services\Audit\AuditLogger;
 use App\Services\Marketing\Drivers\DriverRegistry;
+use App\Services\Marketing\Sms\DltTemplates;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -23,6 +24,7 @@ class WorkflowManager
         private WorkflowEngine $engine,
         private DriverRegistry $drivers,
         private AuditLogger $audit,
+        private DltTemplates $dlt,
     ) {}
 
     /**
@@ -58,6 +60,7 @@ class WorkflowManager
                 $template === null || ! $template->is_active => "Step {$position}: the template is switched off.",
                 $template->channel === MessageChannel::Email && blank($template->subject) => "Step {$position}: an email template needs a subject.",
                 $this->drivers->for($template->channel) === null => "Step {$position}: no {$template->channel->getLabel()} provider is connected.",
+                $this->dlt->problems($template) !== [] => "Step {$position}: ".collect($this->dlt->problems($template))->first(),
                 default => null,
             };
         }
