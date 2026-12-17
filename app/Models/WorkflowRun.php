@@ -9,14 +9,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * One lead's way through a workflow: the next step to take, when, and what
- * each step did (`history`).
+ * One lead's (or one piece of work's) way through a workflow: the next step
+ * to take, when, and what each step did (`history`).
  *
  * @property list<array{step: int|null, at: string, note: string}> $history
  */
-#[Fillable(['organization_id', 'workspace_id', 'workflow_id', 'lead_id', 'status', 'step', 'next_run_at', 'history', 'end_reason', 'started_at', 'finished_at'])]
+#[Fillable(['organization_id', 'workspace_id', 'workflow_id', 'lead_id', 'subject_type', 'subject_id', 'status', 'step', 'next_run_at', 'history', 'end_reason', 'started_at', 'finished_at'])]
 class WorkflowRun extends Model
 {
     use BelongsToOrganization, BelongsToWorkspace;
@@ -50,6 +51,17 @@ class WorkflowRun extends Model
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class);
+    }
+
+    /**
+     * What the run is for when it is not a lead: content, a request, a
+     * review or an invoice.
+     *
+     * @return MorphTo<Model, $this>
+     */
+    public function subject(): MorphTo
+    {
+        return $this->morphTo();
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\InvoiceStatus;
 use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Enums\WorkflowRunStatus;
@@ -10,6 +11,7 @@ use App\Filament\Resources\Workflows\Pages\CreateWorkflow;
 use App\Filament\Resources\Workflows\Pages\EditWorkflow;
 use App\Filament\Resources\Workflows\Pages\ViewWorkflow;
 use App\Filament\Resources\Workflows\RelationManagers\RunsRelationManager;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\Membership;
 use App\Models\MessageTemplate;
@@ -21,6 +23,7 @@ use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Builder;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -228,4 +231,57 @@ it('is closed to organizations whose plan has no marketing automation', function
     $this->organization->update(['plan' => Plan::Trial]);
 
     $this->actingAs(User::factory()->role(UserRole::Owner)->create())->get(route('filament.admin.resources.workflows.index'))->assertForbidden();
+});
+
+it('builds a workflow about overdue invoices that waits and notifies the team', function () {
+    Livewire::actingAs($this->manager)
+        ->test(CreateWorkflow::class)
+        ->fillForm([
+            'workspace_id' => $this->workspace->id,
+            'name' => 'Chase payment',
+            'trigger' => WorkflowTrigger::InvoiceOverdue->value,
+            'steps' => [
+                ['type' => 'notify', 'data' => ['user_ids' => [$this->manager->id], 'message' => 'Call the client']],
+                ['type' => 'wait', 'data' => ['amount' => 3, 'unit' => 'days']],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(Workflow::query()->sole())
+        ->trigger->toBe(WorkflowTrigger::InvoiceOverdue)
+        ->trigger_value->toBeNull()
+        ->entry_rules->toBe([])
+        ->steps->toBe([
+            ['type' => 'notify', 'user_ids' => [$this->manager->id], 'message' => 'Call the client'],
+            ['type' => 'wait', 'amount' => 3, 'unit' => 'days'],
+        ]);
+});
+
+it('offers only the triggers the plan includes', function () {
+    $this->organization->update(['plan' => Plan::Business]);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateWorkflow::class)
+        ->assertFormFieldExists('trigger', fn (Select $field): bool => array_key_exists(WorkflowTrigger::ReviewReceived->value, $field->getOptions())
+            && array_key_exists(WorkflowTrigger::RequestOverdue->value, $field->getOptions())
+            && ! array_key_exists(WorkflowTrigger::InvoiceOverdue->value, $field->getOptions()));
+});
+
+it('lists the invoices in a workflow, named only to members who may see invoices', function () {
+    $workflow = Workflow::factory()->active()->create(['trigger' => WorkflowTrigger::InvoiceOverdue, 'steps' => [['type' => 'notify', 'user_ids' => [$this->manager->id], 'message' => 'Call the client']]]);
+    $invoice = Invoice::factory()->create();
+    $invoice->forceFill(['status' => InvoiceStatus::Issued, 'number' => 'INV-7', 'due_date' => '2026-12-14'])->save();
+    WorkflowRun::query()->create(['workspace_id' => $workflow->workspace_id, 'workflow_id' => $workflow->id, 'subject_type' => $invoice->getMorphClass(), 'subject_id' => $invoice->id, 'status' => WorkflowRunStatus::Completed, 'step' => 1, 'started_at' => now(), 'end_reason' => 'All steps done.']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewWorkflow::class, ['record' => $workflow->getRouteKey()])
+        ->assertSee(['An invoice passes its due date', 'The invoice is paid or voided']);
+    Livewire::actingAs($this->manager)
+        ->test(RunsRelationManager::class, ['ownerRecord' => $workflow, 'pageClass' => ViewWorkflow::class])
+        ->assertSee('Invoice INV-7, due 14 Dec 2026');
+    Livewire::actingAs(User::factory()->role(UserRole::Operations)->create())
+        ->test(RunsRelationManager::class, ['ownerRecord' => $workflow, 'pageClass' => ViewWorkflow::class])
+        ->assertSee('Invoice #'.$invoice->id)
+        ->assertDontSee('INV-7');
 });

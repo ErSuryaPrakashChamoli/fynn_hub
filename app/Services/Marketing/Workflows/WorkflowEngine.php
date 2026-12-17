@@ -18,15 +18,18 @@ use App\Models\WorkflowRun;
 use App\Services\Marketing\AudienceResolver;
 use App\Services\Marketing\MessageSender;
 use App\Services\Marketing\SendingRules;
+use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Starts workflows for leads and moves each run through its steps.
+ * Starts workflows for leads (or for the agency's work: content, requests,
+ * reviews, invoices) and moves each run through its steps.
  *
  * A run takes its steps one after another until a wait (it is picked up
  * again by the scheduler when the wait is over), a message that must wait
@@ -48,6 +51,7 @@ class WorkflowEngine
         private AudienceResolver $audiences,
         private SendingRules $rules,
         private MessageSender $sender,
+        private Entitlements $entitlements,
     ) {}
 
     /**
@@ -56,23 +60,41 @@ class WorkflowEngine
      */
     public function listens(Lead $lead, WorkflowTrigger $trigger): bool
     {
+        return $this->listensIn($lead->workspace_id, $trigger);
+    }
+
+    /**
+     * Whether any active workflow of the client listens for this trigger.
+     */
+    public function listensIn(int $workspaceId, WorkflowTrigger $trigger): bool
+    {
         return Workflow::query()
-            ->where('workspace_id', $lead->workspace_id)
+            ->where('workspace_id', $workspaceId)
             ->where('trigger', $trigger)
             ->where('status', WorkflowStatus::Active)
             ->exists();
     }
 
     /**
-     * Start every active workflow of the lead's client that listens for the
-     * event and whose entry rules the lead matches; each once per lead.
+     * Start every active workflow of the client that listens for the event;
+     * each once per lead (or piece of work). A lead must also match the
+     * workflow's entry rules.
      *
+     * @param  Model  $subject  the lead, or the content, request, review or invoice the trigger is about
      * @return list<WorkflowRun> the runs started
      */
-    public function enroll(Lead $lead, WorkflowTrigger $trigger, ?string $value = null): array
+    public function enroll(Model $subject, WorkflowTrigger $trigger, ?string $value = null): array
     {
+        if (! $subject instanceof ($trigger->subjectClass())) {
+            return [];
+        }
+
+        $owner = $subject instanceof Lead
+            ? ['lead_id' => $subject->getKey()]
+            : ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->getKey()];
+
         $workflows = Workflow::query()
-            ->where('workspace_id', $lead->workspace_id)
+            ->where('workspace_id', $subject->getAttribute('workspace_id'))
             ->where('trigger', $trigger)
             ->where('status', WorkflowStatus::Active)
             ->where(fn ($query) => $query->whereNull('trigger_value')->when($value !== null, fn ($query) => $query->orWhere('trigger_value', $value)))
@@ -82,7 +104,7 @@ class WorkflowEngine
         $started = [];
 
         foreach ($workflows as $workflow) {
-            if ($workflow->runs()->where('lead_id', $lead->getKey())->exists() || ! $this->audiences->matches($lead, $workflow->entry_rules ?? [])) {
+            if ($workflow->runs()->where($owner)->exists() || ($subject instanceof Lead && ! $this->audiences->matches($subject, $workflow->entry_rules ?? []))) {
                 continue;
             }
 
@@ -90,7 +112,7 @@ class WorkflowEngine
                 $started[] = WorkflowRun::query()->create([
                     'workspace_id' => $workflow->workspace_id,
                     'workflow_id' => $workflow->getKey(),
-                    'lead_id' => $lead->getKey(),
+                    ...$owner,
                     'status' => WorkflowRunStatus::Active,
                     'step' => 0,
                     'next_run_at' => now(),
@@ -137,10 +159,16 @@ class WorkflowEngine
     private function takeSteps(WorkflowRun $run): void
     {
         $workflow = $run->workflow;
-        $lead = $run->lead;
+        $subject = $run->lead_id !== null ? $run->lead : $run->subject;
 
-        if ($workflow === null || $lead === null || $workflow->status === WorkflowStatus::Archived) {
+        if ($workflow === null || $workflow->status === WorkflowStatus::Archived || ($subject === null && $run->lead_id !== null)) {
             $this->stop($run, 'The workflow was archived.');
+
+            return;
+        }
+
+        if ($subject === null) {
+            $this->finish($run, WorkflowRunStatus::Stopped, 'The '.str($workflow->trigger->subjectNoun())->singular().' no longer exists.');
 
             return;
         }
@@ -149,9 +177,21 @@ class WorkflowEngine
             return;
         }
 
+        $feature = $workflow->trigger->feature();
+
+        if ($feature !== null && ! $this->entitlements->allows($feature)) {
+            $this->finish($run, WorkflowRunStatus::Stopped, 'The plan no longer includes '.mb_lcfirst($feature->getLabel()).'.');
+
+            return;
+        }
+
         for ($turn = 0; $turn < self::StepsPerTurn; $turn++) {
-            if (filled($workflow->exit_rules) && $this->audiences->matches($lead, $workflow->exit_rules)) {
-                $this->finish($run, WorkflowRunStatus::Exited, 'The lead matched the exit rules.');
+            $exit = $subject instanceof Lead
+                ? (filled($workflow->exit_rules) && $this->audiences->matches($subject, $workflow->exit_rules) ? 'The lead matched the exit rules.' : null)
+                : WorkflowSubjects::ended($workflow->trigger, $subject);
+
+            if ($exit !== null) {
+                $this->finish($run, WorkflowRunStatus::Exited, $exit);
 
                 return;
             }
@@ -165,12 +205,14 @@ class WorkflowEngine
             }
 
             $position = $run->step + 1;
-            $continue = match (WorkflowStepType::tryFrom((string) $step['type'])) {
-                WorkflowStepType::Wait => $this->wait($run, $step, $position),
-                WorkflowStepType::Send => $this->send($run, $lead, $step, $position),
-                WorkflowStepType::Condition => $this->condition($run, $lead, $step, $position),
-                WorkflowStepType::Notify => $this->notify($run, $workflow, $lead, $step, $position),
-                null => $this->moveOn($run, $position, 'Unknown step skipped.'),
+            $type = WorkflowStepType::tryFrom((string) $step['type']);
+            $continue = match (true) {
+                $type === WorkflowStepType::Wait => $this->wait($run, $step, $position),
+                $type === WorkflowStepType::Notify => $this->notify($run, $workflow, $subject, $step, $position),
+                ! $subject instanceof Lead => $this->moveOn($run, $position, 'Step skipped: only waits and notifications apply to '.$workflow->trigger->subjectNoun().'.'),
+                $type === WorkflowStepType::Send => $this->send($run, $subject, $step, $position),
+                $type === WorkflowStepType::Condition => $this->condition($run, $subject, $step, $position),
+                default => $this->moveOn($run, $position, 'Unknown step skipped.'),
             };
 
             if (! $continue) {
@@ -280,30 +322,34 @@ class WorkflowEngine
     }
 
     /**
-     * Notify the chosen team members who can still see the lead.
+     * Notify the chosen team members who can still see the lead (or the
+     * work the workflow is about).
      *
      * @param  array<string, mixed>  $step
      */
-    private function notify(WorkflowRun $run, Workflow $workflow, Lead $lead, array $step, int $position): bool
+    private function notify(WorkflowRun $run, Workflow $workflow, Model $subject, array $step, int $position): bool
     {
-        $recipients = WorkflowDefinition::notifiableMembers($run->workspace_id)
+        $recipients = WorkflowDefinition::notifiableMembers($run->workspace_id, $workflow->trigger->recipientPermission())
             ->filter(fn ($user): bool => in_array($user->getKey(), (array) $step['user_ids'], true))
             ->values();
+        $noun = $subject instanceof Lead ? 'lead' : (string) str($workflow->trigger->subjectNoun())->singular();
 
         if ($recipients->isNotEmpty()) {
             Notification::make()
-                ->title($workflow->name.': '.$lead->reference)
-                ->body(trim(($lead->customer_name ?? '').' — '.$step['message'], ' —'))
+                ->title($workflow->name.': '.($subject instanceof Lead ? $subject->reference : WorkflowSubjects::label($subject)))
+                ->body($subject instanceof Lead ? trim(($subject->customer_name ?? '').' — '.$step['message'], ' —') : (string) $step['message'])
                 ->icon('heroicon-o-bolt')
                 ->actions([
                     Action::make('view')
-                        ->label('Open the lead')
-                        ->url(LeadResource::getUrl('view', ['record' => $lead], panel: 'admin', tenant: TenantContext::organization())),
+                        ->label('Open the '.$noun)
+                        ->url($subject instanceof Lead
+                            ? LeadResource::getUrl('view', ['record' => $subject], panel: 'admin', tenant: TenantContext::organization())
+                            : WorkflowSubjects::url($subject)),
                 ])
                 ->sendToDatabase($recipients->all());
         }
 
-        return $this->moveOn($run, $position, $recipients->isEmpty() ? 'Nobody to notify: the chosen members can no longer see this lead.' : 'Notified '.$recipients->pluck('name')->implode(', ').'.');
+        return $this->moveOn($run, $position, $recipients->isEmpty() ? "Nobody to notify: the chosen members can no longer see this {$noun}." : 'Notified '.$recipients->pluck('name')->implode(', ').'.');
     }
 
     private function moveOn(WorkflowRun $run, int $position, string $note): bool

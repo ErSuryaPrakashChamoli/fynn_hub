@@ -8,6 +8,7 @@ use App\Enums\WorkflowStatus;
 use App\Jobs\AdvanceWorkflowRun;
 use App\Models\Organization;
 use App\Models\WorkflowRun;
+use App\Services\Marketing\Workflows\WorkflowSubjects;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
@@ -15,7 +16,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:workflows-run')]
-#[Description('Queue the workflow runs whose next step is due')]
+#[Description('Queue the workflow runs whose next step is due, and start workflows for requests and invoices that passed their due date')]
 class AdvanceWorkflows extends Command
 {
     /**
@@ -23,11 +24,12 @@ class AdvanceWorkflows extends Command
      */
     public const int BatchPerOrganization = 1000;
 
-    public function handle(Entitlements $entitlements): int
+    public function handle(Entitlements $entitlements, WorkflowSubjects $subjects): int
     {
         $queued = 0;
+        $started = 0;
 
-        TenantContext::each(function (Organization $organization) use ($entitlements, &$queued): void {
+        TenantContext::each(function (Organization $organization) use ($entitlements, $subjects, &$queued, &$started): void {
             if (! $entitlements->allows(Feature::MarketingAutomation)) {
                 return;
             }
@@ -43,9 +45,11 @@ class AdvanceWorkflows extends Command
                     AdvanceWorkflowRun::dispatch($id);
                     $queued++;
                 });
+
+            $started += $subjects->startOverdue();
         });
 
-        $this->components->info("{$queued} workflow run(s) queued.");
+        $this->components->info("{$queued} workflow run(s) queued; {$started} started for overdue requests and invoices.");
 
         return self::SUCCESS;
     }

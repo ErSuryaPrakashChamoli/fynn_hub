@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Workflows;
 use App\Enums\Feature;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
+use App\Enums\Sentiment;
 use App\Enums\WorkflowStatus;
 use App\Enums\WorkflowTrigger;
 use App\Filament\Resources\AudienceSegments\AudienceSegmentResource;
@@ -19,6 +20,7 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Services\Marketing\AudienceResolver;
 use App\Services\Marketing\Workflows\WorkflowDefinition;
+use App\Services\Marketing\Workflows\WorkflowSubjects;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -44,7 +46,9 @@ use UnitEnum;
 
 /**
  * Workflows: automated follow-up for a client's leads, started by an
- * event and run step by step (wait, send, check, notify).
+ * event and run step by step (wait, send, check, notify); or reminders
+ * about the agency's work for the client (content approved, a request or
+ * invoice past its due date, a review received), which wait and notify.
  */
 class WorkflowResource extends Resource
 {
@@ -79,16 +83,32 @@ class WorkflowResource extends Resource
                 Section::make('When it starts')
                     ->schema([
                         Select::make('trigger')
-                            ->options(WorkflowTrigger::class)
+                            ->options(fn (): array => self::triggerOptions())
+                            ->enum(WorkflowTrigger::class)
                             ->default(WorkflowTrigger::LeadReceived->value)
                             ->required()
-                            ->live(),
+                            ->live()
+                            ->helperText(fn (Get $get): ?string => self::trigger($get)?->isLeadEvent() === false
+                                ? 'Only waits and notifications to the team.'.(self::trigger($get)->isTimed() ? ' Starts for '.self::trigger($get)->subjectNoun().' that pass their due date after the workflow is switched on.' : '')
+                                : null),
                         Select::make('trigger_value')
-                            ->label(fn (Get $get): string => self::trigger($get) === WorkflowTrigger::OutcomeRecorded ? 'Outcome' : 'Step')
-                            ->options(fn (Get $get): array => self::trigger($get) === WorkflowTrigger::OutcomeRecorded ? self::labels(LmsOutcome::cases()) : self::labels(LmsMilestone::cases()))
-                            ->placeholder(fn (Get $get): string => self::trigger($get) === WorkflowTrigger::OutcomeRecorded ? 'Any outcome' : 'Choose a step')
+                            ->label(fn (Get $get): string => match (self::trigger($get)) {
+                                WorkflowTrigger::OutcomeRecorded => 'Outcome',
+                                WorkflowTrigger::ReviewReceived => 'Sentiment',
+                                default => 'Step',
+                            })
+                            ->options(fn (Get $get): array => match (self::trigger($get)) {
+                                WorkflowTrigger::OutcomeRecorded => self::labels(LmsOutcome::cases()),
+                                WorkflowTrigger::ReviewReceived => self::labels(Sentiment::cases()),
+                                default => self::labels(LmsMilestone::cases()),
+                            })
+                            ->placeholder(fn (Get $get): string => match (self::trigger($get)) {
+                                WorkflowTrigger::OutcomeRecorded => 'Any outcome',
+                                WorkflowTrigger::ReviewReceived => 'Any review',
+                                default => 'Choose a step',
+                            })
                             ->required(fn (Get $get): bool => self::trigger($get) === WorkflowTrigger::MilestoneReached)
-                            ->visible(fn (Get $get): bool => self::trigger($get) !== null && self::trigger($get) !== WorkflowTrigger::LeadReceived),
+                            ->visible(fn (Get $get): bool => in_array(self::trigger($get), [WorkflowTrigger::MilestoneReached, WorkflowTrigger::OutcomeRecorded, WorkflowTrigger::ReviewReceived], true)),
                     ])
                     ->columns(2)
                     ->columnSpanFull(),
@@ -98,6 +118,7 @@ class WorkflowResource extends Resource
                     ->schema(AudienceSegmentResource::ruleFields())
                     ->columns(3)
                     ->collapsible()
+                    ->visible(fn (Get $get): bool => self::trigger($get)?->isLeadEvent() ?? true)
                     ->columnSpanFull(),
                 Section::make('Leave early when the lead matches')
                     ->description('The goal, for example a step reached or any outcome. Checked before every step. Leave empty to always finish.')
@@ -106,59 +127,16 @@ class WorkflowResource extends Resource
                     ->columns(3)
                     ->collapsible()
                     ->collapsed()
+                    ->visible(fn (Get $get): bool => self::trigger($get)?->isLeadEvent() ?? true)
                     ->columnSpanFull(),
                 Builder::make('steps')
                     ->label('Steps')
-                    ->helperText('Run in order. Steps are numbered so a condition can jump forward to one.')
-                    ->blocks([
-                        Block::make('wait')
-                            ->label('Wait')
-                            ->icon(Heroicon::OutlinedClock)
-                            ->schema([
-                                TextInput::make('amount')->integer()->minValue(1)->required(),
-                                Select::make('unit')->options(['minutes' => 'Minutes', 'hours' => 'Hours', 'days' => 'Days'])->default('days')->required(),
-                            ])
-                            ->columns(2),
-                        Block::make('send')
-                            ->label('Send a message')
-                            ->icon(Heroicon::OutlinedPaperAirplane)
-                            ->schema([
-                                Select::make('message_template_id')
-                                    ->label('Template')
-                                    ->options(fn (Livewire $livewire): array => self::templateOptions($livewire))
-                                    ->required()
-                                    ->helperText('Marketing templates go only to people who agreed to marketing, within the weekly limit; texts wait for the daytime.'),
-                            ]),
-                        Block::make('condition')
-                            ->label('Check a condition')
-                            ->icon(Heroicon::OutlinedArrowsRightLeft)
-                            ->schema([
-                                Section::make('The lead matches')
-                                    ->statePath('rules')
-                                    ->schema(AudienceSegmentResource::ruleFields())
-                                    ->columns(3)
-                                    ->columnSpanFull(),
-                                Select::make('then')->label('If it matches')->options(self::JumpOptions)->default('next')->required()->live(),
-                                TextInput::make('then_step')->label('Go to step')->integer()->minValue(2)->required()
-                                    ->visible(fn (Get $get): bool => $get('then') === 'jump'),
-                                Select::make('else')->label('If not')->options(self::JumpOptions)->default('stop')->required()->live(),
-                                TextInput::make('else_step')->label('Go to step')->integer()->minValue(2)->required()
-                                    ->visible(fn (Get $get): bool => $get('else') === 'jump'),
-                            ])
-                            ->columns(2),
-                        Block::make('notify')
-                            ->label('Notify the team')
-                            ->icon(Heroicon::OutlinedBell)
-                            ->schema([
-                                Select::make('user_ids')
-                                    ->label('Team members')
-                                    ->multiple()
-                                    ->options(fn (Livewire $livewire): array => self::memberOptions($livewire))
-                                    ->required()
-                                    ->helperText('Shown in their notifications with a link to the lead. Only members who can see this client\'s leads.'),
-                                Textarea::make('message')->required()->maxLength(500)->rows(2),
-                            ]),
-                    ])
+                    ->helperText(fn (Get $get): string => self::trigger($get)?->isLeadEvent() === false
+                        ? 'Run in order. Before each step the workflow ends if its reason has passed, for example the invoice is paid or the review answered.'
+                        : 'Run in order. Steps are numbered so a condition can jump forward to one.')
+                    ->blocks(fn (Get $get): array => self::trigger($get)?->isLeadEvent() === false
+                        ? [self::waitBlock(), self::notifyBlock()]
+                        : [self::waitBlock(), self::sendBlock(), self::conditionBlock(), self::notifyBlock()])
                     ->minItems(1)
                     ->maxItems(WorkflowDefinition::MaxSteps)
                     ->blockNumbers()
@@ -166,6 +144,75 @@ class WorkflowResource extends Resource
                     ->columnSpanFull(),
             ])
             ->columns(2);
+    }
+
+    private static function waitBlock(): Block
+    {
+        return Block::make('wait')
+            ->label('Wait')
+            ->icon(Heroicon::OutlinedClock)
+            ->schema([
+                TextInput::make('amount')->integer()->minValue(1)->required(),
+                Select::make('unit')->options(['minutes' => 'Minutes', 'hours' => 'Hours', 'days' => 'Days'])->default('days')->required(),
+            ])
+            ->columns(2);
+    }
+
+    private static function sendBlock(): Block
+    {
+        return Block::make('send')
+            ->label('Send a message')
+            ->icon(Heroicon::OutlinedPaperAirplane)
+            ->schema([
+                Select::make('message_template_id')
+                    ->label('Template')
+                    ->options(fn (Livewire $livewire): array => self::templateOptions($livewire))
+                    ->required()
+                    ->helperText('Marketing templates go only to people who agreed to marketing, within the weekly limit; texts wait for the daytime.'),
+            ]);
+    }
+
+    private static function conditionBlock(): Block
+    {
+        return Block::make('condition')
+            ->label('Check a condition')
+            ->icon(Heroicon::OutlinedArrowsRightLeft)
+            ->schema([
+                Section::make('The lead matches')
+                    ->statePath('rules')
+                    ->schema(AudienceSegmentResource::ruleFields())
+                    ->columns(3)
+                    ->columnSpanFull(),
+                Select::make('then')->label('If it matches')->options(self::JumpOptions)->default('next')->required()->live(),
+                TextInput::make('then_step')->label('Go to step')->integer()->minValue(2)->required()
+                    ->visible(fn (Get $get): bool => $get('then') === 'jump'),
+                Select::make('else')->label('If not')->options(self::JumpOptions)->default('stop')->required()->live(),
+                TextInput::make('else_step')->label('Go to step')->integer()->minValue(2)->required()
+                    ->visible(fn (Get $get): bool => $get('else') === 'jump'),
+            ])
+            ->columns(2);
+    }
+
+    private static function notifyBlock(): Block
+    {
+        return Block::make('notify')
+            ->label('Notify the team')
+            ->icon(Heroicon::OutlinedBell)
+            ->schema([
+                Select::make('user_ids')
+                    ->label('Team members')
+                    ->multiple()
+                    ->options(fn (Livewire $livewire): array => self::memberOptions($livewire))
+                    ->required()
+                    ->helperText(function (Livewire $livewire): string {
+                        $trigger = self::formTrigger($livewire);
+
+                        return $trigger->isLeadEvent()
+                            ? 'Shown in their notifications with a link to the lead. Only members who can see this client\'s leads.'
+                            : 'Shown in their notifications with a link to the '.str($trigger->subjectNoun())->singular().'. Only members who can see this client\'s '.$trigger->subjectNoun().'.';
+                    }),
+                Textarea::make('message')->required()->maxLength(500)->rows(2),
+            ]);
     }
 
     public static function infolist(Schema $schema): Schema
@@ -182,10 +229,16 @@ class WorkflowResource extends Resource
                         TextEntry::make('description')->placeholder('—')->columnSpanFull(),
                         TextEntry::make('entry_rules')->label('Only for leads that match')
                             ->state(fn (Workflow $record): array => AudienceResolver::describe($record->entry_rules ?? []))
+                            ->visible(fn (Workflow $record): bool => $record->trigger->isLeadEvent())
                             ->listWithLineBreaks()->bulleted()->columnSpan(2),
                         TextEntry::make('exit_rules')->label('Leaves early when')
                             ->state(fn (Workflow $record): array => filled($record->exit_rules) ? AudienceResolver::describe($record->exit_rules) : ['Never: every lead finishes'])
+                            ->visible(fn (Workflow $record): bool => $record->trigger->isLeadEvent())
                             ->listWithLineBreaks()->bulleted()->columnSpan(2),
+                        TextEntry::make('ends_when')->label('Ends early when')
+                            ->state(fn (Workflow $record): string => self::endsWhen($record->trigger))
+                            ->visible(fn (Workflow $record): bool => ! $record->trigger->isLeadEvent())
+                            ->columnSpan(4),
                         TextEntry::make('steps')->label('Steps')
                             ->state(fn (Workflow $record): array => collect($record->steps)->values()->map(fn (array $step, int $index): string => ($index + 1).'. '.WorkflowDefinition::describe($step))->all())
                             ->listWithLineBreaks()
@@ -203,8 +256,8 @@ class WorkflowResource extends Resource
             ->columns([
                 TextColumn::make('name')->searchable()->description(fn (Workflow $record): string => self::describeTrigger($record)),
                 TextColumn::make('status')->badge(),
-                TextColumn::make('active_runs_count')->label('Leads in progress')->numeric(),
-                TextColumn::make('runs_count')->label('Leads started')->numeric(),
+                TextColumn::make('active_runs_count')->label('In progress')->numeric(),
+                TextColumn::make('runs_count')->label('Started')->numeric(),
                 TextColumn::make('workspace.name')->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace'),
             ])
             ->filters([
@@ -275,7 +328,38 @@ class WorkflowResource extends Resource
             WorkflowTrigger::LeadReceived => 'A new lead arrives',
             WorkflowTrigger::MilestoneReached => 'A lead reaches "'.(LmsMilestone::tryFrom((string) $workflow->trigger_value)?->getLabel() ?? $workflow->trigger_value).'"',
             WorkflowTrigger::OutcomeRecorded => $workflow->trigger_value === null ? 'A lead gets any outcome' : 'A lead gets the outcome "'.(LmsOutcome::tryFrom($workflow->trigger_value)?->getLabel() ?? $workflow->trigger_value).'"',
+            WorkflowTrigger::ReviewReceived => $workflow->trigger_value === null ? 'Any review arrives' : 'A '.mb_strtolower(Sentiment::tryFrom($workflow->trigger_value)?->getLabel() ?? $workflow->trigger_value).' review arrives',
+            default => $workflow->trigger->getLabel(),
         };
+    }
+
+    /**
+     * When a workflow about the agency's work stops before its last step.
+     */
+    public static function endsWhen(WorkflowTrigger $trigger): string
+    {
+        return match ($trigger) {
+            WorkflowTrigger::ContentApproved => 'The content is archived or goes back into production',
+            WorkflowTrigger::RequestOverdue => 'The request is resolved or closed, or gets a later due date',
+            WorkflowTrigger::ReviewReceived => 'The review is answered or needs no reply',
+            WorkflowTrigger::InvoiceOverdue => 'The invoice is paid or voided',
+            default => 'Never',
+        };
+    }
+
+    /**
+     * The triggers the organization's plan allows.
+     *
+     * @return array<string, string>
+     */
+    private static function triggerOptions(): array
+    {
+        $subjects = app(WorkflowSubjects::class);
+
+        return collect(WorkflowTrigger::cases())
+            ->filter(fn (WorkflowTrigger $trigger): bool => $trigger->isLeadEvent() || $subjects->allows($trigger))
+            ->mapWithKeys(fn (WorkflowTrigger $trigger): array => [$trigger->value => $trigger->getLabel()])
+            ->all();
     }
 
     /**
@@ -299,7 +383,7 @@ class WorkflowResource extends Resource
     {
         $workspaceId = self::workspaceId($livewire);
 
-        return $workspaceId === 0 ? [] : WorkflowDefinition::notifiableMembers($workspaceId)
+        return $workspaceId === 0 ? [] : WorkflowDefinition::notifiableMembers($workspaceId, self::formTrigger($livewire)->recipientPermission())
             ->mapWithKeys(fn (User $user): array => [$user->id => $user->name])
             ->all();
     }
@@ -307,6 +391,13 @@ class WorkflowResource extends Resource
     private static function workspaceId(Livewire $livewire): int
     {
         return (int) (data_get($livewire, 'data.workspace_id') ?? data_get($livewire, 'record.workspace_id') ?? 0);
+    }
+
+    private static function formTrigger(Livewire $livewire): WorkflowTrigger
+    {
+        $trigger = data_get($livewire, 'data.trigger') ?? data_get($livewire, 'record.trigger');
+
+        return ($trigger instanceof WorkflowTrigger ? $trigger : WorkflowTrigger::tryFrom((string) $trigger)) ?? WorkflowTrigger::LeadReceived;
     }
 
     private static function trigger(Get $get): ?WorkflowTrigger
@@ -317,12 +408,12 @@ class WorkflowResource extends Resource
     }
 
     /**
-     * @param  list<LmsMilestone>|list<LmsOutcome>  $cases
+     * @param  list<LmsMilestone>|list<LmsOutcome>|list<Sentiment>  $cases
      * @return array<string, string>
      */
     private static function labels(array $cases): array
     {
-        return collect($cases)->mapWithKeys(fn (LmsMilestone|LmsOutcome $case): array => [$case->value => $case->getLabel()])->all();
+        return collect($cases)->mapWithKeys(fn (LmsMilestone|LmsOutcome|Sentiment $case): array => [$case->value => $case->getLabel()])->all();
     }
 
     public static function getRelations(): array

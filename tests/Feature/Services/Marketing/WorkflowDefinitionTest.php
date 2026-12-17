@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Enums\WorkflowTrigger;
 use App\Enums\WorkspaceAccess;
@@ -70,7 +71,30 @@ it('refuses definitions that cannot run', function (Closure $steps, array $data,
     'notify at length' => [fn () => [['type' => 'notify', 'user_ids' => [test()->member->id], 'message' => str_repeat('a', 501)]], [], 'Step 1: write a message of up to 500 characters.'],
     'step trigger without a step' => [fn () => [['type' => 'wait', 'amount' => 1, 'unit' => 'days']], ['trigger' => 'milestone_reached'], 'Choose the step that starts the workflow.'],
     'unknown outcome' => [fn () => [['type' => 'wait', 'amount' => 1, 'unit' => 'days']], ['trigger' => 'outcome_recorded', 'trigger_value' => 'won'], 'Choose a known outcome.'],
+    'unknown sentiment' => [fn () => [['type' => 'wait', 'amount' => 1, 'unit' => 'days']], ['trigger' => 'review_received', 'trigger_value' => 'angry'], 'Choose a known sentiment.'],
+    'a message about an invoice' => [fn () => [['type' => 'send', 'message_template_id' => test()->template->id]], ['trigger' => 'invoice_overdue'], 'Step 1: a workflow for invoices can only wait and notify the team.'],
+    'a condition about a review' => [fn () => [['type' => 'condition', 'rules' => ['open_only' => true], 'then' => 'next', 'else' => 'stop']], ['trigger' => 'review_received'], 'Step 1: a workflow for reviews can only wait and notify the team.'],
+    'lead rules for content' => [fn () => [['type' => 'wait', 'amount' => 1, 'unit' => 'days']], ['trigger' => 'content_approved', 'exit_rules' => ['open_only' => true]], 'Rules about leads apply only to workflows started by a lead.'],
+    'notify someone who cannot see invoices' => [fn () => [['type' => 'notify', 'user_ids' => [User::factory()->role(UserRole::Operations)->create()->id], 'message' => 'Chase it']], ['trigger' => 'invoice_overdue'], 'Step 1: choose team members who can see this client\'s invoices.'],
 ]);
+
+it('keeps a value only for the sentiment of a review', function (string $trigger, ?string $value, ?string $kept) {
+    expect(workflowDefinition([['type' => 'notify', 'user_ids' => [$this->member->id], 'message' => 'Look']], ['trigger' => $trigger, 'trigger_value' => $value]))
+        ->trigger_value->toBe($kept);
+})->with([
+    'negative reviews' => ['review_received', 'negative', 'negative'],
+    'any review' => ['review_received', null, null],
+    'content' => ['content_approved', 'negative', null],
+    'requests' => ['request_overdue', 'qualified', null],
+    'invoices' => ['invoice_overdue', 'qualified', null],
+]);
+
+it('refuses a trigger about work the plan does not include', function () {
+    $this->organization->update(['plan' => Plan::Business]);
+
+    expect(fn () => workflowDefinition([['type' => 'wait', 'amount' => 1, 'unit' => 'days']], ['trigger' => 'invoice_overdue']))
+        ->toThrow(ValidationException::class, 'Your plan does not include invoices, payments and finance.');
+});
 
 it('notifies only team members who can see the client\'s leads', function () {
     $restricted = User::factory()->role(UserRole::AccountManager, $this->organization, WorkspaceAccess::Selected)->create();

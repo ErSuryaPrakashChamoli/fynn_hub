@@ -46,8 +46,8 @@ class ViewWorkflow extends ViewRecord
                 ->visible(fn (): bool => in_array($this->record->status, [WorkflowStatus::Draft, WorkflowStatus::Paused], true))
                 ->requiresConfirmation()
                 ->modalDescription(fn (): string => $this->record->status === WorkflowStatus::Paused
-                    ? 'New leads start again, and leads in progress carry on from where they waited.'
-                    : 'From now on, matching leads start this workflow. Its steps can no longer change; duplicate it to make a new version.')
+                    ? 'New '.$this->record->trigger->subjectNoun().' start again, and those in progress carry on from where they waited.'
+                    : ($this->record->trigger->isLeadEvent() ? 'From now on, matching leads start this workflow.' : 'From now on, this workflow starts for '.$this->record->trigger->subjectNoun().' as described.').' Its steps can no longer change; duplicate it to make a new version.')
                 ->action(function (): void {
                     DomainRules::attempt(fn () => app(WorkflowManager::class)->activate($this->record, $this->user()));
                     Notification::make()->title('Workflow switched on')->success()->send();

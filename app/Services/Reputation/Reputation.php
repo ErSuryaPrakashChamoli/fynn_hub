@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Enums\ReputationKind;
 use App\Enums\ReputationStatus;
 use App\Enums\Sentiment;
+use App\Enums\WorkflowTrigger;
 use App\Models\Membership;
 use App\Models\ReputationItem;
 use App\Models\ReputationSource;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\Ai\AiAssistant;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Audit\AuditLogger;
+use App\Services\Marketing\Workflows\WorkflowSubjects;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -30,7 +32,7 @@ use Illuminate\Validation\ValidationException;
  */
 class Reputation
 {
-    public function __construct(private SentimentEstimator $estimator, private AuditLogger $audit, private AiAssistant $ai) {}
+    public function __construct(private SentimentEstimator $estimator, private AuditLogger $audit, private AiAssistant $ai, private WorkflowSubjects $workflows) {}
 
     /**
      * Record a review or mention. Returns null when the same item was
@@ -100,6 +102,10 @@ class Reputation
         }
 
         $this->audit->log('reputation.recorded', "Recorded a {$sentiment->value} {$kind->value} from {$source->name}", $item, ['rating' => $rating], $actor);
+
+        if ($kind === ReputationKind::Review) {
+            $this->workflows->fire($item, WorkflowTrigger::ReviewReceived, $sentiment->value);
+        }
 
         return $item;
     }

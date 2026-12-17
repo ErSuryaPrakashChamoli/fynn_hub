@@ -5,12 +5,14 @@ namespace App\Services\Marketing\Workflows;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
 use App\Enums\Permission;
+use App\Enums\Sentiment;
 use App\Enums\WorkflowStepType;
 use App\Enums\WorkflowTrigger;
 use App\Models\Membership;
 use App\Models\MessageTemplate;
 use App\Models\User;
 use App\Services\Marketing\AudienceResolver;
+use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -28,6 +30,10 @@ use Illuminate\Validation\ValidationException;
  *   every run ends);
  * - `notify`: `user_ids` (team members who can see the client's leads) and a
  *   `message`, shown in their notifications with a link to the lead.
+ *
+ * A workflow started by the agency's work (content, a request, a review, an
+ * invoice) has no lead rules and only waits and notifies team members who
+ * can see that work.
  */
 class WorkflowDefinition
 {
@@ -59,7 +65,22 @@ class WorkflowDefinition
                 ?? throw ValidationException::withMessages(['trigger_value' => 'Choose the step that starts the workflow.']),
             WorkflowTrigger::OutcomeRecorded => $value === null ? null : (LmsOutcome::tryFrom((string) $value)?->value
                 ?? throw ValidationException::withMessages(['trigger_value' => 'Choose a known outcome.'])),
+            WorkflowTrigger::ReviewReceived => $value === null ? null : (Sentiment::tryFrom((string) $value)?->value
+                ?? throw ValidationException::withMessages(['trigger_value' => 'Choose a known sentiment.'])),
+            WorkflowTrigger::ContentApproved, WorkflowTrigger::RequestOverdue, WorkflowTrigger::InvoiceOverdue => null,
         };
+        $feature = $trigger->feature();
+
+        if ($feature !== null && ! app(Entitlements::class)->allows($feature)) {
+            throw ValidationException::withMessages(['trigger' => 'Your plan does not include '.mb_lcfirst($feature->getLabel()).'.']);
+        }
+
+        $entryRules = AudienceResolver::check((array) ($data['entry_rules'] ?? []));
+        $exitRules = AudienceResolver::check((array) ($data['exit_rules'] ?? []));
+
+        if (! $trigger->isLeadEvent() && ($entryRules !== [] || $exitRules !== [])) {
+            throw ValidationException::withMessages(['entry_rules' => 'Rules about leads apply only to workflows started by a lead.']);
+        }
 
         $steps = array_values((array) ($data['steps'] ?? []));
 
@@ -74,10 +95,10 @@ class WorkflowDefinition
         return [
             'trigger' => $trigger,
             'trigger_value' => $value,
-            'entry_rules' => AudienceResolver::check((array) ($data['entry_rules'] ?? [])),
-            'exit_rules' => AudienceResolver::check((array) ($data['exit_rules'] ?? [])),
+            'entry_rules' => $entryRules,
+            'exit_rules' => $exitRules,
             'steps' => array_map(
-                fn (int $index): array => self::step((array) $steps[$index], $index + 1, count($steps), $workspaceId),
+                fn (int $index): array => self::step((array) $steps[$index], $index + 1, count($steps), $workspaceId, $trigger),
                 array_keys($steps),
             ),
         ];
@@ -100,12 +121,12 @@ class WorkflowDefinition
     }
 
     /**
-     * Team members a notify step may reach: active, allowed to see leads,
-     * and able to see the client.
+     * Team members a notify step may reach: active, allowed to see leads
+     * (or the work the workflow is about), and able to see the client.
      *
      * @return Collection<int, User>
      */
-    public static function notifiableMembers(int $workspaceId): Collection
+    public static function notifiableMembers(int $workspaceId, Permission $permission = Permission::ViewLeads): Collection
     {
         return Membership::query()
             ->where('organization_id', TenantContext::id())
@@ -113,7 +134,7 @@ class WorkflowDefinition
             ->with(['user', 'workspaces', 'customRole'])
             ->get()
             ->filter(fn (Membership $membership): bool => $membership->user?->is_active !== false
-                && $membership->grants(Permission::ViewLeads)
+                && $membership->grants($permission)
                 && ($membership->visibleWorkspaceIds() === null || in_array($workspaceId, $membership->visibleWorkspaceIds(), true)))
             ->map(fn (Membership $membership): ?User => $membership->user)
             ->filter()
@@ -125,10 +146,14 @@ class WorkflowDefinition
      * @param  array<string, mixed>  $step
      * @return array<string, mixed>
      */
-    private static function step(array $step, int $position, int $count, int $workspaceId): array
+    private static function step(array $step, int $position, int $count, int $workspaceId, WorkflowTrigger $trigger): array
     {
         $type = WorkflowStepType::tryFrom((string) self::enumValue($step['type'] ?? null));
         $fail = fn (string $message): ValidationException => ValidationException::withMessages(['steps' => "Step {$position}: {$message}"]);
+
+        if ($type !== null && ! $trigger->isLeadEvent() && ! in_array($type, [WorkflowStepType::Wait, WorkflowStepType::Notify], true)) {
+            throw $fail('a workflow for '.$trigger->subjectNoun().' can only wait and notify the team.');
+        }
 
         return match ($type) {
             WorkflowStepType::Wait => self::wait($step, $fail),
@@ -139,7 +164,7 @@ class WorkflowDefinition
                 'then' => self::jump($step['then'] ?? null, $position, $count, $fail),
                 'else' => self::jump($step['else'] ?? null, $position, $count, $fail),
             ],
-            WorkflowStepType::Notify => self::notify($step, $workspaceId, $fail),
+            WorkflowStepType::Notify => self::notify($step, $workspaceId, $trigger, $fail),
             null => throw $fail('unknown step.'),
         };
     }
@@ -188,14 +213,14 @@ class WorkflowDefinition
      * @param  \Closure(string): ValidationException  $fail
      * @return array<string, mixed>
      */
-    private static function notify(array $step, int $workspaceId, \Closure $fail): array
+    private static function notify(array $step, int $workspaceId, WorkflowTrigger $trigger, \Closure $fail): array
     {
         $ids = array_values(array_unique(array_map(intval(...), Arr::wrap($step['user_ids'] ?? []))));
         $message = trim((string) ($step['message'] ?? ''));
-        $allowed = self::notifiableMembers($workspaceId)->modelKeys();
+        $allowed = self::notifiableMembers($workspaceId, $trigger->recipientPermission())->modelKeys();
 
         if ($ids === [] || array_diff($ids, $allowed) !== []) {
-            throw $fail('choose team members who can see this client\'s leads.');
+            throw $fail('choose team members who can see this client\'s '.$trigger->subjectNoun().'.');
         }
 
         if ($message === '' || mb_strlen($message) > 500) {

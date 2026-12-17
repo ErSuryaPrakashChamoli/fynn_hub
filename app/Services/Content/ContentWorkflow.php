@@ -7,6 +7,7 @@ use App\Enums\Permission;
 use App\Enums\ReviewDecision;
 use App\Enums\ReviewStage;
 use App\Enums\UserRole;
+use App\Enums\WorkflowTrigger;
 use App\Models\Asset;
 use App\Models\Brand;
 use App\Models\ContentItem;
@@ -19,6 +20,7 @@ use App\Services\Ai\AiAssistant;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Audit\AuditLogger;
 use App\Services\Delivery\DeliveryTracker;
+use App\Services\Marketing\Workflows\WorkflowSubjects;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +38,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ContentWorkflow
 {
-    public function __construct(private AuditLogger $audit, private DeliveryTracker $tracker, private AiAssistant $ai) {}
+    public function __construct(private AuditLogger $audit, private DeliveryTracker $tracker, private AiAssistant $ai, private WorkflowSubjects $workflows) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -179,6 +181,10 @@ class ContentWorkflow
             }
         });
 
+        if ($to === ContentStage::Approved) {
+            $this->workflows->fire($item, WorkflowTrigger::ContentApproved);
+        }
+
         match ($to) {
             ContentStage::ClientReview => $this->notify($this->clientUsers($item), $item, 'Content ready for your approval', null, $actor),
             ContentStage::ChangesRequested => $this->notify($this->makers($item), $item, 'Changes requested', $comment, $actor),
@@ -209,6 +215,10 @@ class ContentWorkflow
                 $this->deliver($item, $actor);
             }
         });
+
+        if ($to === ContentStage::Approved) {
+            $this->workflows->fire($item, WorkflowTrigger::ContentApproved);
+        }
 
         $this->notify(
             $this->makers($item)->merge($this->reviewers($item))->unique('id')->values(),
