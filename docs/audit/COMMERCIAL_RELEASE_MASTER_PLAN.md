@@ -20,7 +20,7 @@ Nothing is merged into `main` or deployed without the owner's approval.
 |---|---|---|---|
 | M1 | Baseline audit | Re-check every row against the code, fix the evidence, produce this tracker and the owner, integration, architecture, QA and readiness documents | All 128 rows |
 | M2 | Core commercial features | Projects, roles, client reporting, finance and workforce | P1-07, P1-23, P2-10, P3-05, P3-06, P4-05, P15-06, P16-03, P16-04, P16-05; P16-06 waits for O-15 |
-| M3 | Marketing features | Social, SEO, advertising, website analytics, messaging, reputation and creators | P5-07, P5-08, P6-03, P7-01, P7-02, P7-03, P8-02, P8-04, P8-05, P9-01, P9-04, P10-02, P11-02 |
+| M3 | Marketing features | Social, SEO, advertising, website analytics, messaging, reputation and creators | P5-06, P5-07, P5-08, P6-01, P6-03, P7-01, P7-02, P7-03, P8-02, P8-04, P8-05, P9-01, P9-04, P10-02, P11-02 |
 | M4 | Lead intelligence | Fynn-ON, distribution conditions, historical replay, sales outcomes, distribution reports | P1-22, P13-09, P13-10, P14-05, P14-07, P15-05, P15-07 |
 | M5 | SaaS commercialisation | Subscriptions, payments, self-service signup, tenant settings and security controls, retention, error tracking | P1-01, P1-13, P1-17, P1-24, P1-25, P18-09, P18-10 |
 | M6 | AI and final quality assurance | Live AI, further AI uses, live integration checks, full test and security pass, deployment documents, release evidence | P17-01, P17-02, P19-02, P19-03, P19-05 and every *not live-verified* row |
@@ -75,24 +75,26 @@ the adapter, its contract tests, the settings and the documentation.
 
 ### M3 — Marketing features
 
-| ID | Task | Rows | Depends on | Acceptance |
-|---|---|---|---|---|
-| M3-01 | Post and account insights shown in the panel and client report | P5-07 | O-06 for live data | Figures show their source and date |
-| M3-02 | Reschedule a post; variant title, hashtags and cover; TikTok, Threads and Pinterest accounts with their limits (posted by hand until their APIs are approved) | P5-08 | — | Rescheduling keeps idempotency; limits enforced per platform |
-| M3-03 | One campaign record across channels with budgets at campaign, ad set and ad level, outcome value, ROAS and per-ad reporting | P6-03 | — | Imported and synced figures attach to the campaign; ROAS uses confirmed outcomes only |
-| M3-04 | SEO depth: keyword groups, competitors, structured-data checks, Core Web Vitals from Google PageSpeed Insights | P7-02 | PageSpeed key (O-12) for volume | Checks run on schedule and show their date |
-| M3-05 | Keyword and ranking provider adapter | P7-01 | Provider choice (O-11) | Contract tests; imports keep working without it |
-| M3-06 | Google Business Profile reviews and posts | P7-03 | Google API access (O-13) | Contract tests; file import keeps working |
-| M3-07 | Conversion rate per landing page and source | P8-04 | — | Matches funnel counts |
-| M3-08 | Snippet installation check: fetch the site and confirm the FLI snippet and its key | P8-05 | — | SSRF-guarded; result and date recorded |
-| M3-09 | Conversion forwarding through the outbox: GA4 Measurement Protocol, Meta Conversions API, Google Ads conversion upload; consent-aware | P8-02 | O-06, O-07, O-08 | Only consented events leave FLI; duplicates are not re-sent |
-| M3-10 | GA4 and Search Console reporting import | P8-02 | O-08 | Contract tests |
-| M3-11 | WhatsApp Business (Cloud API) sending with templates and a signed webhook for delivery status and replies | P9-01 | O-09 | Webhook signature verified; duplicates ignored |
-| M3-12 | SMS with Indian DLT data (entity, sender header, template IDs) through a provider adapter | P9-01 | O-10 | Messages without a registered template are refused |
-| M3-13 | Email bounces, complaints and suppression list; provider webhook adapter | P9-04 | O-05 | Suppressed addresses never receive marketing |
-| M3-14 | Automation triggers beyond lead events (content approved, request overdue, review received, invoice overdue) | P9-04 | — | Each trigger has a test |
-| M3-15 | Hashtag and competitor monitoring: tracked terms and competitors; import now, provider adapter later | P10-02 | O-11 | Mentions land in the reputation inbox |
-| M3-16 | Creators: several profiles per creator, audience data, briefs, approval files | P11-02 | — | Briefs and files go through scanning and approval |
+| ID | Task | Rows | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|
+| M3-01 | Post and account insights shown in the panel and client report | P5-07 | O-06 for live data | Figures show their source and date | Done 2026-12-17 (`fb2194d`); figures from Meta are contract-tested only until O-06 |
+| M3-02 | Reschedule a post; variant title, hashtags and cover; TikTok, Threads and Pinterest accounts with their limits (posted by hand until their APIs are approved) | P5-08 | — | Rescheduling keeps idempotency; limits enforced per platform | Done 2026-12-17 (`16ccd3f`); TikTok, Threads and Pinterest are posted by hand |
+| M3-03 | One campaign record across channels with budgets at campaign, ad set and ad level, outcome value, ROAS and per-ad reporting | P6-03 | — | Imported and synced figures attach to the campaign; ROAS uses confirmed outcomes only | Done 2026-12-17 (`a9dbf08`) |
+| M3-04 | SEO depth: keyword groups, competitors, structured-data checks, Core Web Vitals from Google PageSpeed Insights | P7-02 | PageSpeed key (O-12) for volume | Checks run on schedule and show their date | Done 2026-12-17 (`bb675aa`); speed checks need the PageSpeed key (O-12), not live-verified |
+| M3-05 | Keyword and ranking provider adapter | P7-01 | Provider choice (O-11) | Contract tests; imports keep working without it | Done 2026-12-17 (`d95a438`): DataForSEO adapter, contract-tested; live check needs O-11. Search volume and backlinks stay imports |
+| M3-06 | Google Business Profile reviews and posts | P7-03 | Google API access (O-13) | Contract tests; file import keeps working | Done 2026-12-17 (`4e7b44b`): reviews, replies and posts, contract-tested; live check needs O-13 |
+| M3-07 | Conversion rate per landing page and source | P8-04 | — | Matches funnel counts | Done 2026-12-17 (`1fe6897`) |
+| M3-08 | Snippet installation check: fetch the site and confirm the FLI snippet and its key | P8-05 | — | SSRF-guarded; result and date recorded | Done 2026-12-17 (`dc235d5`) |
+| M3-09 | Conversion forwarding through the outbox: GA4 Measurement Protocol, Meta Conversions API, Google Ads conversion upload; consent-aware | P8-02 | O-06, O-07, O-08 | Only consented events leave FLI; duplicates are not re-sent | Done 2026-12-17 (`6010ab9` GA4 and Meta, `4678b0d` Google Ads through the Data Manager API), contract-tested; live checks need O-06, O-07, O-08 |
+| M3-10 | GA4 and Search Console reporting import | P8-02 | O-08 | Contract tests | Done 2026-12-17 (`42eb072`), contract-tested; live check needs O-08 |
+| M3-11 | WhatsApp Business (Cloud API) sending with templates and a signed webhook for delivery status and replies | P9-01 | O-09 | Webhook signature verified; duplicates ignored | Done 2026-12-17 (`bd6830c`), contract-tested; live check needs O-06, O-09 |
+| M3-12 | SMS with Indian DLT data (entity, sender header, template IDs) through a provider adapter | P9-01 | O-10 | Messages without a registered template are refused | Built as far as the code allows (`2187eeb`): DLT data, template matching and refusal, the gateway contract; the provider's adapter waits for the provider choice (O-10) |
+| M3-13 | Email bounces, complaints and suppression list; provider webhook adapter | P9-04 | O-05 | Suppressed addresses never receive marketing | Built as far as the code allows (`81188d9`): suppression list, bounce and complaint imports, checks before sending; the webhook adapter waits for the provider choice (O-05) |
+| M3-14 | Automation triggers beyond lead events (content approved, request overdue, review received, invoice overdue) | P9-04 | — | Each trigger has a test | Done 2026-12-17 (`1e0d060`) |
+| M3-15 | Hashtag and competitor monitoring: tracked terms and competitors; import now, provider adapter later | P10-02 | O-11 | Mentions land in the reputation inbox | Done 2026-12-17 (`f5fb721`) as scoped: tracked terms, matching, imports and the provider contract; an adapter waits for O-11 |
+| M3-16 | Creators: several profiles per creator, audience data, briefs, approval files | P11-02 | — | Briefs and files go through scanning and approval | Done 2026-12-17 (`a3f61fd`) |
+| M3-17 | Comments and mentions from Facebook Pages and Instagram accounts into the reputation inbox, with replies posted back | P5-06 | O-06 (`pages_read_user_content`, `pages_manage_engagement`, `instagram_manage_comments`) | Contract tests; each comment kept once; a reply posted once | Open: added while closing M3, because the M1 baseline filed P5-06 under live verification although this code was missing |
+| M3-18 | Ad spend and performance sync beyond Meta: Google Ads through the Google Ads API with a connected Google account, then LinkedIn and Microsoft Advertising adapters | P6-01 | O-07 (developer token); LinkedIn and Microsoft API access (owner items added with the task) | Contract tests; a synced day replaces that campaign day whole, as Meta's sync does | Open: added while closing M3, for the same reason |
 
 ### M4 — Lead intelligence
 

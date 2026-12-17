@@ -8,6 +8,9 @@ with the commit it ran on. Runs use real FFmpeg 8.0.1 and a real ClamAV
 
 | Date | Commit | Branch | What ran | Passed | Failed | Skipped | Assertions |
 |---|---|---|---|---|---|---|---|
+| 2026-12-17 | `d95a438` | `fli/commercial-release` | Full PHP suite at the end of M3 | 2,338 | 0 | 0 | 12,389 |
+| 2026-12-17 | `d95a438` | `fli/commercial-release` | Website snippet tests (`npm run test:js`) | 8 | 0 | 0 | — |
+| 2026-12-17 | `d95a438` | `fli/commercial-release` | MySQL 8.4 (local scratch databases): a copy of the local database with the 16 M3 migrations it lacked (WhatsApp numbers to rank checks) forward, back and forward; then an empty database with all 172 migrations up, reset and replayed. Each earlier M3 migration was checked the same way when its task was built | All | 0 | — | — |
 | 2026-12-17 | `48d3762` | `fli/commercial-release` | Full PHP suite at the end of M2 | 1,516 | 0 | 0 | 8,065 |
 | 2026-12-17 | `48d3762` | `fli/commercial-release` | MySQL 8.4 (local scratch database): the last 12 migrations, all 10 of M2 among them, forward, back and forward; then all 128 reset and replayed | All | 0 | — | — |
 | 2026-12-17 | `8106304` | `fli/commercial-release` | Full PHP suite at the end of M1 | 1,417 | 0 | 0 | 7,398 |
@@ -21,16 +24,16 @@ The commercial branch's own runs are added below as milestones finish.
 
 | Area (commercial directive §8) | How it is tested | Status |
 |---|---|---|
-| Fresh installation and migration replay | CI job: every migration forward, back and forward on MySQL 8.4 | Passing in CI on `0b2cedb`; run locally on 2026-12-16 and, with the M2 migrations, on 2026-12-17 (`48d3762`) |
+| Fresh installation and migration replay | CI job: every migration forward, back and forward on MySQL 8.4 | Passing in CI on `0b2cedb`; run locally on 2026-12-16 and, with the M2 migrations, on 2026-12-17 (`48d3762`); at the end of M3 all 172 migrations on an empty database (`d95a438`) |
 | Upgrade from an existing database | The tenancy migration was rehearsed on a MySQL copy of the local database with real-shaped data (2026-12-14, 2026-12-16) | By hand; an automated upgrade check from the controlled-launch schema is planned in M6-04 |
 | Rollback and recovery | `migrate:reset` in CI; a backup restore needs the production host | Restore test waits for O-01 |
 | Concurrent operations | `tests/Concurrency` on MySQL: racing intake for one and many people, a reused idempotency key, pool claims, invoice numbers in a new and an existing series, the last seat, the last workspace and the last owner (9 scenarios) | 9 of 9 on 2026-12-16 |
-| Duplicate webhook delivery | `MetaWebhookControllerTest`, `GoogleAdsLeadControllerTest`, `WebsiteLeadControllerTest`, `LmsEventControllerTest` | Passing |
-| Queue retries and failure recovery | `DeliveryProcessorTest`, `PublishingEngineTest`, `IntakeRetryTest`, `VideoProcessorTest` | Passing |
+| Duplicate webhook delivery | `MetaWebhookControllerTest`, `GoogleAdsLeadControllerTest`, `WebsiteLeadControllerTest`, `LmsEventControllerTest`, `WhatsAppWebhookControllerTest` | Passing |
+| Queue retries and failure recovery | `DeliveryProcessorTest`, `PublishingEngineTest`, `IntakeRetryTest`, `VideoProcessorTest`, `ConversionForwardingTest`, `GoogleBusinessPublishingTest`, `RankChecksTest` | Passing |
 | Tenant data isolation | `TenantIsolationTest` and the scope checks in each resource test | Passing |
 | Permission boundaries | `PanelAuthorizationTest` and resource tests | Passing |
 | Export and deletion | `PersonalDataRequestsTest`, report export tests in `ReportsTest` | Passing |
-| Integration token expiry and revocation | `MetaConnectionManagerTest` | Passing |
+| Integration token expiry and revocation | `MetaConnectionManagerTest`, `GoogleConnectionsTest`, `GoogleOAuthControllerTest` (a Google sign-in Google no longer accepts switches the account off), `WhatsAppNumbersTest` | Passing |
 | Financial calculations | `InvoiceCalculatorTest`, `InvoicingTest`, `CreditNotesTest` | Passing |
 | Lead distribution fairness and concurrency | `WeightedScorerTest`, `DistributionEngineTest`, `PoolClaimTest`, concurrency suite | Passing |
 | Encryption at rest | `EncryptionAtRestTest` (10 kinds of secret and personal data) | Passing |
@@ -42,6 +45,7 @@ The commercial branch's own runs are added below as milestones finish.
 
 | Date | Commit | `composer audit` | `npm audit --omit=dev` |
 |---|---|---|---|
+| 2026-12-17 | `d95a438` | Clean | 0 vulnerabilities |
 | 2026-12-17 | `48d3762` | Clean | 0 vulnerabilities |
 | 2026-12-17 | `97eed8d` | Clean (after Guzzle 8.8.1, PSR-7 3.6.2, php-generator 4.2.5) | 0 vulnerabilities |
 | 2026-12-16 | `ba04330` | Clean (after the Symfony 8.2 patch releases) | 0 vulnerabilities |
@@ -53,6 +57,17 @@ check below broke the code on purpose, confirmed the failure and restored it.
 
 | Date | Broken on purpose | Caught by |
 |---|---|---|
+| 2026-12-17 | Keyword rank checks (M3-05): 94 rules broken one at a time, all caught (3 of them after new tests: the day's allowance, an old error kept after switching on, checks matched to keywords by order instead of by their tag) | `RankChecksTest`, `SeoResourcesTest` |
+| 2026-12-17 | Google Business Profile (M3-06): 177 rules; 5 no longer apply after the changes the run prompted; of the other 172, 168 caught and 4 equivalent (a source's Google account and location are set and cleared together; the pickers offer only accounts with access; a revised Google review gets the same due time either way). The run found two defects, since fixed: a refused access token (401) failed a post instead of retrying it, and a temporary failure renewing Google access failed the post and flagged the account | `GoogleBusinessReviewsTest`, `GoogleBusinessPublishingTest`, `ReputationResourcesTest`, `SocialAccountResourceTest`, `SocialAccountManagerTest` |
+| 2026-12-17 | GA4 and Search Console import (M3-10): 194 rules, 189 caught, 5 equivalent (the two checks in a Google account's usability cover each other; the pickers offer only usable accounts; a record's Google account and property are set and cleared together). The run also showed two panel tests passing without checking anything; both now check | `GoogleAnalyticsImportTest`, `SearchConsoleImportTest`, `WebsiteResourcesTest`, `SeoResourcesTest`, `ConversionDestinationResourceTest` |
+| 2026-12-17 | Google accounts and Google Ads conversions (M3-09, part 2): 136 rules, 135 caught; the one left converts a time that is always UTC already | `GoogleAdsConversionsTest`, `GoogleConnectionsTest`, `GoogleOAuthControllerTest`, `GoogleConnectionResourceTest` |
+| 2026-12-17 | GA4 and Meta conversions through the outbox (M3-09, part 1): 136 rules, 135 caught; the one left filters an already-read yes or no in an equivalent way | `ConversionForwardingTest`, `ConversionDestinationsTest`, `ConversionDestinationResourceTest`, `ClickIdentifiersTest` |
+| 2026-12-17 | WhatsApp Cloud API (M3-11): 94 rules, all caught | `WhatsAppSendingTest`, `WhatsAppWebhookControllerTest`, `WhatsAppNumbersTest`, `WhatsAppNumberResourceTest` |
+| 2026-12-17 | Hashtag and competitor monitoring (M3-15): 64 rules, 62 caught; the other two are also enforced by a unique index and by the form's option list | `ListeningTest`, `ListeningTermResourceTest` |
+| 2026-12-17 | SMS DLT registration (M3-12): 42 rules, all caught | `DltTemplatesTest`, `SmsSendingTest`, `DltEntityResourceTest` |
+| 2026-12-17 | Email suppression list (M3-13): 49 rules, 48 caught; the 49th is also enforced by the contact lookup | `EmailSuppressionsTest`, `SendingRulesTest`, `EmailSuppressionResourceTest` |
+| 2026-12-17 | Creators (M3-16): 45 rules, all caught | `CreatorWorkFilesTest`, `CreatorProfilesTest`, `CreatorCampaignsTest`, `CreatorResourcesTest` |
+| 2026-12-17 | Post figures, scheduling, cross-channel campaigns, SEO depth, conversion rates, snippet check and workflow triggers (M3-01 to M3-04, M3-07, M3-08, M3-14): the rules named in the test-evidence column of tracker rows P5-07, P5-08, P6-03, P7-02, P8-04, P8-05 and P9-04, each caught when removed | The tests named in those rows |
 | 2026-12-17 | Client reports: SEO rankings after the month's close, reviews after its end, posts of other months, creator campaigns compared with the month before, cost per qualified lead over all leads | `ClientReportsTest`, `ClientOverviewReportTest` |
 | 2026-12-17 | Agency overview: drafts counted as clients, the statement's currency ignored, lead age by the UTC calendar, unanswered requests ignored, client users let in, ended agreements allotting time, earlier months' time counted | `AgencyOverviewReportTest`, `AgencyOverviewTest` |
 | 2026-12-17 | Departments: a member kept in two departments, client users accepted, department capacity from one member, department over-capacity from any member | `DepartmentsTest`, `UtilisationReportTest`, `CapacityPlannerTest` |
