@@ -187,7 +187,7 @@ it('saves billing settings, checking the GSTIN and the state it is registered in
         ->fillForm(invoiceBillingSettings(['invoice_prefix' => 'FE-1']))
         ->call('save')
         ->assertHasFormErrors(['invoice_prefix'])
-        ->fillForm(invoiceBillingSettings())
+        ->fillForm(invoiceBillingSettings(['overdue_reminders' => true]))
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertNotified('Billing settings saved');
@@ -197,5 +197,6 @@ it('saves billing settings, checking the GSTIN and the state it is registered in
         'state_code' => '27',
         'invoice_prefix' => 'FE',
         'tax_label' => null,
+        'overdue_reminders' => true,
     ]);
 });

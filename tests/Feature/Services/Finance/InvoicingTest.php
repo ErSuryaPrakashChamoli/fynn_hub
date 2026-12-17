@@ -3,12 +3,14 @@
 use App\Enums\AgreementStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\Plan;
 use App\Enums\TaxMode;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Membership;
+use App\Models\Organization;
 use App\Models\Service;
 use App\Models\ServiceAgreement;
 use App\Models\User;
@@ -17,7 +19,9 @@ use App\Notifications\InvoiceNotification;
 use App\Services\Finance\InvoiceDocument;
 use App\Services\Finance\Invoicing;
 use App\Services\Platform\WorkspaceManager;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Filament\Notifications\DatabaseNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -216,6 +220,24 @@ it('prepares one draft per retainer and month, again only after a void', functio
 
     expect($this->invoicing->prepareRetainers($december))->toBe(1)
         ->and($this->invoicing->prepareRetainers($december->addMonth()))->toBe(2);
+});
+
+it('drafts each organization\'s retainers monthly from the command and tells its finance managers', function () {
+    Notification::fake();
+    $retainer = ServiceAgreement::factory()->create(['monthly_fee' => 40000]);
+    $operations = User::factory()->role(UserRole::Operations)->create();
+    $business = Organization::factory()->plan(Plan::Business)->create();
+    TenantContext::run($business, fn () => ServiceAgreement::factory()->create(['monthly_fee' => 25000]));
+
+    $this->artisan('fynnhub:prepare-retainers')->assertSuccessful();
+    $this->artisan('fynnhub:prepare-retainers', ['--month' => '2026-12'])->assertSuccessful();
+
+    expect(Invoice::query()->sole())->service_agreement_id->toBe($retainer->id)->status->toBe(InvoiceStatus::Draft)
+        ->and(TenantContext::run($business, fn () => Invoice::query()->count()))->toBe(0);
+    Notification::assertSentToTimes($this->finance, DatabaseNotification::class, 1);
+    Notification::assertNotSentTo($operations, DatabaseNotification::class);
+
+    $this->artisan('fynnhub:prepare-retainers', ['--month' => 'December'])->assertExitCode(2);
 });
 
 it('emails an issued invoice to the client\'s portal users and other addresses', function () {

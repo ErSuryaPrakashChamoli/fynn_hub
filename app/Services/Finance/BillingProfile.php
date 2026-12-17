@@ -11,7 +11,8 @@ use App\Support\Finance\GstStates;
  * The organization's billing details, kept in `settings.billing`: who
  * invoices (legal name, address, tax ID, state), how invoices are taxed
  * and numbered, how credit notes are numbered (their own series, "CN"
- * unless set), payment terms and payment instructions.
+ * unless set), payment terms and payment instructions, and whether clients
+ * are reminded of overdue invoices.
  */
 final readonly class BillingProfile
 {
@@ -29,6 +30,7 @@ final readonly class BillingProfile
         public int $paymentTermsDays,
         public ?string $paymentInstructions,
         public string $currency,
+        public bool $sendsOverdueReminders = false,
     ) {}
 
     public static function for(?Organization $organization): self
@@ -50,6 +52,7 @@ final readonly class BillingProfile
             paymentTermsDays: is_numeric($billing['payment_terms_days'] ?? null) ? max(0, min(365, (int) $billing['payment_terms_days'])) : 15,
             paymentInstructions: $text('payment_instructions', 2000),
             currency: preg_match('/^[A-Z]{3}$/', (string) ($billing['currency'] ?? '')) === 1 ? (string) $billing['currency'] : 'INR',
+            sendsOverdueReminders: (bool) ($billing['overdue_reminders'] ?? false),
         );
     }
 

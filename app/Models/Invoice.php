@@ -30,7 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'organization_id', 'workspace_id', 'service_agreement_id', 'period_start', 'number', 'status', 'currency', 'tax_mode', 'place_of_supply',
     'issue_date', 'due_date', 'subtotal', 'tax_total', 'total', 'amount_paid', 'tax_breakdown', 'seller', 'buyer', 'notes',
-    'issued_at', 'issued_by_user_id', 'sent_at', 'voided_at', 'void_reason', 'created_by_user_id',
+    'issued_at', 'issued_by_user_id', 'sent_at', 'reminders_sent', 'last_reminded_at', 'voided_at', 'void_reason', 'created_by_user_id',
 ])]
 class Invoice extends Model
 {
@@ -58,6 +58,8 @@ class Invoice extends Model
             'buyer' => 'array',
             'issued_at' => 'datetime',
             'sent_at' => 'datetime',
+            'reminders_sent' => 'integer',
+            'last_reminded_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
     }

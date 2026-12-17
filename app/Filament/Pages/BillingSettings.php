@@ -18,6 +18,7 @@ use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -32,8 +33,9 @@ use UnitEnum;
 /**
  * Who invoices and how: legal name, address, tax registration and state,
  * tax mode and default rate, numbering prefix, payment terms and
- * instructions. Kept in the organization's `settings.billing`; issued
- * invoices keep the details they were issued with.
+ * instructions, and overdue reminders. Kept in the organization's
+ * `settings.billing`; issued invoices keep the details they were issued
+ * with.
  *
  * @property-read Schema $form
  */
@@ -77,6 +79,7 @@ class BillingSettings extends Page
             'payment_terms_days' => $profile->paymentTermsDays,
             'currency' => $profile->currency,
             'payment_instructions' => $profile->paymentInstructions,
+            'overdue_reminders' => $profile->sendsOverdueReminders,
         ]);
     }
 
@@ -160,6 +163,10 @@ class BillingSettings extends Page
                                 ->maxLength(2000)
                                 ->placeholder('Bank name, account number, IFSC, UPI ID')
                                 ->columnSpanFull(),
+                            Toggle::make('overdue_reminders')
+                                ->label('Remind clients of overdue invoices')
+                                ->helperText('Emails the client\'s portal users and primary contact 1, 7, 14 and 30 days after an invoice falls due, while a balance is unpaid.')
+                                ->columnSpanFull(),
                         ])
                         ->columns(3),
                 ])
@@ -195,6 +202,7 @@ class BillingSettings extends Page
             'payment_terms_days' => (int) $data['payment_terms_days'],
             'currency' => (string) $data['currency'],
             'payment_instructions' => filled($data['payment_instructions'] ?? null) ? trim((string) $data['payment_instructions']) : null,
+            'overdue_reminders' => (bool) ($data['overdue_reminders'] ?? false),
         ]]])->save();
 
         Notification::make()->title('Billing settings saved')->success()->send();

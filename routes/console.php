@@ -20,6 +20,8 @@ Schedule::command('fynnhub:reputation-overdue')->hourly()->withoutOverlapping()-
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:plan-deliverables')->monthlyOn(1, '06:00')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:prepare-retainers')->monthlyOn(1, '06:15')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:invoice-reminders')->dailyAt('10:00')->timezone('Asia/Kolkata')->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:client-renewals')->dailyAt('07:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:asset-rights')->dailyAt('07:45')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:ads-sync')->dailyAt('06:45')->timezone('Asia/Kolkata')->onOneServer();
