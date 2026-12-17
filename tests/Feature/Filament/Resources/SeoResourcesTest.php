@@ -31,6 +31,8 @@ use App\Models\SeoRanking;
 use App\Models\SeoSpeedCheck;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Seo\DataForSeoRankProvider;
+use App\Services\Seo\RankProvider;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
@@ -477,4 +479,73 @@ it('imports a connected project again on request and stops importing it, but lea
         ->assertActionHidden('searchConsole')
         ->assertActionHidden('importSearchConsole')
         ->assertActionHidden('disconnectSearchConsole');
+});
+
+it('checks a project\'s keyword positions daily in the place chosen, shows why a keyword was not checked, and stops on request', function () {
+    app()->bind(RankProvider::class, DataForSeoRankProvider::class);
+    config(['fynnhub.seo.rank_daily_keywords' => 300]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('Off: positions come from imports')
+        ->assertActionHidden('stopRankChecks')
+        ->mountAction('checkRankings')
+        ->assertMountedActionModalSee('The rank-check provider charges each check; the organization\'s keywords are checked up to 300 a day.')
+        ->fillForm(['rank_location' => 'Pune,Maharashtra,India', 'rank_language' => 'en'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Positions are checked daily')
+        ->assertSee('Pune,Maharashtra,India (en)')
+        ->assertActionVisible('stopRankChecks');
+
+    expect($this->project->fresh())->rank_location->toBe('Pune,Maharashtra,India')->rank_language->toBe('en');
+
+    $keyword = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'rank_last_error' => "DataForSEO could not check it (40501: Invalid Field: 'location_name'.)."]);
+    $waiting = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'rank_task_id' => 'task-1']);
+    Livewire::actingAs($this->manager)
+        ->test(KeywordsRelationManager::class, ['ownerRecord' => $this->project->fresh(), 'pageClass' => ViewSeoProject::class])
+        ->assertCanSeeTableRecords([$keyword, $waiting])
+        ->assertSee('Invalid Field')
+        ->assertSee('Waiting for the result');
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->callAction('stopRankChecks')
+        ->assertNotified('Positions are no longer checked daily')
+        ->assertActionHidden('stopRankChecks');
+
+    expect($this->project->fresh()->checksRankings())->toBeFalse();
+});
+
+it('says why daily position checks were not turned on', function () {
+    app()->bind(RankProvider::class, DataForSeoRankProvider::class);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->callAction('checkRankings', data: ['rank_location' => 'India', 'rank_language' => 'English'])
+        ->assertNotified(Notification::make()->title('Not saved')->body('Enter the language code of the searches, such as en or hi.')->danger());
+
+    expect($this->project->fresh()->checksRankings())->toBeFalse();
+});
+
+it('offers daily position checks only where a rank-check provider is set up, to members who can change the project', function () {
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertActionHidden('checkRankings')
+        ->assertDontSee('Daily position checks');
+
+    app()->bind(RankProvider::class, DataForSeoRankProvider::class);
+    $this->project->forceFill(['rank_location' => 'India', 'rank_language' => 'en'])->save();
+
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('India (en)')
+        ->assertActionHidden('checkRankings')
+        ->assertActionHidden('stopRankChecks');
+
+    $this->project->forceFill(['is_active' => false])->save();
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertActionHidden('checkRankings')
+        ->assertActionVisible('stopRankChecks');
 });

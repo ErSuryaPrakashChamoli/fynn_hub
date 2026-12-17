@@ -10,6 +10,7 @@ enum Integration: string implements HasLabel
     case Website = 'website';
     case Meta = 'meta';
     case Google = 'google';
+    case SeoData = 'seo_data';
     case Queue = 'queue';
 
     public function getLabel(): string
@@ -19,6 +20,7 @@ enum Integration: string implements HasLabel
             self::Website => 'Website',
             self::Meta => 'Meta Lead Ads',
             self::Google => 'Google',
+            self::SeoData => 'SEO data provider',
             self::Queue => 'Background jobs',
         };
     }

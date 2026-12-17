@@ -17,6 +17,7 @@ use App\Models\SeoProject;
 use App\Models\SeoSpeedCheck;
 use App\Models\User;
 use App\Services\Google\SearchConsoleImport;
+use App\Services\Seo\RankChecks;
 use App\Services\Seo\SearchConsoleReport;
 use App\Services\Seo\SeoProjects;
 use App\Services\Seo\SeoRankingImporter;
@@ -126,6 +127,14 @@ class ViewSeoProject extends ViewRecord
                 ->icon(Heroicon::OutlinedMagnifyingGlass)
                 ->color('gray')
                 ->button(),
+            ActionGroup::make([
+                $this->rankChecksAction(),
+                $this->stopRankChecksAction(),
+            ])
+                ->label('Daily positions')
+                ->icon(Heroicon::OutlinedChartBar)
+                ->color('gray')
+                ->button(),
             EditAction::make(),
         ];
     }
@@ -202,6 +211,57 @@ class ViewSeoProject extends ViewRecord
                 app(SearchConsoleImport::class)->disconnect($this->record);
 
                 Notification::make()->title('Search Console is no longer imported')->success()->send();
+            });
+    }
+
+    /**
+     * Each check is charged to FLI's account at the rank-check provider,
+     * so the description says how many keywords a day may be checked.
+     */
+    protected function rankChecksAction(): Action
+    {
+        return Action::make('checkRankings')
+            ->label(fn (): string => $this->record->checksRankings() ? 'Change where positions are checked' : 'Check positions daily')
+            ->icon(Heroicon::OutlinedMapPin)
+            ->authorize('update')
+            ->visible(fn (): bool => $this->record->is_active && app(RankChecks::class)->isAvailable())
+            ->modalHeading('Daily position checks')
+            ->modalDescription(fn (): string => "FLI looks each active keyword up on Google once a day, as a searcher in the place given would, and keeps the position of {$this->record->domain} and of its competitors. The rank-check provider charges each check; the organization's keywords are checked up to ".config('fynnhub.seo.rank_daily_keywords').' a day.')
+            ->fillForm(fn (): array => ['rank_location' => $this->record->rank_location, 'rank_language' => $this->record->rank_language ?? 'en'])
+            ->schema([
+                TextInput::make('rank_location')
+                    ->label('Place')
+                    ->placeholder('India')
+                    ->required()
+                    ->maxLength(150)
+                    ->helperText('As the provider names places, such as India or Mumbai,Maharashtra,India. A keyword with its own location is checked there instead.'),
+                TextInput::make('rank_language')
+                    ->label('Language')
+                    ->placeholder('en')
+                    ->required()
+                    ->maxLength(10)
+                    ->helperText('The language code of the searches, such as en or hi.'),
+            ])
+            ->action(function (array $data): void {
+                DomainRules::attempt(fn (): SeoProject => app(RankChecks::class)->enable($this->record, $data['rank_location'] ?? null, $data['rank_language'] ?? null, $this->user()));
+
+                Notification::make()->title('Positions are checked daily')->body('The first positions appear within a few hours.')->success()->send();
+            });
+    }
+
+    protected function stopRankChecksAction(): Action
+    {
+        return Action::make('stopRankChecks')
+            ->label('Stop daily checks')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->authorize('update')
+            ->visible(fn (): bool => $this->record->checksRankings())
+            ->requiresConfirmation()
+            ->modalDescription('FLI stops checking this project\'s keywords. Positions already checked stay.')
+            ->action(function (): void {
+                app(RankChecks::class)->disable($this->record, $this->user());
+
+                Notification::make()->title('Positions are no longer checked daily')->success()->send();
             });
     }
 

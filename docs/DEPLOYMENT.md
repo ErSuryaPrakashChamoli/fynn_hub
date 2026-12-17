@@ -48,6 +48,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
+| `FLI_RANK_PROVIDER`, `FLI_DATAFORSEO_LOGIN`, `FLI_DATAFORSEO_PASSWORD`, `FLI_RANK_DAILY_KEYWORDS` | Empty until the owner chooses a rank-check provider (O-11); keyword positions then come from imports only. For DataForSEO: `dataforseo`, and the API login and API password from DataForSEO's API Access page (not the account password). Each check is charged to that account; `FLI_RANK_DAILY_KEYWORDS` (500) caps each organisation's checks a day (section 7, step 8) |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -133,7 +134,7 @@ Note: the event cache (`bootstrap/cache/events.php`, written by
 `optimize`) lists the event listeners. A release that adds a listener must
 run `optimize` (step 5) or the listener will not run.
 
-## 7. Meta, WhatsApp, conversions and Google accounts
+## 7. Meta, WhatsApp, conversions, Google accounts and rank checks
 
 1. In the Meta app, add the Webhooks product for **Page** with the callback
    URL `https://<host>/api/webhooks/meta` and the verify token from
@@ -205,6 +206,14 @@ run `optimize` (step 5) or the listener will not run.
    must be connected again to grant Business Profile access. The endpoints
    can be changed with `FLI_GBP_ACCOUNTS_URL`, `FLI_GBP_INFORMATION_URL`
    and `FLI_GBP_URL`; leave them at their defaults in production.
+8. Daily keyword positions (DataForSEO): with the settings in section 2,
+   members who can change an SEO project turn on **Daily positions** on the
+   project with a place and a language. `fynnhub:seo-rankings` runs every
+   hour at 35 past: it reads back the checks DataForSEO has finished and
+   sends each keyword not yet checked that day (`php artisan
+   fynnhub:seo-rankings` runs it by hand). Set a spending limit in the
+   DataForSEO account as well; FLI stops and raises an alert when the
+   account refuses for lack of funds or the limit.
 
 ## 8. Workers and scheduler
 

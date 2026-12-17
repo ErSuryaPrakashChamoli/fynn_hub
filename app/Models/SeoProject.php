@@ -71,6 +71,14 @@ class SeoProject extends Model
     }
 
     /**
+     * Whether its keywords are looked up daily by the rank-check provider.
+     */
+    public function checksRankings(): bool
+    {
+        return filled($this->rank_location) && filled($this->rank_language);
+    }
+
+    /**
      * @return HasMany<SeoKeyword, $this>
      */
     public function keywords(): HasMany

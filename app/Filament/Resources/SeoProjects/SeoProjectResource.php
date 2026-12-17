@@ -15,6 +15,7 @@ use App\Filament\Resources\SeoProjects\RelationManagers\KeywordsRelationManager;
 use App\Models\SeoProject;
 use App\Rules\SafeOutboundUrl;
 use App\Services\Platform\Entitlements;
+use App\Services\Seo\RankChecks;
 use App\Services\Seo\SeoRankingReport;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -116,6 +117,23 @@ class SeoProjectResource extends Resource
                         ViewEntry::make('speed')->hiddenLabel()->view('filament.infolists.seo-speed-checks'),
                     ])
                     ->collapsible(),
+                Section::make('Daily position checks')
+                    ->description('Each keyword looked up on Google once a day by the rank-check provider; competitors\' positions come from the same results.')
+                    ->schema([
+                        TextEntry::make('rank_location')
+                            ->label('Checked in')
+                            ->state(fn (SeoProject $record): ?string => $record->checksRankings() ? "{$record->rank_location} ({$record->rank_language})" : null)
+                            ->placeholder('Off: positions come from imports'),
+                        TextEntry::make('rank_checked_at')
+                            ->label('Last checked')
+                            ->state(fn (SeoProject $record): mixed => $record->keywords()->max('rank_checked_at'))
+                            ->since()
+                            ->placeholder('Not yet'),
+                        TextEntry::make('rank_last_error')->label('Last problem')->color('danger')->placeholder('None')->columnSpanFull(),
+                    ])
+                    ->columns(2)
+                    ->collapsible()
+                    ->visible(fn (SeoProject $record): bool => $record->checksRankings() || app(RankChecks::class)->isAvailable()),
                 Section::make('Search Console')
                     ->description('Google Search clicks and impressions from the project\'s Search Console property.')
                     ->schema([

@@ -30,6 +30,8 @@ class SeoKeyword extends Model
         return [
             'device' => SeoDevice::class,
             'is_active' => 'boolean',
+            'rank_task_posted_at' => 'datetime',
+            'rank_checked_at' => 'datetime',
         ];
     }
 

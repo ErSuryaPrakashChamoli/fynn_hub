@@ -119,6 +119,14 @@ class KeywordsRelationManager extends RelationManager
                     ->listWithLineBreaks()
                     ->visible(fn (): bool => $this->competitors() !== [])
                     ->toggleable(),
+                TextColumn::make('rank_last_error')
+                    ->label('Daily check')
+                    ->state(fn (SeoKeyword $record): ?string => $record->rank_last_error ?? ($record->rank_task_id === null ? null : 'Waiting for the result'))
+                    ->color(fn (SeoKeyword $record): string => filled($record->rank_last_error) ? 'danger' : 'gray')
+                    ->placeholder('—')
+                    ->wrap()
+                    ->toggleable()
+                    ->visible(fn (): bool => $this->getOwnerRecord() instanceof SeoProject && $this->getOwnerRecord()->checksRankings()),
                 TextColumn::make('url')->label('Ranking page')->state(fn (SeoKeyword $record): ?string => $this->row($record)['url'] ?? $record->target_url)->limit(50)->placeholder('—'),
             ])
             ->filters([

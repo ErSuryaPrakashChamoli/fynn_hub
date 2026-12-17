@@ -18,6 +18,7 @@ use App\Services\Lms\TenantLmsClient;
 use App\Services\Marketing\Sms\SmsGateway;
 use App\Services\Marketing\WhatsApp\WhatsAppGateway;
 use App\Services\Reputation\ListeningProvider;
+use App\Services\Seo\RankProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -63,6 +64,12 @@ class AppServiceProvider extends ServiceProvider
 
         if (is_string($listeningProvider) && is_subclass_of($listeningProvider, ListeningProvider::class)) {
             $this->app->bind(ListeningProvider::class, $listeningProvider);
+        }
+
+        $rankProvider = config('fynnhub.seo.rank_providers.'.config('fynnhub.seo.rank_provider'));
+
+        if (is_string($rankProvider) && is_subclass_of($rankProvider, RankProvider::class)) {
+            $this->app->bind(RankProvider::class, $rankProvider);
         }
     }
 

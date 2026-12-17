@@ -42,4 +42,12 @@ class SeoProjectFactory extends Factory
             'search_console_site' => $site ?? 'sc-domain:'.$attributes['domain'],
         ]);
     }
+
+    /**
+     * Its keywords are looked up daily by the rank-check provider.
+     */
+    public function checksRankings(string $location = 'India', string $language = 'en'): static
+    {
+        return $this->state(fn (): array => ['rank_location' => $location, 'rank_language' => $language]);
+    }
 }

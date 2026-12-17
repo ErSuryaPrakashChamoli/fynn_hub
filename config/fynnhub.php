@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Marketing\WhatsApp\CloudApiGateway;
+use App\Services\Seo\DataForSeoRankProvider;
 
 return [
 
@@ -375,6 +376,25 @@ return [
         'pagespeed_timeout_seconds' => 90,
         'speed_check_every_days' => 7,
         'max_competitors' => 10,
+        // Daily keyword positions from a rank-check provider (O-11). None
+        // until the owner chooses one; positions then come from imports
+        // only. Each check is paid: a keyword is checked at most once a
+        // day, and an organization's keywords up to `rank_daily_keywords`.
+        'rank_provider' => env('FLI_RANK_PROVIDER'),
+        'rank_providers' => [
+            'dataforseo' => DataForSeoRankProvider::class,
+        ],
+        'rank_daily_keywords' => (int) env('FLI_RANK_DAILY_KEYWORDS', 500),
+        // Results looked through for the site and its competitors.
+        'rank_depth' => (int) env('FLI_RANK_DEPTH', 100),
+        // A check the provider has not returned after these days is given up.
+        'rank_task_days' => 3,
+        'dataforseo' => [
+            'url' => env('FLI_DATAFORSEO_URL', 'https://api.dataforseo.com/v3'),
+            'login' => env('FLI_DATAFORSEO_LOGIN'),
+            'password' => env('FLI_DATAFORSEO_PASSWORD'),
+            'timeout_seconds' => 30,
+        ],
     ],
 
     /*

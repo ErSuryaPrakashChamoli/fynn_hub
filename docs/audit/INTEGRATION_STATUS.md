@@ -1,6 +1,6 @@
 # Integration Status — FLI (FynnHub)
 
-Last updated 2026-12-17 (M3-06). **No integration has yet run against a live
+Last updated 2026-12-17 (M3-05). **No integration has yet run against a live
 provider.** "Contract-tested" means automated tests against recorded or
 documented responses; it is not live verification. Live verification is
 recorded here only with the date, the environment and the evidence.
@@ -33,7 +33,8 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Meta Conversions API | Lead stages sent as CRM events for people who agreed, through the outbox; test events with the dataset's test code | Yes (requests in Meta's documented shape; documented error shape) | No | No | O-06 |
 | PageSpeed Insights (Core Web Vitals) | Yes | Yes (documented result shape; a recorded refusal without a key) | No sandbox exists | No | O-12 |
 | Google Business Profile (reviews, replies, posts) | Reviews read hourly from a location through a connected Google account (new reviews, reviews changed on Google, replies posted there), approved replies posted to Google, updates with a link and one photo posted to a location; the account's locations listed to choose from | Yes (requests and answers in Google's documented shapes; Google's standard error shape assumed) | No sandbox exists | No | O-13, O-08 |
-| SEO data provider | No (imports work) | — | — | No | O-11 |
+| Keyword rank checks (DataForSEO SERP API) | Daily positions of each project's keywords, the site's and its competitors', through the `RankProvider` contract and a DataForSEO adapter (standard queue: checks posted, then read back by task ID); off until the owner chooses and configures a provider; imports keep working | Yes (requests and answers in DataForSEO's documented shapes; the code of a check still running assumed, see below) | No (DataForSEO's sandbox not tried) | No | O-11 |
+| Other SEO data (search volume, backlinks) | Imports only | — | — | No | O-11 |
 | Social listening provider (hashtags, handles, competitors) | Tracked terms, matching, imports of any listening tool's export, the `ListeningProvider` contract and hourly fetching; no provider adapter yet | Yes (a test provider) | — | No | O-11 |
 | Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
 | Email bounces and complaints | Imports of any provider's export; no provider webhook yet | Yes (imports) | — | No | O-05 (webhook) |
@@ -124,6 +125,15 @@ confirmed when the account is opened. Owner items (O-xx) are in
 - **Evidence so far:** on 2026-12-17 a call without a key from the development machine (https://example.com/, mobile) was refused with HTTP 429 `RESOURCE_EXHAUSTED`, quota limit 0 for the shared keyless allowance. That reply is kept as a test fixture. The success path is tested against the response shape in Google's documentation only.
 - **Needed (O-12):** a free API key from a Google Cloud project with the PageSpeed Insights API enabled, set as `FLI_PAGESPEED_KEY`.
 - **Live verification:** run "Check speed" on one project with the key set and record the date, the environment and the score here.
+
+### Keyword rank checks (DataForSEO)
+
+- **In FLI since 2026-12-17 (M3-05):** the `RankProvider` contract, selected by `FLI_RANK_PROVIDER` from `fynnhub.seo.rank_providers`, and `DataForSeoRankProvider` for DataForSEO's Google Organic SERP API (v3, standard queue, HTTP Basic sign-in with the API login and API password): `POST /v3/serp/google/organic/task_post` with up to 100 checks a call (keyword, `location_name`, `language_code`, device, depth 100, the keyword's ID as `tag`; created tasks answer 20100), then `GET /v3/serp/google/organic/task_get/regular/{id}`. `RankChecks` and `fynnhub:seo-rankings` (hourly at 35 past, plans with SEO) first read back the finished checks, then send each active keyword of the projects where a member turned "Daily positions" on, at most once in the organisation's day and up to `FLI_RANK_DAILY_KEYWORDS` keywords an organisation a day, at the keyword's own location when it has one, else the project's. From a result FLI keeps the best organic position (`rank_group`; ads and other result types ignored, subdomains counted, "www." ignored) and page of the site and of each competitor, for the day the provider checked in the organisation's time zone, under the source `dataforseo` next to imported positions; a site not found is kept as not ranking. A refused sign-in, no funds, the spending limit, a busy or failing answer or no answer keeps the reason on the project, raises an alert and leaves the checks as they were; a check the provider refuses or cannot run keeps its reason on the keyword (shown in the keyword list) and is sent again the next day; one not returned within 3 days is given up. Calls are logged under "SEO data provider", without credentials.
+- **Assumed, to confirm with the account:** that `task_get` answers a check still running with task status 40601 or 40602 (DataForSEO lists these as "task handed" and "task in queue" without saying which endpoint returns them), and that a refused account comes back with DataForSEO's status code in the body (FLI also reads the HTTP status). The price per check is on DataForSEO's pricing page, which was not read.
+- **Missing in code:** search volume and backlinks from a provider (imports only).
+- **Sandbox:** DataForSEO documents a sandbox; not tried.
+- **Live verification:** with the account configured, turn "Daily positions" on for one project with a few keywords, run `php artisan fynnhub:seo-rankings`, run it again some minutes later, compare one keyword's position with a Google search from the same place, and record the date, the charge on the account and the positions here.
+- **Needed:** O-11 (the provider choice and an account with funds).
 
 ### Email
 

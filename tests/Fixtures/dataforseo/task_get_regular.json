@@ -1,0 +1,54 @@
+{
+    "version": "0.1.20261201",
+    "status_code": 20000,
+    "status_message": "Ok.",
+    "time": "0.0482 sec.",
+    "cost": 0,
+    "tasks_count": 1,
+    "tasks_error": 0,
+    "tasks": [
+        {
+            "id": "12170635-1535-0066-0000-5e2f1c3d7a01",
+            "status_code": 20000,
+            "status_message": "Ok.",
+            "time": "0.0302 sec.",
+            "cost": 0,
+            "result_count": 1,
+            "path": ["v3", "serp", "google", "organic", "task_get", "regular", "12170635-1535-0066-0000-5e2f1c3d7a01"],
+            "data": {
+                "api": "serp",
+                "function": "task_get",
+                "se": "google",
+                "se_type": "organic",
+                "keyword": "personal loan pune",
+                "location_name": "India",
+                "language_code": "en",
+                "device": "desktop",
+                "depth": 100,
+                "tag": "1"
+            },
+            "result": [
+                {
+                    "keyword": "personal loan pune",
+                    "type": "organic",
+                    "se_domain": "google.co.in",
+                    "location_code": 2356,
+                    "language_code": "en",
+                    "check_url": "https://www.google.co.in/search?q=personal%20loan%20pune&num=100&hl=en&gl=IN",
+                    "datetime": "2026-12-15 19:05:12 +00:00",
+                    "spell": null,
+                    "item_types": ["paid", "organic"],
+                    "se_results_count": 48200000,
+                    "items_count": 5,
+                    "items": [
+                        {"type": "paid", "rank_group": 1, "rank_absolute": 1, "domain": "www.acme-lending.example", "title": "Apply for a personal loan", "url": "https://www.acme-lending.example/apply"},
+                        {"type": "organic", "rank_group": 1, "rank_absolute": 2, "page": 1, "domain": "www.bright-finance.example", "title": "Personal Loan in Pune", "description": "Instant approval.", "url": "https://www.bright-finance.example/personal-loan/pune"},
+                        {"type": "organic", "rank_group": 2, "rank_absolute": 3, "page": 1, "domain": "loans.directory.example", "title": "Compare personal loans in Pune", "description": "All lenders.", "url": "https://loans.directory.example/pune"},
+                        {"type": "organic", "rank_group": 4, "rank_absolute": 5, "page": 1, "domain": "blog.acme-lending.example", "title": "Five loan tips", "description": "Tips.", "url": "https://blog.acme-lending.example/loan-tips"},
+                        {"type": "organic", "rank_group": 3, "rank_absolute": 4, "page": 1, "domain": "www.acme-lending.example", "title": "Personal loans in Pune | Acme Lending", "description": "Apply online.", "url": "https://www.acme-lending.example/personal-loan-pune"}
+                    ]
+                }
+            ]
+        }
+    ]
+}
