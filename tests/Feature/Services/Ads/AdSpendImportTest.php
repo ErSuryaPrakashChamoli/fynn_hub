@@ -60,31 +60,48 @@ it('recognises the columns of Meta, Google and LinkedIn exports', function (arra
     'Meta Ads Manager' => [['Reporting starts', 'Reporting ends', 'Campaign name', 'Campaign ID', 'Amount spent (INR)', 'Impressions', 'Link clicks', 'Results'], ['date' => 'Reporting starts', 'campaign_name' => 'Campaign name', 'campaign_id' => 'Campaign ID', 'spend' => 'Amount spent (INR)', 'impressions' => 'Impressions', 'clicks' => 'Link clicks', 'leads' => 'Results']],
     'Google Ads' => [['Day', 'Campaign', 'Campaign ID', 'Currency code', 'Cost', 'Impr.', 'Clicks', 'Conversions'], ['date' => 'Day', 'campaign_name' => 'Campaign', 'campaign_id' => 'Campaign ID', 'currency' => 'Currency code', 'spend' => 'Cost', 'impressions' => 'Impr.', 'clicks' => 'Clicks', 'leads' => 'Conversions']],
     'LinkedIn' => [['Start Date (in UTC)', 'Campaign Name', 'Campaign ID', 'Total Spent', 'Impressions', 'Clicks', 'Leads'], ['date' => 'Start Date (in UTC)', 'campaign_name' => 'Campaign Name', 'spend' => 'Total Spent', 'leads' => 'Leads']],
+    'Meta Ads Manager by ad' => [['Day', 'Campaign name', 'Ad set name', 'Ad set ID', 'Ad name', 'Ad ID', 'Amount spent (INR)'], ['campaign_name' => 'Campaign name', 'adset_name' => 'Ad set name', 'adset_id' => 'Ad set ID', 'ad_name' => 'Ad name', 'ad_id' => 'Ad ID']],
+    'Google Ads by ad group' => [['Day', 'Campaign', 'Ad group', 'Ad group ID', 'Cost'], ['campaign_name' => 'Campaign', 'adset_name' => 'Ad group', 'adset_id' => 'Ad group ID']],
 ]);
 
-it('imports daily spend per campaign, adding up rows of the same day and campaign', function () {
+it('imports daily spend per campaign, ad set and ad, adding up rows of the same day and ad', function () {
     $import = importSpend([
-        ['Reporting starts', 'Campaign name', 'Campaign ID', 'Ad name', 'Amount spent (INR)', 'Impressions', 'Link clicks', 'Results'],
-        ['', '', '', '', '5,500.00', '90000', '1800', '40'],
-        ['2026-12-01', 'Home loan leads', '120001', 'Ad A', '1,200.50', '20000', '400', '10'],
-        ['2026-12-01', 'Home loan leads', '120001', 'Ad B', '799.50', '10000', '200', '5'],
-        ['2026-12-02', 'Home loan leads', '120001', 'Ad A', '3,500', '60000', '1200', '25'],
+        ['Reporting starts', 'Campaign name', 'Campaign ID', 'Ad set name', 'Ad name', 'Placement', 'Amount spent (INR)', 'Impressions', 'Link clicks', 'Results'],
+        ['', '', '', '', '', '', '5,500.00', '90000', '1800', '40'],
+        ['2026-12-01', 'Home loan leads', '120001', 'Salaried 25-45', 'Ad A', 'Feed', '1,200.50', '20000', '400', '10'],
+        ['2026-12-01', 'Home loan leads', '120001', 'Salaried 25-45', 'Ad A', 'Stories', '99.50', '1000', '20', '1'],
+        ['2026-12-01', 'Home loan leads', '120001', 'Salaried 25-45', 'Ad B', 'Feed', '700', '9000', '180', '4'],
+        ['2026-12-02', 'Home loan leads', '120001', 'Salaried 25-45', 'Ad A', 'Feed', '3,500', '60000', '1200', '25'],
     ]);
 
     expect($import)
         ->status->toBe(ImportStatus::Completed)
-        ->total_rows->toBe(4)
-        ->imported_rows->toBe(3)
+        ->total_rows->toBe(5)
+        ->imported_rows->toBe(4)
         ->failed_rows->toBe(1)
         ->errors->toBe([['row' => 2, 'message' => 'No campaign ID or name (a totals row?).']])
         ->date_from->toDateString()->toBe('2026-12-01')
         ->date_until->toDateString()->toBe('2026-12-02');
 
-    expect(AdSpendSnapshot::query()->orderBy('date')->get()->map(fn (AdSpendSnapshot $snapshot): array => [$snapshot->date->toDateString(), $snapshot->campaign_key, $snapshot->spend, $snapshot->impressions, $snapshot->clicks, $snapshot->reported_leads, $snapshot->source])->all())
+    expect(AdSpendSnapshot::query()->orderBy('date')->orderBy('ad_key')->get()->map(fn (AdSpendSnapshot $snapshot): array => [$snapshot->date->toDateString(), $snapshot->campaign_key, $snapshot->adset_key, $snapshot->ad_key, $snapshot->ad_name, $snapshot->spend, $snapshot->impressions, $snapshot->clicks, $snapshot->reported_leads, $snapshot->source])->all())
         ->toBe([
-            ['2026-12-01', '120001', '2000.00', 30000, 600, 15, AdDataSource::Import],
-            ['2026-12-02', '120001', '3500.00', 60000, 1200, 25, AdDataSource::Import],
+            ['2026-12-01', '120001', 'name:salaried 25-45', 'name:ad a', 'Ad A', '1300.00', 21000, 420, 11, AdDataSource::Import],
+            ['2026-12-01', '120001', 'name:salaried 25-45', 'name:ad b', 'Ad B', '700.00', 9000, 180, 4, AdDataSource::Import],
+            ['2026-12-02', '120001', 'name:salaried 25-45', 'name:ad a', 'Ad A', '3500.00', 60000, 1200, 25, AdDataSource::Import],
         ]);
+});
+
+it('replaces a whole campaign day when the next file is more or less detailed', function () {
+    importSpend([['Day', 'Campaign', 'Cost'], ['2026-12-01', 'Brand search', '1000'], ['2026-12-01', 'Generic search', '400']]);
+    importSpend([['Day', 'Campaign', 'Ad group', 'Cost'], ['2026-12-01', 'Brand search', 'Exact', '700'], ['2026-12-01', 'Brand search', 'Phrase', '350']]);
+
+    expect(AdSpendSnapshot::query()->orderBy('campaign_key')->orderBy('adset_key')->get()->map(fn (AdSpendSnapshot $snapshot): array => [$snapshot->campaign_key, $snapshot->adset_key, $snapshot->spend])->all())
+        ->toBe([['name:brand search', 'name:exact', '700.00'], ['name:brand search', 'name:phrase', '350.00'], ['name:generic search', '', '400.00']]);
+
+    importSpend([['Day', 'Campaign', 'Cost'], ['2026-12-01', 'Brand search', '1060']]);
+
+    expect(AdSpendSnapshot::query()->where('campaign_key', 'name:brand search')->get()->map(fn (AdSpendSnapshot $snapshot): array => [$snapshot->adset_key, $snapshot->spend])->all())
+        ->toBe([['', '1060.00']]);
 });
 
 it('replaces a day and campaign imported again instead of counting its spend twice', function () {

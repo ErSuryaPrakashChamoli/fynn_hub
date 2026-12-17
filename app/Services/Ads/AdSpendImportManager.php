@@ -13,17 +13,17 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Imports\SpreadsheetReader;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Imports daily campaign spend exported from an ad platform. Rows of the
- * same day and campaign are added up (exports by ad set or ad), then each
- * day and campaign replaces what was stored for it, so importing an
- * overlapping or corrected export never counts spend twice.
+ * Imports daily spend exported from an ad platform, per campaign or, when
+ * the export has those columns, per ad set and ad. Rows of the same day and
+ * campaign, ad set and ad are added up, then each campaign day in the file
+ * replaces what was stored for it, so importing an overlapping or corrected
+ * export never counts spend twice.
  */
 class AdSpendImportManager
 {
@@ -32,7 +32,7 @@ class AdSpendImportManager
      */
     public const int MaxErrors = 100;
 
-    public function __construct(private SpreadsheetReader $reader, private AuditLogger $audit) {}
+    public function __construct(private SpreadsheetReader $reader, private AuditLogger $audit, private AdSpendWriter $writer) {}
 
     /**
      * Register a stored upload: readable, not imported into this account
@@ -176,7 +176,7 @@ class AdSpendImportManager
                     continue;
                 }
 
-                $key = $figures['date'].'|'.$figures['campaign_key'];
+                $key = implode('|', [$figures['date'], $figures['campaign_key'], $figures['adset_key'], $figures['ad_key']]);
                 $totals[$key] = isset($totals[$key]) ? $this->add($totals[$key], $figures) : $figures;
             }
         } catch (Throwable $exception) {
@@ -186,26 +186,7 @@ class AdSpendImportManager
             return;
         }
 
-        DB::transaction(function () use ($import, $account, $totals): void {
-            foreach ($totals as $figures) {
-                AdSpendSnapshot::query()->updateOrCreate(
-                    ['ad_account_id' => $account->getKey(), 'date' => CarbonImmutable::parse($figures['date']), 'campaign_key' => $figures['campaign_key']],
-                    [
-                        'workspace_id' => $account->workspace_id,
-                        'campaign_id' => $figures['campaign_id'],
-                        'campaign_name' => $figures['campaign_name'],
-                        'spend' => round($figures['spend'], 2),
-                        'impressions' => $figures['impressions'],
-                        'clicks' => $figures['clicks'],
-                        'reported_leads' => $figures['leads'],
-                        'currency' => $account->currency,
-                        'source' => AdDataSource::Import,
-                        'ad_spend_import_id' => $import->getKey(),
-                        'fetched_at' => now(),
-                    ],
-                );
-            }
-        });
+        $campaignDays = $this->writer->replace($account, array_values($totals), AdDataSource::Import, $import->getKey());
 
         $dates = array_column($totals, 'date');
         $import->forceFill([
@@ -219,8 +200,8 @@ class AdSpendImportManager
             'completed_at' => now(),
         ])->save();
 
-        $this->audit->log('ad_spend_import.completed', "Spend file \"{$import->file_name}\" imported: ".count($totals)." campaign days, {$failed} rows not imported", $import, [
-            'campaign_days' => count($totals),
+        $this->audit->log('ad_spend_import.completed', "Spend file \"{$import->file_name}\" imported: {$campaignDays} campaign days, {$failed} rows not imported", $import, [
+            'campaign_days' => $campaignDays,
             'failed_rows' => $failed,
         ]);
     }
@@ -236,7 +217,7 @@ class AdSpendImportManager
      *
      * @param  array<string, string>  $row
      * @param  array<string, string>  $map
-     * @return array{date: string, campaign_key: string, campaign_id: ?string, campaign_name: ?string, spend: float, impressions: int, clicks: int, leads: int}
+     * @return array{date: string, campaign_key: string, campaign_id: ?string, campaign_name: ?string, adset_key: string, adset_name: ?string, ad_key: string, ad_name: ?string, spend: float, impressions: int, clicks: int, leads: int}
      *
      * @throws ValidationException
      */
@@ -274,11 +255,18 @@ class AdSpendImportManager
             throw ValidationException::withMessages(['spend' => "\"{$value('spend')}\" is not an amount spent."]);
         }
 
+        $adsetName = $value('adset_name') === '' ? null : mb_substr($value('adset_name'), 0, 255);
+        $adName = $value('ad_name') === '' ? null : mb_substr($value('ad_name'), 0, 255);
+
         return [
             'date' => $date->toDateString(),
             'campaign_key' => $key,
             'campaign_id' => $campaignId,
             'campaign_name' => $campaignName,
+            'adset_key' => AdSpendSnapshot::campaignKey($value('adset_id'), $adsetName) ?? '',
+            'adset_name' => $adsetName,
+            'ad_key' => AdSpendSnapshot::campaignKey($value('ad_id'), $adName) ?? '',
+            'ad_name' => $adName,
             'spend' => $spend,
             'impressions' => self::count($value('impressions')),
             'clicks' => self::count($value('clicks')),
@@ -374,7 +362,9 @@ class AdSpendImportManager
             $total[$metric] += $figures[$metric];
         }
 
-        $total['campaign_name'] ??= $figures['campaign_name'];
+        foreach (['campaign_name', 'adset_name', 'ad_name'] as $name) {
+            $total[$name] ??= $figures[$name];
+        }
 
         return $total;
     }

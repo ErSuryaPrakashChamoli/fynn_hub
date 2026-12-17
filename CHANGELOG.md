@@ -12,6 +12,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 - "Check installation" on a website: fetches a page of its domain through the outbound guard and records whether the FLI tag with this site's key is there, with the address and time of the check (P8-05).
 - Workflows started by the agency's work: content approved, a review received (optionally by sentiment), a client request or invoice past its due date. They wait and notify team members who may see that work, and end as soon as the reason has passed, such as the invoice being paid (P9-04).
 - TikTok, Threads and Pinterest accounts, posted by hand within their limits; a title, hashtags and a cover image per account; "Move" for a post not yet sent (still sent once); "Schedule selected" to schedule several approved items one after another, all or none (P5-08).
+- Cross-channel campaigns: one campaign of a client made of ad campaigns, ad sets and ads (each with an optional budget), UTM campaign values, message campaigns, creator campaigns and content. It shows cost against budget, leads and qualified leads, loans the LMS reports as disbursed, their value, ROAS on ad spend, and figures per part and per ad; nothing is counted twice, and other currencies are kept apart. Spend imports and the Meta sync now keep ad set and ad detail, and a re-import replaces whole campaign days (P6-03, P6-01).
 
 ### 2026-12-17 — Milestone M2, core commercial features
 

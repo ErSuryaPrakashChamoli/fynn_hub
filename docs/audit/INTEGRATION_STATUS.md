@@ -56,7 +56,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### Meta (leads, publishing, insights, ads, conversions)
 
-- **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; engagement for the last 30 days; Marketing API spend sync.
+- **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; engagement for the last 30 days; Marketing API spend sync per ad, with its ad set and campaign (since 2026-12-17; tested against faked Graph responses only).
 - **Missing in code:** Conversions API forwarding (M3-09); insights shown in the panel (M3-01).
 - **Needed (O-06):** Meta app, business verification, App Review of the permissions each feature uses; a Conversions API token per pixel.
 - **Sandbox:** development-mode app with test pages; Lead Ads Testing Tool; Conversions API Test Events.

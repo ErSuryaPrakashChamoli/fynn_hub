@@ -7,7 +7,8 @@ use Illuminate\Support\Str;
 /**
  * The figures a spend export's columns can be mapped to, with the header
  * names Meta Ads Manager, Google Ads, LinkedIn Campaign Manager and
- * Microsoft Advertising use for them.
+ * Microsoft Advertising use for them. Ad set and ad columns are optional:
+ * an export by ad set or ad keeps that detail.
  */
 final class AdSpendFields
 {
@@ -20,6 +21,10 @@ final class AdSpendFields
         'date' => ['Day', ['day', 'date', 'reporting starts', 'start date', 'start date in utc', 'date start', 'time period', 'gregorian date'], []],
         'campaign_id' => ['Campaign ID', ['campaign id', 'campaignid'], []],
         'campaign_name' => ['Campaign name', ['campaign name', 'campaign'], []],
+        'adset_id' => ['Ad set ID', ['ad set id', 'adset id', 'ad group id', 'adgroupid'], []],
+        'adset_name' => ['Ad set name', ['ad set name', 'adset name', 'ad set', 'ad group', 'ad group name'], []],
+        'ad_id' => ['Ad ID', ['ad id', 'adid'], []],
+        'ad_name' => ['Ad name', ['ad name', 'ad'], []],
         'spend' => ['Spend', ['spend', 'cost', 'amount spent', 'total spent', 'spent'], ['amount spent', 'cost ', 'spend ', 'total spent']],
         'impressions' => ['Impressions', ['impressions', 'impr'], []],
         'clicks' => ['Clicks', ['clicks', 'link clicks', 'clicks all'], []],

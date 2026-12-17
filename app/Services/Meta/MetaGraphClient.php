@@ -117,16 +117,17 @@ class MetaGraphClient
     }
 
     /**
-     * Daily campaign figures of an ad account (needs ads_read), one page of
-     * at most 500 rows; pass the previous page's `after` cursor for more.
+     * Daily figures per ad of an ad account, with each ad's ad set and
+     * campaign (needs ads_read), one page of at most 500 rows; pass the
+     * previous page's `after` cursor for more.
      */
     public function adInsights(string $adAccountId, string $since, string $until, string $token, ?string $after = null): RemoteResponse
     {
         return $this->request('GET', $adAccountId.'/insights', array_filter([
-            'level' => 'campaign',
+            'level' => 'ad',
             'time_increment' => 1,
             'time_range' => json_encode(['since' => $since, 'until' => $until]),
-            'fields' => 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start',
+            'fields' => 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions,account_currency,date_start',
             'limit' => 500,
             'after' => $after,
         ], fn (mixed $value): bool => $value !== null), $token, 'ad_insights');
