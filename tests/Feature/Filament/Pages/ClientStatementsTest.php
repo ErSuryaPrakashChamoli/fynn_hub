@@ -37,3 +37,18 @@ it('opens statements only to members who see finance, on plans with finance', fu
     $this->actingAs(User::factory()->role(UserRole::Owner)->create());
     $this->get(route('filament.admin.pages.client-statements'))->assertForbidden();
 });
+
+it('opens on the client and currency a link names', function () {
+    $this->actingAs(User::factory()->role(UserRole::Owner)->create());
+    $other = Workspace::factory()->create(['name' => 'Zeta Loans']);
+
+    Livewire::withQueryParams(['client' => $other->id, 'currency' => 'USD'])
+        ->test(ClientStatements::class)
+        ->assertSet('filters.workspace_id', $other->id)
+        ->assertSet('filters.currency', 'USD');
+
+    Livewire::withQueryParams(['client' => 999_999, 'currency' => 'XYZ'])
+        ->test(ClientStatements::class)
+        ->assertSet('filters.currency', 'INR')
+        ->assertNotSet('filters.workspace_id', 999_999);
+});

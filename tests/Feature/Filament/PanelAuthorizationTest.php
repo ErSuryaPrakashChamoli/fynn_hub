@@ -64,6 +64,7 @@ dataset('panel pages', [
     'metric definitions' => ['filament.admin.pages.metric-definitions', Permission::ViewReports],
     'scheduled reports' => ['filament.admin.resources.report-schedules.index', [Permission::ExportReports, Permission::ViewClients]],
     'clients overview' => ['filament.admin.pages.clients-overview', Permission::ViewReports],
+    'agency overview' => ['filament.admin.pages.agency-overview', [Permission::ViewReports, Permission::ViewClients]],
     'lead routing' => ['filament.admin.pages.lead-routing', Permission::ViewDeliveries],
     'campaigns and workflows' => ['filament.admin.pages.marketing-performance', Permission::ViewMarketing],
     'billing settings' => ['filament.admin.pages.billing-settings', Permission::ManageFinance],

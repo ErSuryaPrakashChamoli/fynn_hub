@@ -56,12 +56,15 @@ class ClientStatements extends Page
     public function mount(): void
     {
         $today = CarbonImmutable::today(TenantContext::timezone());
+        $clients = self::clientOptions();
+        $client = request()->integer('client');
+        $currency = request()->string('currency')->toString();
 
         $this->form->fill([
-            'workspace_id' => array_key_first(self::clientOptions()),
+            'workspace_id' => array_key_exists($client, $clients) ? $client : array_key_first($clients),
             'from' => $today->subMonths(2)->startOfMonth()->toDateString(),
             'to' => $today->toDateString(),
-            'currency' => BillingProfile::for(TenantContext::organization())->currency,
+            'currency' => array_key_exists($currency, InvoiceResource::Currencies) ? $currency : BillingProfile::for(TenantContext::organization())->currency,
         ]);
     }
 
