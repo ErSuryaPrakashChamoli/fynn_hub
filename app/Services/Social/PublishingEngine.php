@@ -58,6 +58,7 @@ class PublishingEngine
             $claimed = Publication::query()
                 ->whereKey($id)
                 ->where('status', PublicationStatus::Scheduled)
+                ->where('scheduled_for', '<=', now())
                 ->update([
                     'status' => PublicationStatus::Publishing,
                     'attempts' => DB::raw('attempts + 1'),

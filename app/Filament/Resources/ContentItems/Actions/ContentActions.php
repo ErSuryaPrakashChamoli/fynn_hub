@@ -8,6 +8,7 @@ use App\Enums\Permission;
 use App\Enums\PublicationStatus;
 use App\Enums\ReviewDecision;
 use App\Enums\SocialAccountStatus;
+use App\Enums\SocialPlatform;
 use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
 use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Support\DomainRules;
@@ -22,13 +23,17 @@ use App\Services\Platform\Entitlements;
 use App\Services\Social\PublicationScheduler;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -248,17 +253,33 @@ class ContentActions
                             ->timezone(PublicationResource::timezone())
                             ->seconds(false)
                             ->required(),
+                        TextInput::make('title')
+                            ->label('Title')
+                            ->placeholder('Empty: the content\'s title')
+                            ->maxLength(200)
+                            ->visible(fn (Get $get): bool => self::platformOf($get('social_account_id'))?->limits()['title_limit'] !== null)
+                            ->columnSpanFull(),
                         Textarea::make('body')
                             ->label('Adapted copy')
                             ->placeholder('Empty: the approved copy')
                             ->rows(3)
                             ->maxLength(20000)
                             ->columnSpanFull(),
+                        TagsInput::make('hashtags')
+                            ->label('Hashtags')
+                            ->placeholder('Add a hashtag')
+                            ->helperText('Added on their own line at the end of the copy.')
+                            ->columnSpanFull(),
                         Select::make('asset_ids')
                             ->label('Adapted assets')
                             ->placeholder('Empty: the approved assets')
                             ->multiple()
                             ->options(fn (): array => self::assetOptions($record)),
+                        Select::make('cover_asset_id')
+                            ->label('Cover image')
+                            ->placeholder('The platform\'s choice')
+                            ->options(fn (): array => self::assetOptions($record, imagesOnly: true))
+                            ->visible(fn (Get $get): bool => self::platformOf($get('social_account_id'))?->limits()['supports_cover'] === true),
                         TextInput::make('link_url')->label('Link')->url()->maxLength(500),
                     ])
                     ->columns(2)
@@ -280,6 +301,54 @@ class ContentActions
 
                 Notification::make()->title($count === 1 ? '1 post scheduled' : "{$count} posts scheduled")->success()->send();
             });
+    }
+
+    /**
+     * Schedules several approved items of one client to the same accounts,
+     * one after the other, with their approved copy; all or none.
+     */
+    public static function scheduleSelected(): BulkAction
+    {
+        return BulkAction::make('scheduleSelected')
+            ->label('Schedule selected')
+            ->icon(Heroicon::OutlinedCalendarDays)
+            ->visible(fn (): bool => Auth::user()?->hasPermission(Permission::ManageSocial) === true && app(Entitlements::class)->allows(Feature::SocialPublishing))
+            ->modalDescription(fn (): string => 'Times are in '.PublicationResource::timezone().'. Each item goes out with its approved copy, in order of its planned date: the first at the time chosen, each next one after the gap.')
+            ->schema([
+                Select::make('social_account_ids')
+                    ->label('Accounts')
+                    ->helperText('Accounts of the client whose content is selected.')
+                    ->multiple()
+                    ->required()
+                    ->options(fn (): array => self::clientAccountOptions()),
+                DateTimePicker::make('first_at')
+                    ->label('First post at')
+                    ->timezone(PublicationResource::timezone())
+                    ->seconds(false)
+                    ->required(),
+                TextInput::make('gap_hours')->label('Hours between posts')->numeric()->minValue(0)->maxValue(744)->default(24)->required(),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $count = DomainRules::attempt(function () use ($records, $data): int {
+                    if ($records->pluck('workspace_id')->unique()->count() !== 1) {
+                        throw ValidationException::withMessages(['content' => 'Choose content of one client.']);
+                    }
+
+                    $ids = array_map(intval(...), (array) ($data['social_account_ids'] ?? []));
+                    $accounts = SocialAccount::query()->where('workspace_id', $records->first()->workspace_id)->whereKey($ids)->orderBy('name')->get();
+
+                    if ($ids === [] || $accounts->count() !== count(array_unique($ids))) {
+                        throw ValidationException::withMessages(['social_account_ids' => 'Choose accounts of this client.']);
+                    }
+
+                    $items = $records->sortBy(fn (ContentItem $item): string => ($item->planned_publish_on?->format('Y-m-d') ?? '9999-12-31').sprintf('%012d', $item->getKey()))->values();
+
+                    return app(PublicationScheduler::class)->scheduleMany($items, $accounts, Carbon::parse($data['first_at']), (int) round((float) $data['gap_hours'] * 60), self::user());
+                });
+
+                Notification::make()->title($count === 1 ? '1 post scheduled' : "{$count} posts scheduled")->success()->send();
+            })
+            ->deselectRecordsAfterCompletion();
     }
 
     public static function archive(): Action
@@ -345,9 +414,37 @@ class ContentActions
     /**
      * @return array<int, string>
      */
-    private static function assetOptions(ContentItem $record): array
+    private static function assetOptions(ContentItem $record, bool $imagesOnly = false): array
     {
-        return Asset::query()->where('workspace_id', $record->workspace_id)->usable()->orderBy('title')->pluck('title', 'id')->all();
+        return Asset::query()
+            ->where('workspace_id', $record->workspace_id)
+            ->usable()
+            ->when($imagesOnly, fn ($query) => $query->whereHas('currentVersion', fn ($query) => $query->where('mime_type', 'like', 'image/%')))
+            ->orderBy('title')
+            ->pluck('title', 'id')
+            ->all();
+    }
+
+    /**
+     * Active accounts of the clients the member can see, with the client's name.
+     *
+     * @return array<int, string>
+     */
+    private static function clientAccountOptions(): array
+    {
+        return SocialAccount::query()
+            ->with('workspace')
+            ->where('status', SocialAccountStatus::Active)
+            ->orderBy('workspace_id')
+            ->orderBy('name')
+            ->get()
+            ->mapWithKeys(fn (SocialAccount $account): array => [$account->getKey() => "{$account->workspace?->name} · {$account->name} · {$account->platform->getLabel()}"])
+            ->all();
+    }
+
+    private static function platformOf(mixed $accountId): ?SocialPlatform
+    {
+        return filled($accountId) ? SocialAccount::query()->whereKey($accountId)->value('platform') : null;
     }
 
     private static function run(callable $operation, string $title): void

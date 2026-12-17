@@ -16,6 +16,9 @@ enum ContentPlatform: string implements HasLabel
     case X = 'x';
     case YouTube = 'youtube';
     case GoogleBusiness = 'google_business';
+    case TikTok = 'tiktok';
+    case Threads = 'threads';
+    case Pinterest = 'pinterest';
     case Website = 'website';
     case Email = 'email';
     case WhatsApp = 'whatsapp';
@@ -27,6 +30,7 @@ enum ContentPlatform: string implements HasLabel
             self::X => 'X (Twitter)',
             self::YouTube => 'YouTube',
             self::GoogleBusiness => 'Google Business Profile',
+            self::TikTok => 'TikTok',
             self::WhatsApp => 'WhatsApp',
             default => $this->name,
         };

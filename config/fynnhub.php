@@ -317,13 +317,23 @@ return [
         'retry_minutes' => [2, 10],
         'media_link_minutes' => 60,
         'ffprobe' => env('FLI_FFPROBE_PATH'),
+        /*
+         * Each platform's rules for a post. TikTok, Threads and Pinterest are
+         * posted by hand for now; their figures are conservative defaults
+         * (TikTok's video length and daily posts vary by account, and
+         * Pinterest's description and Threads' carousel limits differ
+         * between sources): check them before relying on them.
+         */
         'platforms' => [
             'facebook' => ['caption_limit' => 63206, 'max_images' => 10, 'max_video_seconds' => 14400],
-            'instagram' => ['caption_limit' => 2200, 'requires_media' => true, 'max_images' => 10, 'max_video_seconds' => 900, 'daily_limit' => 50],
+            'instagram' => ['caption_limit' => 2200, 'requires_media' => true, 'max_images' => 10, 'max_video_seconds' => 900, 'daily_limit' => 50, 'max_hashtags' => 30, 'supports_cover' => true],
             'linkedin' => ['caption_limit' => 3000, 'max_images' => 9, 'max_video_seconds' => 600],
             'x' => ['caption_limit' => 280, 'max_images' => 4, 'max_video_seconds' => 140],
-            'youtube' => ['caption_limit' => 5000, 'requires_media' => true, 'requires_video' => true, 'max_images' => 0, 'max_video_seconds' => 43200],
+            'youtube' => ['caption_limit' => 5000, 'requires_media' => true, 'requires_video' => true, 'max_images' => 0, 'max_video_seconds' => 43200, 'title_limit' => 100, 'requires_title' => true, 'max_hashtags' => 60, 'supports_cover' => true],
             'google_business' => ['caption_limit' => 1500, 'max_images' => 1, 'max_video_seconds' => 30],
+            'tiktok' => ['caption_limit' => 2200, 'requires_media' => true, 'max_images' => 35, 'max_video_seconds' => 600, 'title_limit' => 90, 'supports_cover' => true],
+            'threads' => ['caption_limit' => 500, 'max_images' => 10, 'max_video_seconds' => 300, 'daily_limit' => 250, 'max_hashtags' => 1],
+            'pinterest' => ['caption_limit' => 500, 'requires_media' => true, 'max_images' => 5, 'max_video_seconds' => 900, 'title_limit' => 100, 'supports_cover' => true],
         ],
     ],
 

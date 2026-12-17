@@ -11,6 +11,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 - Conversion rate for each landing page and traffic source on Website analytics: the sessions that sent a form, counted once per session (P8-04).
 - "Check installation" on a website: fetches a page of its domain through the outbound guard and records whether the FLI tag with this site's key is there, with the address and time of the check (P8-05).
 - Workflows started by the agency's work: content approved, a review received (optionally by sentiment), a client request or invoice past its due date. They wait and notify team members who may see that work, and end as soon as the reason has passed, such as the invoice being paid (P9-04).
+- TikTok, Threads and Pinterest accounts, posted by hand within their limits; a title, hashtags and a cover image per account; "Move" for a post not yet sent (still sent once); "Schedule selected" to schedule several approved items one after another, all or none (P5-08).
 
 ### 2026-12-17 — Milestone M2, core commercial features
 

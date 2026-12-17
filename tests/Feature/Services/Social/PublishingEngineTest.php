@@ -22,8 +22,10 @@ use App\Notifications\ContentNotification;
 use App\Services\Platform\WorkspaceManager;
 use App\Services\Social\PublishingEngine;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -84,6 +86,22 @@ it('claims each due post once and queues it', function () {
     expect($due->map->fresh()->pluck('status')->all())->toBe([PublicationStatus::Publishing, PublicationStatus::Publishing])
         ->and($due->first()->fresh()->attempts)->toBe(1)
         ->and($later->fresh()->status)->toBe(PublicationStatus::Scheduled);
+});
+
+it('does not send a post moved to a later time after it was found due', function () {
+    Queue::fake();
+    $post = Publication::factory()->create(['scheduled_for' => now()->subMinute()]);
+    $moved = false;
+    DB::listen(function (QueryExecuted $query) use ($post, &$moved): void {
+        if (! $moved && str_starts_with($query->sql, 'select') && str_contains($query->sql, '"publications"') && str_contains($query->sql, '"scheduled_for" <=')) {
+            $moved = true;
+            DB::table('publications')->where('id', $post->id)->update(['scheduled_for' => now()->addHour()]);
+        }
+    });
+
+    expect($this->engine->dispatchDue())->toBe(0)
+        ->and($post->fresh()->status)->toBe(PublicationStatus::Scheduled);
+    Queue::assertNothingPushed();
 });
 
 it('queues due posts from the command only for organizations whose plan includes social publishing', function () {

@@ -60,11 +60,23 @@ it('connects an Instagram account through the client\'s Meta Page and warns when
         ->status->toBe(SocialAccountStatus::NeedsAttention);
 });
 
-it('offers automatic posting only for Facebook and Instagram', function () {
+it('offers automatic posting only for Facebook and Instagram', function (string $platform) {
     Livewire::actingAs($this->manager)
         ->test(CreateSocialAccount::class)
-        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'linkedin'])
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => $platform])
         ->assertFormFieldExists('publisher', fn ($field): bool => array_keys($field->getOptions()) === ['manual']);
+})->with(['linkedin', 'tiktok', 'threads', 'pinterest']);
+
+it('adds a TikTok account posted by hand', function () {
+    Livewire::actingAs($this->manager)
+        ->test(CreateSocialAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'tiktok', 'publisher' => 'manual', 'name' => 'Acme TikTok', 'handle' => 'acme'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(SocialAccount::query()->sole())
+        ->platform->toBe(SocialPlatform::TikTok)
+        ->publisher->toBe(PublisherKind::Manual);
 });
 
 it('keeps the platform and client of an account fixed when editing it', function () {

@@ -6,9 +6,12 @@ use App\Enums\PublicationStatus;
 use App\Enums\SocialAccountStatus;
 use App\Enums\SocialPlatform;
 use App\Enums\UserRole;
+use App\Filament\Resources\ContentItems\Pages\ListContentItems;
 use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
 use App\Filament\Resources\ContentItems\RelationManagers\PublicationsRelationManager;
 use App\Filament\Resources\Publications\Pages\ListPublications;
+use App\Models\Asset;
+use App\Models\AssetVersion;
 use App\Models\ContentItem;
 use App\Models\Publication;
 use App\Models\SocialAccount;
@@ -138,4 +141,73 @@ it('lists a content item\'s posts on it', function () {
         ->test(PublicationsRelationManager::class, ['ownerRecord' => $this->item, 'pageClass' => ViewContentItem::class])
         ->assertCanSeeTableRecords([$post])
         ->assertCanNotSeeTableRecords([$otherPost]);
+});
+
+it('moves a post that has not gone out to the time entered in the organization\'s timezone', function () {
+    $scheduled = Publication::factory()->create(['content_item_id' => $this->item->id, 'workspace_id' => $this->workspace->id, 'social_account_id' => $this->linkedIn->id, 'status' => PublicationStatus::Scheduled, 'scheduled_for' => now()->addDay()]);
+    $awaiting = Publication::factory()->create(['content_item_id' => $this->item->id, 'workspace_id' => $this->workspace->id, 'social_account_id' => $this->x->id, 'status' => PublicationStatus::AwaitingConfirmation]);
+    $day = now()->addDays(4)->format('Y-m-d');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListPublications::class)
+        ->assertActionHidden(TestAction::make('reschedulePublication')->table($awaiting))
+        ->callAction(TestAction::make('reschedulePublication')->table($scheduled), ['scheduled_for' => "{$day} 18:30"])
+        ->assertNotified('Moved');
+
+    expect($scheduled->fresh()->scheduled_for->utc()->format('Y-m-d H:i'))->toBe("{$day} 13:00");
+});
+
+it('schedules several approved items of a client one after another from the content list', function () {
+    $second = ContentItem::factory()->stage(ContentStage::Approved)->create(['workspace_id' => $this->workspace->id, 'current_version' => 1, 'body' => 'Second post', 'planned_publish_on' => now()->addDays(2)]);
+    $this->item->update(['planned_publish_on' => now()->addDay()]);
+    $day = now()->addDays(3)->format('Y-m-d');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListContentItems::class)
+        ->filterTable('stage', [ContentStage::Approved->value])
+        ->selectTableRecords([$second->id, $this->item->id])
+        ->assertActionVisible(TestAction::make('scheduleSelected')->table()->bulk())
+        ->callAction(TestAction::make('scheduleSelected')->table()->bulk(), ['social_account_ids' => [$this->linkedIn->id], 'first_at' => "{$day} 10:00", 'gap_hours' => 24])
+        ->assertHasNoFormErrors()
+        ->assertNotified('2 posts scheduled');
+
+    expect(Publication::query()->orderBy('scheduled_for')->get()->map(fn (Publication $post): array => [$post->content_item_id, $post->scheduled_for->utc()->format('Y-m-d H:i')])->all())
+        ->toBe([
+            [$this->item->id, "{$day} 04:30"],
+            [$second->id, Carbon::parse("{$day} 04:30")->addDay()->format('Y-m-d H:i')],
+        ]);
+});
+
+it('schedules nothing from the content list for content of several clients', function () {
+    $elsewhere = ContentItem::factory()->stage(ContentStage::Approved)->create(['current_version' => 1, 'body' => 'Another client']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ListContentItems::class)
+        ->filterTable('stage', [ContentStage::Approved->value])
+        ->selectTableRecords([$this->item->id, $elsewhere->id])
+        ->callAction(TestAction::make('scheduleSelected')->table()->bulk(), ['social_account_ids' => [$this->linkedIn->id], 'first_at' => now()->addDay()->format('Y-m-d').' 10:00', 'gap_hours' => 1])
+        ->assertNotified('Not saved');
+
+    expect(Publication::query()->count())->toBe(0);
+});
+
+it('adapts the title, hashtags and cover of a post per account', function () {
+    Repeater::fake();
+    $youtube = SocialAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => SocialPlatform::YouTube, 'name' => 'Acme YouTube']);
+    $video = Asset::factory()->create(['workspace_id' => $this->workspace->id]);
+    $video->forceFill(['current_version_id' => AssetVersion::factory()->create(['asset_id' => $video->id, 'mime_type' => 'video/mp4', 'duration_ms' => 30_000])->id])->save();
+    $cover = Asset::factory()->withVersion()->create(['workspace_id' => $this->workspace->id]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewContentItem::class, ['record' => $this->item->getRouteKey()])
+        ->callAction('schedule', data: ['targets' => [
+            ['social_account_id' => $youtube->id, 'scheduled_for' => now()->addDays(3)->format('Y-m-d').' 10:00', 'title' => 'Rates fall again', 'body' => null, 'hashtags' => ['HomeLoan'], 'asset_ids' => [$video->id], 'cover_asset_id' => $cover->id, 'link_url' => null],
+        ]])
+        ->assertHasNoFormErrors()
+        ->assertNotified('1 post scheduled');
+
+    expect(Publication::query()->sole()->payload)
+        ->title->toBe('Rates fall again')
+        ->text->toBe("Home loan rates from 8.35%\n\n#HomeLoan")
+        ->cover_asset_id->toBe($cover->id);
 });

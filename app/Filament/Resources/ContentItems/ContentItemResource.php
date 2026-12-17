@@ -9,6 +9,7 @@ use App\Enums\DeliverableStatus;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\ContentItems\Actions\ContentActions;
 use App\Filament\Resources\ContentItems\Pages\CreateContentItem;
 use App\Filament\Resources\ContentItems\Pages\EditContentItem;
 use App\Filament\Resources\ContentItems\Pages\ListContentItems;
@@ -196,6 +197,9 @@ class ContentItemResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
+            ])
+            ->toolbarActions([
+                ContentActions::scheduleSelected(),
             ]);
     }
 

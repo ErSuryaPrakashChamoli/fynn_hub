@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Approved content adapted for one social account. Empty fields use the
  * master content's.
  */
-#[Fillable(['organization_id', 'content_item_id', 'social_account_id', 'body', 'asset_ids', 'link_url'])]
+#[Fillable(['organization_id', 'content_item_id', 'social_account_id', 'body', 'title', 'hashtags', 'asset_ids', 'cover_asset_id', 'link_url'])]
 class ContentVariant extends Model
 {
     use BelongsToOrganization;
@@ -23,6 +23,7 @@ class ContentVariant extends Model
     {
         return [
             'asset_ids' => 'array',
+            'hashtags' => 'array',
         ];
     }
 
