@@ -15,3 +15,12 @@ it('adds India\'s country code to a mobile number, with the plus sign only for G
     expect(HashedIdentity::googlePhone('9876543210'))->toBe(hash('sha256', '+919876543210'))
         ->and(HashedIdentity::metaPhone('9876543210'))->toBe(hash('sha256', '919876543210'));
 });
+
+it('normalises an email as Google Ads documents: Gmail without dots or a plus suffix', function (string $email, string $normalised) {
+    expect(HashedIdentity::googleAdsEmail($email))->toBe(hash('sha256', $normalised));
+})->with([
+    'a Gmail address with a suffix' => ['Cloudy.SanFrancisco+Shopping@gmail.com', 'cloudysanfrancisco@gmail.com'],
+    'a Googlemail address' => ['asha.mehta+loans@googlemail.com', 'ashamehta@googlemail.com'],
+    'another address keeps its dots and suffix' => ['User.Name+NYC@Example.com', 'user.name+nyc@example.com'],
+    'spaces inside' => [' asha. mehta @example.com ', 'asha.mehta@example.com'],
+]);

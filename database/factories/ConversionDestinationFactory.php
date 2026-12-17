@@ -3,7 +3,9 @@
 namespace Database\Factories;
 
 use App\Enums\ConversionPlatform;
+use App\Enums\ConversionStage;
 use App\Models\ConversionDestination;
+use App\Models\GoogleConnection;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -53,6 +55,25 @@ class ConversionDestinationFactory extends Factory
             'account_id' => (string) fake()->numberBetween(100000000000000, 999999999999999),
             'secret' => 'EAAG'.fake()->regexify('[A-Za-z0-9]{40}'),
             'stages' => ConversionPlatform::Meta->defaultStages(),
+        ]);
+    }
+
+    /**
+     * A Google Ads account reporting through a connected Google account,
+     * each stage to its own conversion action.
+     */
+    public function googleAds(): static
+    {
+        return $this->state(fn (): array => [
+            'platform' => ConversionPlatform::GoogleAds,
+            'account_id' => (string) fake()->numberBetween(1000000000, 9999999999),
+            'secret' => null,
+            'google_connection_id' => GoogleConnection::factory(),
+            'stages' => [
+                ConversionStage::Qualified->value => '6543210001',
+                ConversionStage::Approved->value => '6543210002',
+                ConversionStage::Disbursed->value => '6543210003',
+            ],
         ]);
     }
 

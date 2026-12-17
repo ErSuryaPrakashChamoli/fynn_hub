@@ -30,7 +30,7 @@ class ManageConversionDestinations extends ManageRecords
                 ->label('Connect a destination')
                 ->icon(Heroicon::OutlinedPlus)
                 ->authorize('create')
-                ->modalDescription('GA4: the web data stream\'s measurement ID and a Measurement Protocol API secret created in that stream. Meta: the dataset (Pixel) ID and a Conversions API access token generated for it in Events Manager. Only leads whose person agreed to sharing with ad platforms are reported; GA4 also needs the visitor\'s Google Analytics client ID from the website.')
+                ->modalDescription('GA4: the web data stream\'s measurement ID and a Measurement Protocol API secret created in that stream. Meta: the dataset (Pixel) ID and a Conversions API access token generated for it in Events Manager. Google Ads: the customer ID, a Google account connected under Integrations → Google accounts, and for each stage the ID of an "Import from clicks" conversion action. Only leads whose person agreed to sharing with ad platforms are reported; GA4 also needs the visitor\'s Google Analytics client ID from the website.')
                 ->schema([
                     Select::make('workspace_id')
                         ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
@@ -52,13 +52,15 @@ class ManageConversionDestinations extends ManageRecords
                         ->label(fn (Get $get): string => ConversionDestinationResource::secretLabel(ConversionDestinationResource::platformOf($get)))
                         ->password()
                         ->required()
-                        ->maxLength(2000),
+                        ->maxLength(2000)
+                        ->visible(fn (Get $get): bool => ConversionDestinationResource::platformOf($get) !== ConversionPlatform::GoogleAds),
+                    ...ConversionDestinationResource::googleAccountFields(fn (Get $get): bool => ConversionDestinationResource::platformOf($get) === ConversionPlatform::GoogleAds),
                     TextInput::make('test_event_code')
                         ->label('Test event code (optional)')
                         ->helperText('From Events Manager → Test events. Used only by "Send a test event".')
                         ->maxLength(40)
                         ->visible(fn (Get $get): bool => ConversionDestinationResource::platformOf($get) === ConversionPlatform::Meta),
-                    ConversionDestinationResource::stagesFieldset(fn (): ?ConversionPlatform => null),
+                    ConversionDestinationResource::stagesFieldset(fn (Get $get): ?ConversionPlatform => ConversionDestinationResource::platformOf($get)),
                     Toggle::make('send_values')->label('Send approved and disbursed amounts')->helperText(ConversionDestinationResource::valuesHelp()),
                 ])
                 ->action(function (array $data): void {
@@ -68,14 +70,16 @@ class ManageConversionDestinations extends ManageRecords
                         (int) $data['workspace_id'],
                         $platform,
                         (string) $data['account_id'],
-                        (string) $data['secret'],
+                        $data['secret'] ?? null,
                         (array) ($data['stages'] ?? []),
                         (bool) ($data['send_values'] ?? false),
                         $data['test_event_code'] ?? null,
                         ConversionDestinationResource::user(),
+                        filled($data['google_connection_id'] ?? null) ? (int) $data['google_connection_id'] : null,
+                        $data['login_account_id'] ?? null,
                     ));
 
-                    Notification::make()->title('Connected '.$destination->label())->body('Use "'.($platform === ConversionPlatform::Meta ? 'Send a test event' : 'Check the events').'" to check the setup.')->success()->send();
+                    Notification::make()->title('Connected '.$destination->label())->body('Use "'.ConversionDestinationResource::testLabel($platform).'" to check the setup.')->success()->send();
                 }),
         ];
     }

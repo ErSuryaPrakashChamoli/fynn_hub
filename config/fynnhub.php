@@ -313,6 +313,30 @@ return [
         'timeout' => (int) env('FLI_CONVERSIONS_TIMEOUT', 15),
         // The CRM name Meta shows for lead stages FLI reports.
         'lead_event_source' => 'FynnEdge Lead Intelligence',
+        // Google Ads conversions go through Google's Data Manager API.
+        'data_manager_url' => env('FLI_DATA_MANAGER_URL', 'https://datamanager.googleapis.com/v1'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Google accounts (OAuth)
+    |--------------------------------------------------------------------------
+    |
+    | FLI's OAuth client in Google Cloud. A member connects a Google account
+    | under Integrations -> Google accounts; its refresh token is kept
+    | encrypted and used for Google Ads conversions (Data Manager API). The
+    | client's redirect URI must be <APP_URL>/oauth/google/callback.
+    |
+    */
+
+    'google' => [
+        'client_id' => env('GOOGLE_OAUTH_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_OAUTH_CLIENT_SECRET'),
+        'auth_url' => 'https://accounts.google.com/o/oauth2/v2/auth',
+        'token_url' => env('FLI_GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
+        'revoke_url' => env('FLI_GOOGLE_REVOKE_URL', 'https://oauth2.googleapis.com/revoke'),
+        'scopes' => ['openid', 'email', 'https://www.googleapis.com/auth/datamanager'],
+        'timeout' => (int) env('FLI_GOOGLE_TIMEOUT', 15),
     ],
 
     'seo' => [

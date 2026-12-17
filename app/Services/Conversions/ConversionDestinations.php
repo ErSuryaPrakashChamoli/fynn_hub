@@ -6,6 +6,7 @@ use App\Enums\ConversionPlatform;
 use App\Enums\ConversionStage;
 use App\Enums\DeliveryStatus;
 use App\Models\ConversionDestination;
+use App\Models\GoogleConnection;
 use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Models\Workspace;
@@ -16,12 +17,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Connecting a client's GA4 property or Meta dataset, naming the event
- * each stage is sent as, and checking the setup: GA4's validation server
- * checks the events (not the API secret), and Meta receives a test event
- * under the dataset's test event code, shown only in Events Manager's
- * Test events tab. A client reports to each platform once. Switching a
- * destination off cancels the conversions still waiting for it.
+ * Connecting a client's GA4 property, Meta dataset or Google Ads account,
+ * naming the event (or Google Ads conversion action) each stage is sent
+ * as, and checking the setup: GA4's validation server checks the events
+ * (not the API secret), Meta receives a test event under the dataset's
+ * test event code, shown only in Events Manager's Test events tab, and
+ * Google Ads checks a conversion it is told not to record (`validateOnly`).
+ * A client reports to each platform once. Switching a destination off
+ * cancels the conversions still waiting for it.
  */
 class ConversionDestinations
 {
@@ -42,25 +45,30 @@ class ConversionDestinations
     public function __construct(
         private Ga4Sender $ga4,
         private MetaConversionsSender $meta,
+        private GoogleAdsConversionsSender $googleAds,
         private AlertManager $alerts,
     ) {}
 
     /**
-     * @param  array<string, ?string>  $stages  stage => event name; blank = not sent
+     * @param  array<string, ?string>  $stages  stage => event name (Google Ads: conversion action ID); blank = not sent
+     * @param  int|null  $googleConnectionId  Google Ads: the connected Google account to send through
+     * @param  string|null  $loginAccountId  Google Ads: the manager account to sign in through, if any
      *
      * @throws ValidationException
      */
-    public function connect(int $workspaceId, ConversionPlatform $platform, string $accountId, string $secret, array $stages, bool $sendValues, ?string $testEventCode, User $actor): ConversionDestination
+    public function connect(int $workspaceId, ConversionPlatform $platform, string $accountId, ?string $secret, array $stages, bool $sendValues, ?string $testEventCode, User $actor, ?int $googleConnectionId = null, ?string $loginAccountId = null): ConversionDestination
     {
         $accountId = $this->accountId($platform, $accountId);
-        $secret = trim($secret);
+        $secret = $platform === ConversionPlatform::GoogleAds ? null : trim((string) $secret);
         $stages = $this->stages($stages);
         $testEventCode = $this->testEventCode($platform, $testEventCode);
+        $loginAccountId = $platform === ConversionPlatform::GoogleAds ? $this->loginAccountId($loginAccountId) : null;
 
         $problems = [
-            ...$this->accountProblems($platform, $accountId, $secret),
+            ...$this->accountProblems($platform, $accountId, (string) $secret),
             ...$this->stageProblems($platform, $stages),
             ...$this->testEventCodeProblems($platform, $testEventCode),
+            ...($platform === ConversionPlatform::GoogleAds ? $this->googleAccountProblems($googleConnectionId, $loginAccountId) : []),
         ];
 
         if (! Workspace::query()->whereKey($workspaceId)->exists()) {
@@ -77,6 +85,8 @@ class ConversionDestinations
                 'platform' => $platform,
                 'account_id' => $accountId,
                 'secret' => $secret,
+                'google_connection_id' => $platform === ConversionPlatform::GoogleAds ? $googleConnectionId : null,
+                'login_account_id' => $loginAccountId,
                 'test_event_code' => $testEventCode,
                 'stages' => $stages,
                 'send_values' => $sendValues,
@@ -109,10 +119,38 @@ class ConversionDestinations
     }
 
     /**
+     * Sends a Google Ads destination through another connected Google
+     * account, or another manager account.
+     *
+     * @throws ValidationException
+     */
+    public function useGoogleAccount(ConversionDestination $destination, ?int $googleConnectionId, ?string $loginAccountId): ConversionDestination
+    {
+        if ($destination->platform !== ConversionPlatform::GoogleAds) {
+            throw ValidationException::withMessages(['google_connection_id' => 'Only Google Ads destinations send through a Google account.']);
+        }
+
+        $loginAccountId = $this->loginAccountId($loginAccountId);
+        $problems = $this->googleAccountProblems($googleConnectionId, $loginAccountId);
+
+        if ($problems !== []) {
+            throw ValidationException::withMessages($problems);
+        }
+
+        $destination->forceFill(['google_connection_id' => $googleConnectionId, 'login_account_id' => $loginAccountId])->save();
+
+        return $destination;
+    }
+
+    /**
      * @throws ValidationException
      */
     public function replaceSecret(ConversionDestination $destination, string $secret): ConversionDestination
     {
+        if ($destination->platform === ConversionPlatform::GoogleAds) {
+            throw ValidationException::withMessages(['secret' => 'Google Ads destinations send through a connected Google account; there is no secret to replace.']);
+        }
+
         $secret = trim($secret);
         $problems = $this->accountProblems($destination->platform, $destination->account_id, $secret);
 
@@ -162,6 +200,7 @@ class ConversionDestinations
         $problem = match ($destination->platform) {
             ConversionPlatform::Ga4 => $this->testGa4($destination),
             ConversionPlatform::Meta => $this->testMeta($destination),
+            ConversionPlatform::GoogleAds => $this->testGoogleAds($destination),
         };
 
         $destination->forceFill(['checked_at' => now(), 'last_error' => $problem === null ? null : Str::limit($problem, 500, '')])->save();
@@ -214,6 +253,9 @@ class ConversionDestinations
                 },
                 ConversionPlatform::Meta => preg_match('/^[A-Za-z][A-Za-z0-9_]{0,49}$/', $name) !== 1
                     ? 'Meta event names here are up to 50 letters, numbers and underscores, starting with a letter.'
+                    : null,
+                ConversionPlatform::GoogleAds => preg_match('/^\d{1,20}$/', $name) !== 1
+                    ? 'Enter the conversion action\'s ID, a number: in Google Ads it is the ctId in the address of the conversion action\'s page.'
                     : null,
             };
 
@@ -268,11 +310,70 @@ class ConversionDestinations
         return $answer->status === DeliveryStatus::Delivered ? null : (string) $answer->error;
     }
 
+    /**
+     * A Google Ads check of the first stage reported, with a made-up
+     * address, that Google validates without recording.
+     */
+    private function testGoogleAds(ConversionDestination $destination): ?string
+    {
+        $stage = collect(ConversionStage::cases())->first(fn (ConversionStage $stage): bool => $destination->eventFor($stage) !== null) ?? ConversionStage::Qualified;
+        $now = CarbonImmutable::now();
+        $answer = $this->googleAds->send(new ConversionEvent(
+            destination: $destination,
+            stage: $stage,
+            eventName: (string) $destination->eventFor($stage),
+            eventId: 'fli-test-'.Str::lower((string) Str::ulid()),
+            occurredAt: $now,
+            leadReceivedAt: $now,
+            leadKey: 'fli-test-'.$destination->getKey(),
+            email: 'fli-setup-check@example.com',
+            leadSource: 'website',
+        ), validateOnly: true);
+
+        if ($answer->status !== DeliveryStatus::Delivered) {
+            return (string) $answer->error;
+        }
+
+        $warnings = (array) $answer->response->get('fieldWarnings', []);
+
+        return $warnings === [] ? null : 'Google Ads accepted the check but warned: '.Str::limit((string) json_encode(array_slice($warnings, 0, 3)), 400);
+    }
+
     private function accountId(ConversionPlatform $platform, string $accountId): string
     {
         $accountId = trim($accountId);
 
-        return $platform === ConversionPlatform::Ga4 ? Str::upper($accountId) : $accountId;
+        return match ($platform) {
+            ConversionPlatform::Ga4 => Str::upper($accountId),
+            ConversionPlatform::GoogleAds => (string) preg_replace('/[\s-]/', '', $accountId),
+            ConversionPlatform::Meta => $accountId,
+        };
+    }
+
+    private function loginAccountId(?string $loginAccountId): ?string
+    {
+        $loginAccountId = (string) preg_replace('/[\s-]/', '', (string) $loginAccountId);
+
+        return $loginAccountId === '' ? null : $loginAccountId;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function googleAccountProblems(?int $googleConnectionId, ?string $loginAccountId): array
+    {
+        $connection = $googleConnectionId === null ? null : GoogleConnection::query()->find($googleConnectionId);
+
+        return array_filter([
+            'google_connection_id' => match (true) {
+                $connection === null => 'Choose a Google account connected under Integrations → Google accounts.',
+                ! $connection->isUsable() => 'Google no longer accepts '.$connection->label().'. Connect it again under Integrations → Google accounts, or choose another.',
+                default => null,
+            },
+            'login_account_id' => $loginAccountId !== null && preg_match('/^\d{10}$/', $loginAccountId) !== 1
+                ? 'The manager account ID is the 10-digit number of the manager account you sign in through, such as 987-654-3210. Leave it empty when the Google account has access to the Google Ads account itself.'
+                : null,
+        ]);
     }
 
     /**
@@ -314,6 +415,9 @@ class ConversionDestinations
             ConversionPlatform::Meta => [
                 'account_id' => preg_match('/^\d{5,20}$/', $accountId) !== 1 ? 'The dataset (Pixel) ID is the number Events Manager shows for the dataset.' : null,
                 'secret' => $secret === '' || mb_strlen($secret) > 2000 || preg_match('/\s/', $secret) === 1 ? 'Paste the Conversions API access token generated for this dataset in Events Manager.' : null,
+            ],
+            ConversionPlatform::GoogleAds => [
+                'account_id' => preg_match('/^\d{10}$/', $accountId) !== 1 ? 'The customer ID is the 10-digit number at the top of Google Ads, such as 123-456-7890.' : null,
             ],
         });
     }

@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Queue;
 uses(LazilyRefreshDatabase::class);
 
 beforeEach(function () {
+    Http::preventStrayRequests();
     $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00', 'Asia/Kolkata'));
     config(['fynnhub.meta.graph_version' => 'v27.0']);
 });

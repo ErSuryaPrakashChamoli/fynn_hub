@@ -29,7 +29,7 @@ class OutboundDispatcher
         return match ($target) {
             DeliveryTarget::Lms => $this->lms->isConfigured(),
             DeliveryTarget::Website => WebsiteStatusClient::connection() !== null,
-            DeliveryTarget::Ga4, DeliveryTarget::MetaConversions => ConversionDestination::query()
+            DeliveryTarget::Ga4, DeliveryTarget::MetaConversions, DeliveryTarget::GoogleAdsConversions => ConversionDestination::query()
                 ->where('platform', $target->conversionPlatform())
                 ->where('is_active', true)
                 ->exists(),

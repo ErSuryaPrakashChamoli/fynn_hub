@@ -8,6 +8,8 @@ use App\Enums\DeliveryTarget;
 use App\Enums\Integration;
 use App\Models\Alert;
 use App\Models\ConversionDestination;
+use App\Models\GoogleConnection;
+use App\Models\HttpCallLog;
 use App\Models\Organization;
 use App\Models\OutboundDelivery;
 use App\Models\User;
@@ -25,6 +27,7 @@ use Illuminate\Validation\ValidationException;
 uses(LazilyRefreshDatabase::class);
 
 beforeEach(function () {
+    Http::preventStrayRequests();
     $this->travelTo(CarbonImmutable::parse('2026-12-17 10:00', 'Asia/Kolkata'));
     config(['fynnhub.meta.graph_version' => 'v27.0']);
     $this->client = app(WorkspaceManager::class)->defaultFor((int) TenantContext::id());
@@ -241,3 +244,103 @@ it('sums up the last 30 days of a destination\'s conversions', function () {
     expect(app(ConversionDestinations::class)->summary($destination))->toBe(['sent' => 2, 'waiting' => 1, 'not_sent' => 2, 'failed' => 1])
         ->and(DeliveryTarget::Ga4->conversionPlatform())->toBe(ConversionPlatform::Ga4);
 });
+
+/**
+ * Connect the default client's Google Ads account through a Google account.
+ *
+ * @param  array<string, ?string>  $stages
+ */
+function connectGoogleAds(?int $googleConnectionId, string $customerId = '123-456-7890', array $stages = ['qualified' => '6543210001', 'disbursed' => ' 6543210003 '], ?string $loginAccountId = null): ConversionDestination
+{
+    return app(ConversionDestinations::class)->connect(
+        test()->client->id,
+        ConversionPlatform::GoogleAds,
+        $customerId,
+        null,
+        $stages,
+        false,
+        null,
+        test()->admin,
+        $googleConnectionId,
+        $loginAccountId,
+    );
+}
+
+it('connects a Google Ads account through a connected Google account, each stage to a conversion action', function () {
+    $google = GoogleConnection::factory()->create();
+
+    $destination = connectGoogleAds($google->id, ' 123-456-7890 ', loginAccountId: '987-654-3210');
+
+    expect($destination->fresh())
+        ->platform->toBe(ConversionPlatform::GoogleAds)
+        ->account_id->toBe('1234567890')
+        ->login_account_id->toBe('9876543210')
+        ->google_connection_id->toBe($google->id)
+        ->secret->toBeNull()
+        ->stages->toBe(['qualified' => '6543210001', 'disbursed' => '6543210003'])
+        ->label()->toBe('Google Ads 123-456-7890');
+});
+
+it('refuses Google Ads details Google would not accept', function (Closure $connection, string $customerId, array $stages, ?string $login, string $field, string $message) {
+    expect(fn () => connectGoogleAds($connection(), $customerId, $stages, $login))
+        ->toThrow(fn (ValidationException $exception) => expect($exception->errors()[$field] ?? null)->toBe([$message]));
+
+    expect(ConversionDestination::query()->count())->toBe(0);
+})->with([
+    'a customer ID of 9 digits' => [fn () => GoogleConnection::factory()->create()->id, '123-456-789', ['qualified' => '1'], null, 'account_id', 'The customer ID is the 10-digit number at the top of Google Ads, such as 123-456-7890.'],
+    'a conversion action name instead of its ID' => [fn () => GoogleConnection::factory()->create()->id, '1234567890', ['qualified' => 'Qualified lead'], null, 'stages.qualified', 'Enter the conversion action\'s ID, a number: in Google Ads it is the ctId in the address of the conversion action\'s page.'],
+    'a manager account of letters' => [fn () => GoogleConnection::factory()->create()->id, '1234567890', ['qualified' => '1'], 'manager', 'login_account_id', 'The manager account ID is the 10-digit number of the manager account you sign in through, such as 987-654-3210. Leave it empty when the Google account has access to the Google Ads account itself.'],
+    'no Google account' => [fn () => null, '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Choose a Google account connected under Integrations → Google accounts.'],
+    'another organization\'s Google account' => [fn () => TenantContext::run(Organization::factory()->create(), fn (): int => GoogleConnection::factory()->create()->id), '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Choose a Google account connected under Integrations → Google accounts.'],
+    'a Google account Google stopped accepting' => [fn () => GoogleConnection::factory()->inactive()->create(['google_email' => 'old@gmail.com'])->id, '1234567890', ['qualified' => '1'], null, 'google_connection_id', 'Google no longer accepts old@gmail.com. Connect it again under Integrations → Google accounts, or choose another.'],
+]);
+
+it('moves a Google Ads destination to another Google account, but only a Google Ads one', function () {
+    $destination = connectGoogleAds(GoogleConnection::factory()->create()->id);
+    $other = GoogleConnection::factory()->create();
+
+    app(ConversionDestinations::class)->useGoogleAccount($destination, $other->id, '987 654 3210');
+
+    expect($destination->fresh())->google_connection_id->toBe($other->id)->login_account_id->toBe('9876543210')
+        ->and(fn () => app(ConversionDestinations::class)->useGoogleAccount(connectGa4(), $other->id, null))->toThrow(ValidationException::class)
+        ->and(fn () => app(ConversionDestinations::class)->replaceSecret($destination, 'anything-at-all'))->toThrow(ValidationException::class, 'Google Ads destinations send through a connected Google account; there is no secret to replace.');
+});
+
+it('checks the Google account and manager account a destination is moved to', function (Closure $connection, ?string $login, string $field) {
+    $destination = connectGoogleAds($googleId = GoogleConnection::factory()->create()->id);
+
+    expect(fn () => app(ConversionDestinations::class)->useGoogleAccount($destination, $connection(), $login))
+        ->toThrow(fn (ValidationException $exception) => expect($exception->errors())->toHaveKey($field));
+
+    expect($destination->fresh())->google_connection_id->toBe($googleId)->login_account_id->toBeNull();
+})->with([
+    'a Google account Google stopped accepting' => [fn (): int => GoogleConnection::factory()->inactive()->create()->id, null, 'google_connection_id'],
+    'no Google account' => [fn (): ?int => null, null, 'google_connection_id'],
+    'a manager account of 9 digits' => [fn (): int => GoogleConnection::factory()->create()->id, '987-654-321', 'login_account_id'],
+]);
+
+it('keeps Google account details only on Google Ads destinations', function () {
+    $google = GoogleConnection::factory()->create();
+
+    $destination = app(ConversionDestinations::class)->connect($this->client->id, ConversionPlatform::Ga4, 'G-ABC123DEF4', 'Ab1_cD2-eF3gH4iJ', ['received' => 'generate_lead'], false, null, $this->admin, $google->id, '987-654-3210');
+
+    expect($destination->fresh())->google_connection_id->toBeNull()->login_account_id->toBeNull();
+});
+
+it('asks Google Ads to check a conversion without recording it, and keeps what it found', function (int $status, array $answer, ?string $kept) {
+    $destination = connectGoogleAds(GoogleConnection::factory()->create(['access_token' => 'ya29.current'])->id);
+    Http::fake(['datamanager.googleapis.com/*' => Http::response($answer, $status)]);
+
+    app(ConversionDestinations::class)->test($destination);
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://datamanager.googleapis.com/v1/events:ingest'
+        && $request['validateOnly'] === true
+        && $request['destinations'][0]['productDestinationId'] === '6543210001'
+        && $request['events'][0]['userData']['userIdentifiers'] === [['emailAddress' => hash('sha256', 'fli-setup-check@example.com')]]);
+    expect($destination->fresh())->checked_at->not->toBeNull()->last_error->toBe($kept)
+        ->and(HttpCallLog::query()->sole()->operation)->toBe('datamanager_validate');
+})->with([
+    'nothing wrong' => [200, ['requestId' => 'r-1'], null],
+    'a warning' => [200, ['requestId' => 'r-1', 'fieldWarnings' => [['fieldPath' => 'events[0].event_source']]], 'Google Ads accepted the check but warned: [{"fieldPath":"events[0].event_source"}]'],
+    'an unknown conversion action' => [400, ['error' => ['code' => 400, 'message' => 'Request contains an invalid argument.', 'status' => 'INVALID_ARGUMENT']], 'Google Ads refused the conversion (400): Request contains an invalid argument.'],
+]);

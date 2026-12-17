@@ -34,7 +34,7 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | W4 | Website | Count every repeat reopen of a lead (optional) | P4 | Nothing; reporting accuracy only |
 | W5 | Website | Send the customer's contact consent with each lead | P3 | Consent records for website leads |
 | W6 | Website | Load the FLI website snippet; mark calls to action and forms; pass analytics consent | P3 | Website analytics, funnels, form abandonment and A/B tests for the FynnEdge site |
-| W7 | Website | Ask the applicant whether their progress may be shared with ad platforms; send the answer and the ad click and analytics identifiers with each lead | P3 | Conversions reported to GA4 and Meta (and Google Ads) for website leads |
+| W7 | Website | Ask the applicant whether their progress may be shared with ad platforms; send the answer and the ad click and analytics identifiers with each lead | P3 | Conversions reported to GA4, Meta and Google Ads for website leads |
 | L1 | LMS | Machine API foundation: API routes, FynnHub authentication | P1 | All LMS items |
 | L2 | LMS | Create-lead endpoint storing the Central Lead ID | P1 | Leads reaching the LMS |
 | L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |

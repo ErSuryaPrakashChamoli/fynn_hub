@@ -10,6 +10,7 @@ enum DeliveryTarget: string implements HasLabel
     case Website = 'website';
     case Ga4 = 'ga4';
     case MetaConversions = 'meta_capi';
+    case GoogleAdsConversions = 'google_ads';
 
     public function getLabel(): string
     {
@@ -18,6 +19,7 @@ enum DeliveryTarget: string implements HasLabel
             self::Website => 'Website status push',
             self::Ga4 => 'Google Analytics 4 conversions',
             self::MetaConversions => 'Meta conversions',
+            self::GoogleAdsConversions => 'Google Ads conversions',
         };
     }
 
@@ -26,7 +28,7 @@ enum DeliveryTarget: string implements HasLabel
         return match ($this) {
             self::Lms => 'lms-outbound',
             self::Website => 'website-outbound',
-            self::Ga4, self::MetaConversions => 'conversions-outbound',
+            self::Ga4, self::MetaConversions, self::GoogleAdsConversions => 'conversions-outbound',
         };
     }
 
@@ -38,6 +40,7 @@ enum DeliveryTarget: string implements HasLabel
         return match ($this) {
             self::Ga4 => ConversionPlatform::Ga4,
             self::MetaConversions => ConversionPlatform::Meta,
+            self::GoogleAdsConversions => ConversionPlatform::GoogleAds,
             default => null,
         };
     }

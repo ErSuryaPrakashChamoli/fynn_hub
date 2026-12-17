@@ -7,12 +7,15 @@ use App\Events\LeadStatusChanged;
 use App\Models\Lead;
 use App\Models\LeadStatusChange;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 
 /**
  * Writes a lead's status history, adds it to the changes feed and announces
- * the change.
+ * the change. The time a change happened is stored in the application's
+ * time zone whatever zone it is given in: Eloquent would otherwise keep
+ * the given wall-clock time as if it were that zone.
  */
 class LeadTimeline
 {
@@ -35,7 +38,7 @@ class LeadTimeline
             'description' => $description,
             'lms_event_id' => $lmsEventId,
             'user_id' => $user?->getKey() ?? Auth::id(),
-            'occurred_at' => $occurredAt ?? now(),
+            'occurred_at' => $occurredAt === null ? now() : CarbonImmutable::instance($occurredAt)->setTimezone((string) config('app.timezone')),
         ]);
 
         $lead->recordUpdate($kind->value);

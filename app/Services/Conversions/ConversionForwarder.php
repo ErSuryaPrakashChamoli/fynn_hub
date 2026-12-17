@@ -38,6 +38,7 @@ class ConversionForwarder
         return match ($platform) {
             ConversionPlatform::Ga4 => $this->container->make(Ga4Sender::class),
             ConversionPlatform::Meta => $this->container->make(MetaConversionsSender::class),
+            ConversionPlatform::GoogleAds => $this->container->make(GoogleAdsConversionsSender::class),
         };
     }
 

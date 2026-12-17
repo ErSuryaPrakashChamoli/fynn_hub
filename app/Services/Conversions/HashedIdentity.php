@@ -43,6 +43,22 @@ final class HashedIdentity
     }
 
     /**
+     * Google Ads (Data Manager API): without any whitespace and lower-cased;
+     * for a gmail.com or googlemail.com address also without the dots and
+     * any "+" suffix before the @.
+     */
+    public static function googleAdsEmail(string $email): string
+    {
+        [$local, $domain] = self::split((string) preg_replace('/\s+/', '', $email));
+
+        if (in_array($domain, ['gmail.com', 'googlemail.com'], true)) {
+            $local = str_replace('.', '', Str::before($local, '+'));
+        }
+
+        return hash('sha256', $local.'@'.$domain);
+    }
+
+    /**
      * Google: E.164, with the plus sign.
      */
     public static function googlePhone(string $mobile): string

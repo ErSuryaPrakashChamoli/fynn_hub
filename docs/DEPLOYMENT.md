@@ -47,6 +47,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected and Google Ads conversions are not sent |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -132,7 +133,7 @@ Note: the event cache (`bootstrap/cache/events.php`, written by
 `optimize`) lists the event listeners. A release that adds a listener must
 run `optimize` (step 5) or the listener will not run.
 
-## 7. Meta (Facebook and Instagram Lead Ads)
+## 7. Meta, WhatsApp, conversions and Google accounts
 
 1. In the Meta app, add the Webhooks product for **Page** with the callback
    URL `https://<host>/api/webhooks/meta` and the verify token from
@@ -168,6 +169,21 @@ run `optimize` (step 5) or the listener will not run.
    endpoints and timeout can be changed with `FLI_GA4_COLLECT_URL`,
    `FLI_GA4_DEBUG_URL` and `FLI_CONVERSIONS_TIMEOUT` (see `.env.example`);
    leave them at their defaults in production.
+7. Google accounts and Google Ads conversions: in a Google Cloud project,
+   enable the Data Manager API, configure the OAuth consent screen
+   (external, published; verified if Google classes the Data Manager scope
+   as sensitive) and create an OAuth client of the "Web application" kind
+   with the authorised redirect URI `<APP_URL>/oauth/google/callback`
+   (exactly the `APP_URL` of section 2, `https://`). Set its ID and secret
+   as `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`, then run
+   `php artisan config:cache`. A member who manages integrations then
+   connects a Google account under **Integrations → Google accounts**, and
+   each client's Google Ads account is added under **Marketing → Conversion
+   destinations** with its customer ID and, per stage, the ID of an "Import
+   from clicks" conversion action. While the consent screen is in testing,
+   Google expires the connection after 7 days. Connected accounts are
+   checked daily at 08:20 IST (`php artisan fynnhub:google-check` runs it
+   by hand); an account Google stops accepting raises a critical alert.
 
 ## 8. Workers and scheduler
 

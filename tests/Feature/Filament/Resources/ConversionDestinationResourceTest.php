@@ -6,18 +6,21 @@ use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Resources\ConversionDestinations\Pages\ManageConversionDestinations;
 use App\Models\ConversionDestination;
+use App\Models\GoogleConnection;
 use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Services\Platform\WorkspaceManager;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
 
 beforeEach(function () {
+    Http::preventStrayRequests();
     $this->travelTo(CarbonImmutable::parse('2026-12-17 11:00', 'Asia/Kolkata'));
     $this->admin = User::factory()->role(UserRole::Admin)->create();
     $this->workspace = app(WorkspaceManager::class)->defaultFor($this->organization->id);
@@ -113,6 +116,73 @@ it('says how many waiting conversions switching off cancelled', function () {
         ->assertNotified('Switched off Google Analytics 4 '.$destination->account_id);
 
     expect(OutboundDelivery::query()->where('status', DeliveryStatus::Cancelled)->count())->toBe(2);
+});
+
+it('connects a client\'s Google Ads account through a connected Google account, with no secret to enter', function () {
+    $google = GoogleConnection::factory()->create(['google_email' => 'ads@agency.example']);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->mountAction('connect')
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => ConversionPlatform::GoogleAds->value])
+        ->assertFormFieldHidden('secret', 'mountedActionSchema0')
+        ->assertFormFieldVisible('google_connection_id', 'mountedActionSchema0')
+        ->fillForm(['account_id' => '123-456-7890', 'google_connection_id' => $google->id, 'login_account_id' => '', 'stages' => ['received' => '', 'qualified' => '6543210001', 'application' => '', 'approved' => '', 'disbursed' => '6543210003']])
+        ->callMountedAction()
+        ->assertHasNoActionErrors()
+        ->assertNotified('Connected Google Ads 123-456-7890');
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->assertSee(['Google Ads', 'Through ads@agency.example', 'Qualified → 6543210001']);
+    expect(ConversionDestination::query()->sole())
+        ->account_id->toBe('1234567890')
+        ->secret->toBeNull()
+        ->google_connection_id->toBe($google->id)
+        ->login_account_id->toBeNull()
+        ->stages->toBe(['qualified' => '6543210001', 'disbursed' => '6543210003']);
+});
+
+it('offers only Google accounts still connected', function (Closure $connection) {
+    Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->callAction('connect', ['workspace_id' => $this->workspace->id, 'platform' => ConversionPlatform::GoogleAds->value, 'account_id' => '1234567890', 'google_connection_id' => $connection(), 'stages' => ['qualified' => '6543210001']])
+        ->assertHasActionErrors(['google_connection_id']);
+
+    expect(ConversionDestination::query()->count())->toBe(0);
+})->with([
+    'none chosen' => [fn (): ?int => null],
+    'disconnected' => [fn (): int => GoogleConnection::factory()->inactive()->create()->id],
+]);
+
+it('changes the Google account a Google Ads destination sends through, and offers it no secret', function () {
+    $destination = ConversionDestination::factory()->googleAds()->create();
+    $other = GoogleConnection::factory()->create(['google_email' => 'manager@agency.example']);
+    $meta = ConversionDestination::factory()->meta()->create();
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->assertActionHidden(TestAction::make('secret')->table($destination))
+        ->assertActionHidden(TestAction::make('googleAccount')->table($meta))
+        ->assertActionVisible(TestAction::make('secret')->table($meta))
+        ->callAction(TestAction::make('googleAccount')->table($destination), ['google_connection_id' => $other->id, 'login_account_id' => '999-888-7777'])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Saved '.$destination->label());
+
+    expect($destination->fresh())->google_connection_id->toBe($other->id)->login_account_id->toBe('9998887777');
+});
+
+it('checks a Google Ads destination with Google without recording a conversion', function () {
+    $destination = ConversionDestination::factory()->googleAds()->create();
+    Http::fake(['datamanager.googleapis.com/*' => Http::response(jsonFixture('conversions/data_manager_ingested'))]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->assertActionHasLabel(TestAction::make('test')->table($destination), 'Check with Google Ads')
+        ->callAction(TestAction::make('test')->table($destination))
+        ->assertNotified('Nothing wrong found');
+
+    Http::assertSent(fn (Request $request): bool => $request['validateOnly'] === true);
 });
 
 it('is not offered on a plan without paid ads', function () {

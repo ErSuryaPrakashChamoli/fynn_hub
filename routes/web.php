@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\ProposalResponseController;
+use App\Http\Controllers\Integrations\GoogleOAuthController;
 use App\Http\Controllers\Marketing\LinkController;
 use App\Http\Controllers\Marketing\UnsubscribeController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -50,3 +51,16 @@ Route::post('proposals/{proposal}', [ProposalResponseController::class, 'answer'
     ->whereNumber('proposal')
     ->middleware(['signed', 'throttle:10,1'])
     ->name('proposals.answer');
+
+/*
+| Connecting a Google account: the panel sends a member to Google's
+| consent screen, and Google sends them back to the callback, which is the
+| redirect URI registered for FLI's OAuth client.
+*/
+Route::get('oauth/google/connect/{organization:slug}', [GoogleOAuthController::class, 'connect'])
+    ->middleware('throttle:20,1')
+    ->name('google.connect');
+
+Route::get('oauth/google/callback', [GoogleOAuthController::class, 'callback'])
+    ->middleware('throttle:20,1')
+    ->name('google.callback');
