@@ -143,7 +143,7 @@ it('shows profitability and utilisation for the chosen month', function () {
     Livewire::test(Profitability::class)
         ->assertSee('December 2026')
         ->fillForm(['month' => '2026-11'])
-        ->assertSee(['November 2026', 'Acme Housing Finance', '₹40,000.00', '₹6,000.00', '₹34,000.00', '85.0%']);
+        ->assertSee(['November 2026', 'Acme Housing Finance', '₹40,000.00', '₹6,000.00', '₹34,000.00', '85.0%', 'By service', 'Not tied to a service', 'Projects to date']);
 
     Livewire::test(Utilisation::class)
         ->fillForm(['month' => '2026-11'])

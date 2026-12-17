@@ -85,6 +85,7 @@ class Invoicing
                         'created_by_user_id' => $actor?->getKey(),
                     ]);
                     $invoice->lines()->create([
+                        'service_agreement_id' => $agreement->getKey(),
                         'position' => 1,
                         'description' => mb_substr($agreement->name.' — '.$month->format('F Y'), 0, 500),
                         'sac_code' => $profile->defaultSacCode,
@@ -192,6 +193,7 @@ class Invoicing
 
             $profile = $this->profile();
             $line = $invoice->lines()->create([
+                'service_agreement_id' => $charge['agreement']->getKey(),
                 'position' => (int) $invoice->lines()->max('position') + 1,
                 'description' => mb_substr($charge['description'].' ('.$charge['agreement']->name.')', 0, 500),
                 'sac_code' => $profile->defaultSacCode,

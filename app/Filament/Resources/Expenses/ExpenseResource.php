@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Expenses;
 
+use App\Enums\AgreementStatus;
 use App\Enums\AssetScanStatus;
 use App\Enums\ExpenseCategory;
 use App\Enums\Feature;
@@ -11,8 +12,10 @@ use App\Filament\Resources\Expenses\Pages\CreateExpense;
 use App\Filament\Resources\Expenses\Pages\EditExpense;
 use App\Filament\Resources\Expenses\Pages\ListExpenses;
 use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Filament\Resources\TimeEntries\TimeEntryResource;
 use App\Filament\Support\DomainRules;
 use App\Models\Expense;
+use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Services\Finance\BillingProfile;
 use App\Services\Finance\ExpenseLedger;
@@ -32,6 +35,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -91,7 +95,22 @@ class ExpenseResource extends Resource
                             ->options(fn (): array => ClientRequestResource::workspaceOptions())
                             ->placeholder('None: the organization\'s own expense')
                             ->searchable()
-                            ->live(),
+                            ->live()
+                            ->afterStateUpdated(function (Set $set): void {
+                                $set('service_agreement_id', null);
+                                $set('project_id', null);
+                            }),
+                        Select::make('service_agreement_id')
+                            ->label('For the service')
+                            ->options(fn (Get $get): array => filled($get('workspace_id'))
+                                ? ServiceAgreement::query()->where('workspace_id', $get('workspace_id'))->where('status', '!=', AgreementStatus::Draft)->with('service')->latest('id')->get()
+                                    ->mapWithKeys(fn (ServiceAgreement $agreement): array => [$agreement->getKey() => $agreement->name])->all()
+                                : [])
+                            ->visible(fn (Get $get): bool => filled($get('workspace_id'))),
+                        Select::make('project_id')
+                            ->label('For the project')
+                            ->options(fn (Get $get): array => filled($get('workspace_id')) ? TimeEntryResource::projectOptions((int) $get('workspace_id')) : [])
+                            ->visible(fn (Get $get): bool => filled($get('workspace_id'))),
                         Select::make('category')->options(ExpenseCategory::class)->required(),
                         TextInput::make('description')->required()->maxLength(255),
                         TextInput::make('vendor')->label('Paid to')->maxLength(200),

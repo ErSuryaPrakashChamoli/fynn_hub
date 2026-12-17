@@ -9,6 +9,7 @@ use App\Filament\Support\Months;
 use App\Services\Platform\Entitlements;
 use App\Services\Reports\DataFreshness;
 use App\Services\Reports\ProfitabilityReport;
+use App\Services\Reports\WorkProfitabilityReport;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -22,8 +23,9 @@ use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * What each client earned and cost in a month: revenue invoiced, the cost
- * of the team's time and expenses, and the margin left.
+ * What each client and each service earned and cost in a month, and what
+ * each project has earned and cost so far: revenue invoiced, the cost of
+ * the team's time and expenses, and the margin left.
  *
  * @property-read Schema $form
  */
@@ -86,6 +88,8 @@ class Profitability extends Page
 
         return [
             'report' => app(ProfitabilityReport::class)->forMonth($month),
+            'services' => app(WorkProfitabilityReport::class)->byService($month),
+            'projects' => app(WorkProfitabilityReport::class)->byProject(),
             'month' => $month->format('F Y'),
             'label' => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Client',
             'provenance' => app(DataFreshness::class)->describe([DataSource::Invoicing, DataSource::Timesheets, DataSource::Expenses]),

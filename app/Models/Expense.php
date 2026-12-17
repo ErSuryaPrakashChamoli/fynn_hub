@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Money the organization spent: for a client (the workspace), or on
@@ -27,7 +28,7 @@ use Illuminate\Support\Facades\Storage;
  * from the draft or its invoice is voided.
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'category', 'description', 'vendor', 'spent_on', 'currency', 'amount', 'tax_amount', 'billable',
+    'organization_id', 'workspace_id', 'service_agreement_id', 'project_id', 'category', 'description', 'vendor', 'spent_on', 'currency', 'amount', 'tax_amount', 'billable',
     'invoice_line_id', 'receipt_disk', 'receipt_path', 'receipt_name', 'notes', 'created_by_user_id',
 ])]
 class Expense extends Model implements ScannedUpload
@@ -43,6 +44,19 @@ class Expense extends Model implements ScannedUpload
     protected static function booted(): void
     {
         static::saving(function (Expense $expense): void {
+            if ($expense->workspace_id === null) {
+                $expense->service_agreement_id = null;
+                $expense->project_id = null;
+            }
+
+            if ($expense->service_agreement_id !== null && ! ServiceAgreement::query()->whereKey($expense->service_agreement_id)->where('workspace_id', $expense->workspace_id)->exists()) {
+                throw ValidationException::withMessages(['service_agreement_id' => 'Choose one of this client\'s service agreements.']);
+            }
+
+            if ($expense->project_id !== null && ! Project::query()->whereKey($expense->project_id)->where('workspace_id', $expense->workspace_id)->exists()) {
+                throw ValidationException::withMessages(['project_id' => 'Choose one of this client\'s projects.']);
+            }
+
             if ($expense->isDirty('receipt_path')) {
                 $expense->receipt_disk = filled($expense->receipt_path) ? (string) config('fynnhub.finance.receipts_disk') : null;
                 $expense->receipt_name = filled($expense->receipt_path) ? $expense->receipt_name : null;
@@ -176,5 +190,21 @@ class Expense extends Model implements ScannedUpload
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<ServiceAgreement, $this>
+     */
+    public function agreement(): BelongsTo
+    {
+        return $this->belongsTo(ServiceAgreement::class, 'service_agreement_id');
+    }
+
+    /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 }

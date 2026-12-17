@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * they were; it is empty while the member has no rate.
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'user_id', 'deliverable_id', 'worked_on', 'minutes', 'description', 'billable',
+    'organization_id', 'workspace_id', 'user_id', 'deliverable_id', 'project_id', 'worked_on', 'minutes', 'description', 'billable',
     'hourly_cost', 'cost_currency',
 ])]
 class TimeEntry extends Model
@@ -80,5 +80,13 @@ class TimeEntry extends Model
     public function deliverable(): BelongsTo
     {
         return $this->belongsTo(Deliverable::class);
+    }
+
+    /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 }

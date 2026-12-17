@@ -4,6 +4,7 @@ namespace App\Services\Finance;
 
 use App\Models\Deliverable;
 use App\Models\Membership;
+use App\Models\Project;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Models\Workspace;
@@ -31,7 +32,7 @@ class TimeTracker
     /**
      * Logs new time for the member, or changes an entry of theirs.
      *
-     * @param  array{workspace_id?: mixed, deliverable_id?: mixed, worked_on: mixed, minutes: mixed, description?: ?string, billable?: mixed}  $data
+     * @param  array{workspace_id?: mixed, deliverable_id?: mixed, project_id?: mixed, worked_on: mixed, minutes: mixed, description?: ?string, billable?: mixed}  $data
      */
     public function log(User $member, array $data, ?TimeEntry $entry = null): TimeEntry
     {
@@ -56,6 +57,7 @@ class TimeTracker
 
         $workspaceId = filled($data['workspace_id'] ?? null) ? (int) $data['workspace_id'] : null;
         $deliverableId = $workspaceId !== null && filled($data['deliverable_id'] ?? null) ? (int) $data['deliverable_id'] : null;
+        $projectId = $workspaceId !== null && filled($data['project_id'] ?? null) ? (int) $data['project_id'] : null;
         $visible = $membership->visibleWorkspaceIds();
 
         if ($workspaceId !== null && (($visible !== null && ! in_array($workspaceId, $visible, true)) || ! Workspace::query()->whereKey($workspaceId)->exists())) {
@@ -66,7 +68,11 @@ class TimeTracker
             throw ValidationException::withMessages(['deliverable_id' => 'Choose one of this client\'s deliverables.']);
         }
 
-        return DB::transaction(function () use ($member, $membership, $entry, $day, $minutes, $workspaceId, $deliverableId, $data): TimeEntry {
+        if ($projectId !== null && ! Project::query()->whereKey($projectId)->where('workspace_id', $workspaceId)->exists()) {
+            throw ValidationException::withMessages(['project_id' => 'Choose one of this client\'s projects.']);
+        }
+
+        return DB::transaction(function () use ($member, $membership, $entry, $day, $minutes, $workspaceId, $deliverableId, $projectId, $data): TimeEntry {
             Membership::query()->whereKey($membership->getKey())->lockForUpdate()->first();
 
             $logged = (int) TimeEntry::query()
@@ -88,6 +94,7 @@ class TimeTracker
             $record->fill([
                 'workspace_id' => $workspaceId,
                 'deliverable_id' => $deliverableId,
+                'project_id' => $projectId,
                 'worked_on' => $day->toDateString(),
                 'minutes' => $minutes,
                 'description' => filled($data['description'] ?? null) ? mb_substr(trim((string) $data['description']), 0, 500) : null,

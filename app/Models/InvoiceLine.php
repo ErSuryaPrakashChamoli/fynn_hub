@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One charge on an invoice. `amount` (quantity × unit price) and
  * `tax_amount` are worked out by the calculator, never typed in.
  */
-#[Fillable(['organization_id', 'invoice_id', 'position', 'description', 'sac_code', 'quantity', 'unit_price', 'tax_rate', 'amount', 'tax_amount'])]
+#[Fillable(['organization_id', 'invoice_id', 'service_agreement_id', 'position', 'description', 'sac_code', 'quantity', 'unit_price', 'tax_rate', 'amount', 'tax_amount'])]
 class InvoiceLine extends Model
 {
     use BelongsToOrganization;

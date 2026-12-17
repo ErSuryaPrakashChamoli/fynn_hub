@@ -5,6 +5,7 @@ use App\Enums\WorkspaceAccess;
 use App\Models\AuditLog;
 use App\Models\Deliverable;
 use App\Models\Membership;
+use App\Models\Project;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Models\Workspace;
@@ -65,6 +66,7 @@ it('refuses time that cannot be right', function (Closure $data, string $message
     'more than a day' => [fn () => ['worked_on' => '2026-12-15', 'minutes' => 1441], 'between 1 minute and 24 hours'],
     'tomorrow, in the organization\'s calendar' => [fn () => ['worked_on' => '2026-12-16', 'minutes' => 30], 'a day still to come'],
     'a deliverable of another client' => [fn (Workspace $client) => ['workspace_id' => $client->id, 'deliverable_id' => Deliverable::factory()->create(['workspace_id' => Workspace::factory()->create()->id])->id, 'worked_on' => '2026-12-15', 'minutes' => 30], 'this client\'s deliverables'],
+    'a project of another client' => [fn (Workspace $client) => ['workspace_id' => $client->id, 'project_id' => Project::factory()->create(['workspace_id' => Workspace::factory()->create()->id])->id, 'worked_on' => '2026-12-15', 'minutes' => 30], 'this client\'s projects'],
 ]);
 
 it('keeps a member\'s day within 24 hours, counting the entry being changed only once', function () {

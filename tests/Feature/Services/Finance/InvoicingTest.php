@@ -214,7 +214,7 @@ it('prepares one draft per retainer and month, again only after a void', functio
         'service_agreement_id' => $retainer->id, 'status' => InvoiceStatus::Draft, 'currency' => 'INR', 'total' => '47200.00', 'place_of_supply' => '27',
     ])
         ->and($draft->period_start->toDateString())->toBe('2026-12-01')
-        ->and($draft->lines()->sole()->only(['description', 'sac_code', 'tax_rate']))->toBe(['description' => 'Social media management Growth — December 2026', 'sac_code' => '998361', 'tax_rate' => '18.00']);
+        ->and($draft->lines()->sole()->only(['description', 'sac_code', 'tax_rate', 'service_agreement_id']))->toBe(['description' => 'Social media management Growth — December 2026', 'sac_code' => '998361', 'tax_rate' => '18.00', 'service_agreement_id' => $retainer->id]);
 
     $this->invoicing->void($this->invoicing->issue($draft, 15), 'Fee changed');
 
@@ -253,7 +253,7 @@ it('bills a charge agreed with the client at the agreed price, only on a draft a
 
     $line = $this->invoicing->addAgreedCharge($draft, "{$agreed->id}:0", 2, $this->finance);
 
-    expect($line->only(['quantity', 'unit_price', 'tax_rate', 'sac_code']))->toBe(['quantity' => '2.00', 'unit_price' => '5000.00', 'tax_rate' => '18.00', 'sac_code' => '998361'])
+    expect($line->only(['quantity', 'unit_price', 'tax_rate', 'sac_code', 'service_agreement_id']))->toBe(['quantity' => '2.00', 'unit_price' => '5000.00', 'tax_rate' => '18.00', 'sac_code' => '998361', 'service_agreement_id' => $agreed->id])
         ->and($line->description)->toStartWith('Extra reel (')
         ->and($draft->fresh()->total)->toBe('11800.00')
         ->and(fn () => $this->invoicing->addAgreedCharge($draft, "{$otherClients->id}:0", 1))->toThrow(ValidationException::class, 'Choose a charge agreed with this client')

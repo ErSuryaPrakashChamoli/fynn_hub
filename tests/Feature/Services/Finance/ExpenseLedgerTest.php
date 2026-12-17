@@ -6,6 +6,8 @@ use App\Enums\UserRole;
 use App\Models\AuditLog;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\Project;
+use App\Models\ServiceAgreement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Content\Scanning\ScanResult;
@@ -66,6 +68,20 @@ it('only offers and adds the client\'s unbilled billable expenses in the invoice
         return $expense;
     }],
 ]);
+
+it('records an expense for one of the client\'s services or projects only', function () {
+    $client = Workspace::factory()->create();
+    $elsewhere = Workspace::factory()->create();
+    $agreement = ServiceAgreement::factory()->create(['workspace_id' => $client->id]);
+    $project = Project::factory()->create(['workspace_id' => $client->id]);
+
+    $expense = Expense::factory()->billableTo($client->id)->create(['service_agreement_id' => $agreement->id, 'project_id' => $project->id]);
+
+    expect($expense->fresh())->service_agreement_id->toBe($agreement->id)->project_id->toBe($project->id)
+        ->and(fn () => Expense::factory()->billableTo($elsewhere->id)->create(['service_agreement_id' => $agreement->id]))->toThrow(ValidationException::class, 'this client\'s service agreements')
+        ->and(fn () => Expense::factory()->billableTo($elsewhere->id)->create(['project_id' => $project->id]))->toThrow(ValidationException::class, 'this client\'s projects')
+        ->and(Expense::factory()->create(['service_agreement_id' => $agreement->id, 'project_id' => $project->id]))->service_agreement_id->toBeNull()->project_id->toBeNull();
+});
 
 it('adds expense lines after the lines a draft already has', function () {
     $this->draft->lines()->create(['position' => 1, 'description' => 'Social media management', 'quantity' => 1, 'unit_price' => 40000, 'tax_rate' => 18]);

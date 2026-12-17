@@ -80,5 +80,79 @@
         @endif
     </x-filament::section>
 
+    <x-filament::section heading="By service" :description="$month.'. Retainers and lines billed against an agreement count for its service; so does time on its deliverables and expenses recorded for it.'">
+        @if ($services['rows']->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">Nothing invoiced, logged or spent for {{ strtolower($label) }}s this month.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Service</th>
+                            <th class="py-2 pe-3 text-end font-medium">Revenue</th>
+                            <th class="py-2 pe-3 text-end font-medium">Hours</th>
+                            <th class="py-2 pe-3 text-end font-medium">Cost of time</th>
+                            <th class="py-2 pe-3 text-end font-medium">Expenses</th>
+                            <th class="py-2 pe-3 text-end font-medium">Margin</th>
+                            <th class="py-2 pe-3 text-end font-medium">Margin %</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($services['rows'] as $row)
+                            <tr>
+                                <td class="py-2 pe-3 font-medium">{{ $row['service'] }}</td>
+                                <td class="{{ $cell }}">{{ $money($row['revenue']) }}</td>
+                                <td class="{{ $cell }}">{{ $hours($row['minutes']) }}</td>
+                                <td class="{{ $cell }}">{{ $money($row['time_cost']) }}</td>
+                                <td class="{{ $cell }}">{{ $money($row['expenses']) }}</td>
+                                <td class="{{ $cell }} {{ $row['margin'] < 0 ? 'text-danger-600' : '' }}">{{ $money($row['margin']) }}</td>
+                                <td class="{{ $cell }}">{{ $rate($row['margin_rate']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+
+    <x-filament::section heading="Projects to date" description="What each project has earned from its milestone invoices and cost in time and expenses recorded for it, since it began.">
+        @if ($projects['rows']->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">No projects.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Project</th>
+                            <th class="py-2 pe-3 font-medium">{{ $label }}</th>
+                            <th class="py-2 pe-3 font-medium">Status</th>
+                            <th class="py-2 pe-3 text-end font-medium">Budget</th>
+                            <th class="py-2 pe-3 text-end font-medium">Invoiced</th>
+                            <th class="py-2 pe-3 text-end font-medium">Hours</th>
+                            <th class="py-2 pe-3 text-end font-medium">Cost</th>
+                            <th class="py-2 pe-3 text-end font-medium">Margin</th>
+                            <th class="py-2 pe-3 text-end font-medium">Margin %</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($projects['rows'] as $row)
+                            <tr>
+                                <td class="py-2 pe-3 font-medium">{{ $row['project'] }}</td>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['workspace'] }}</td>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['status']->getLabel() }}</td>
+                                <td class="{{ $cell }}">{{ $row['budget'] === null ? '—' : \Illuminate\Support\Number::currency($row['budget'], $row['budget_currency'], 'en_IN') }}</td>
+                                <td class="{{ $cell }}">{{ $money($row['revenue']) }}</td>
+                                <td class="{{ $cell }}">{{ $hours($row['minutes']) }}</td>
+                                <td class="{{ $cell }}">{{ $money($row['time_cost'] + $row['expenses']) }}</td>
+                                <td class="{{ $cell }} {{ $row['margin'] < 0 ? 'text-danger-600' : '' }}">{{ $money($row['margin']) }}</td>
+                                <td class="{{ $cell }}">{{ $rate($row['margin_rate']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+
     <x-report-provenance :sources="$provenance" />
 </x-filament-panels::page>

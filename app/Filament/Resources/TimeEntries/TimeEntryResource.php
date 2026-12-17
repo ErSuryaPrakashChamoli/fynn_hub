@@ -2,10 +2,12 @@
 
 namespace App\Filament\Resources\TimeEntries;
 
+use App\Enums\ProjectStatus;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Filament\Resources\TimeEntries\Pages\ManageTimeEntries;
 use App\Filament\Support\DomainRules;
 use App\Models\Deliverable;
+use App\Models\Project;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Services\Finance\TimeTracker;
@@ -93,12 +95,20 @@ class TimeEntryResource extends Resource
                     ->placeholder('None: work for the organization itself')
                     ->searchable()
                     ->live()
-                    ->afterStateUpdated(fn (Set $set) => $set('deliverable_id', null)),
+                    ->afterStateUpdated(function (Set $set): void {
+                        $set('deliverable_id', null);
+                        $set('project_id', null);
+                    }),
                 Select::make('deliverable_id')
                     ->label('Deliverable')
                     ->options(fn (Get $get): array => filled($get('workspace_id'))
                         ? Deliverable::query()->where('workspace_id', $get('workspace_id'))->latest('id')->limit(200)->pluck('title', 'id')->all()
                         : [])
+                    ->searchable()
+                    ->visible(fn (Get $get): bool => filled($get('workspace_id'))),
+                Select::make('project_id')
+                    ->label('Project')
+                    ->options(fn (Get $get): array => filled($get('workspace_id')) ? self::projectOptions((int) $get('workspace_id')) : [])
                     ->searchable()
                     ->visible(fn (Get $get): bool => filled($get('workspace_id'))),
                 TextInput::make('description')->maxLength(500)->columnSpanFull(),
@@ -110,10 +120,26 @@ class TimeEntryResource extends Resource
             ->columns(2);
     }
 
+    /**
+     * The client's projects that are not cancelled, newest first.
+     *
+     * @return array<int, string>
+     */
+    public static function projectOptions(int $workspaceId): array
+    {
+        return Project::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('status', '!=', ProjectStatus::Cancelled)
+            ->latest('id')
+            ->limit(200)
+            ->pluck('name', 'id')
+            ->all();
+    }
+
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['user', 'workspace', 'deliverable']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['user', 'workspace', 'deliverable', 'project']))
             ->defaultSort('worked_on', 'desc')
             ->columns([
                 TextColumn::make('worked_on')->label('Day')->date('D, d M Y')->sortable(),
@@ -121,7 +147,7 @@ class TimeEntryResource extends Resource
                 TextColumn::make('workspace.name')
                     ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Client')
                     ->placeholder('Own work')
-                    ->description(fn (TimeEntry $record): ?string => $record->deliverable?->title),
+                    ->description(fn (TimeEntry $record): ?string => $record->deliverable?->title ?? $record->project?->name),
                 TextColumn::make('description')->limit(60)->placeholder('—'),
                 TextColumn::make('minutes')
                     ->label('Time')
