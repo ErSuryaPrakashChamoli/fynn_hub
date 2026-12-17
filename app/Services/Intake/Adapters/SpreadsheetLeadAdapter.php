@@ -100,6 +100,10 @@ class SpreadsheetLeadAdapter
             if (filled($values['marketing_consent'] ?? null) && $this->consentAnswer($values['marketing_consent']) === null) {
                 $validator->errors()->add('marketing_consent', 'Consent to marketing must be yes or no.');
             }
+
+            if (filled($values['ad_measurement_consent'] ?? null) && $this->consentAnswer($values['ad_measurement_consent']) === null) {
+                $validator->errors()->add('ad_measurement_consent', 'Consent to sharing with ad platforms must be yes or no.');
+            }
         });
 
         $validator->validate();
@@ -131,6 +135,7 @@ class SpreadsheetLeadAdapter
                 'utm_source' => $this->filled($values, 'utm_source'),
                 'utm_medium' => $this->filled($values, 'utm_medium'),
                 'utm_campaign' => $this->filled($values, 'utm_campaign'),
+                'gclid' => $this->filled($values, 'gclid'),
             ],
             extra: ['import_id' => $import->getKey(), 'import_row' => $rowNumber],
             snapshot: array_filter($values, fn (string $value): bool => $value !== ''),
@@ -150,8 +155,9 @@ class SpreadsheetLeadAdapter
 
     /**
      * A consent column answers per row; otherwise the uploader's declaration
-     * covers every row. Marketing consent comes only from its own column:
-     * the declaration is about contact for the enquiry.
+     * covers every row. Marketing consent and consent to sharing with ad
+     * platforms come only from their own columns: the declaration is about
+     * contact for the enquiry.
      *
      * @param  array<string, string>  $values
      * @return list<ConsentStatement>
@@ -159,16 +165,23 @@ class SpreadsheetLeadAdapter
     private function consents(array $values, LeadImport $import, int $rowNumber, ?CarbonImmutable $submittedAt): array
     {
         $answer = filled($values['consent'] ?? null) ? $this->consentAnswer($values['consent']) : null;
-        $marketing = filled($values['marketing_consent'] ?? null) ? $this->consentAnswer($values['marketing_consent']) : null;
+        $columns = [
+            ConsentPurpose::Marketing->value => filled($values['marketing_consent'] ?? null) ? $this->consentAnswer($values['marketing_consent']) : null,
+            ConsentPurpose::AdMeasurement->value => filled($values['ad_measurement_consent'] ?? null) ? $this->consentAnswer($values['ad_measurement_consent']) : null,
+        ];
 
         return array_values(array_filter([
             $answer !== null || $import->consent_declared ? $this->contactConsent($answer, $import, $rowNumber, $submittedAt) : null,
-            $marketing === null ? null : new ConsentStatement(
-                purpose: ConsentPurpose::Marketing,
-                status: $marketing ? ConsentStatus::Granted : ConsentStatus::Denied,
-                source: ConsentSource::Import,
-                capturedAt: $submittedAt,
-                evidence: ['import_id' => $import->getKey(), 'row' => $rowNumber],
+            ...array_map(
+                fn (string $purpose, ?bool $given): ?ConsentStatement => $given === null ? null : new ConsentStatement(
+                    purpose: ConsentPurpose::from($purpose),
+                    status: $given ? ConsentStatus::Granted : ConsentStatus::Denied,
+                    source: ConsentSource::Import,
+                    capturedAt: $submittedAt,
+                    evidence: ['import_id' => $import->getKey(), 'row' => $rowNumber],
+                ),
+                array_keys($columns),
+                $columns,
             ),
         ]));
     }

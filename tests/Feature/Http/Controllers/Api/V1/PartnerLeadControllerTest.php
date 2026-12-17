@@ -7,6 +7,7 @@ use App\Enums\ConsentStatus;
 use App\Enums\ReviewStatus;
 use App\Models\ConsentRecord;
 use App\Models\Lead;
+use App\Models\LeadAttribution;
 use App\Models\LeadSource;
 use Database\Seeders\LeadSourceSeeder;
 use Database\Seeders\LoanProductSeeder;
@@ -109,4 +110,45 @@ it('refuses a website key on the partner endpoint', function () {
     $website = issueApiClient(ApiClientKind::Website, LeadSource::findByCode(LeadSource::Website));
 
     signedRequest($website, 'POST', '/api/v1/leads', jsonFixture('partner/lead'))->assertForbidden();
+});
+
+it('records the customer\'s answer to sharing with ad platforms, and keeps only well-formed click identifiers', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent'] += ['ad_measurement' => true, 'ad_measurement_text' => 'Share my application progress with Google and Meta to measure ads.'];
+    $payload['attribution'] += [
+        'gclid' => 'Cj0KCQiA1234567890abcdef',
+        'wbraid' => 'not a click id!',
+        'fbp' => 'fb.1.1765960000000.1234567890',
+        'ga_client_id' => 'GA1.1.1234567890.1765960000',
+    ];
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)->assertCreated();
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::AdMeasurement)->sole())
+        ->status->toBe(ConsentStatus::Granted)
+        ->source->toBe(ConsentSource::PartnerApi)
+        ->wording->toBe('Share my application progress with Google and Meta to measure ads.')
+        ->and(LeadAttribution::query()->sole())
+        ->utm_campaign->toBe('partner-q4')
+        ->click_ids->toBe(['gclid' => 'Cj0KCQiA1234567890abcdef', 'fbp' => 'fb.1.1765960000000.1234567890', 'ga_client_id' => '1234567890.1765960000']);
+});
+
+it('reads answers sent as 1 or 0 like true and false', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent'] = ['given' => '1', 'marketing' => 0, 'ad_measurement' => 1];
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)->assertCreated();
+
+    expect(ConsentRecord::query()->orderBy('id')->get()->mapWithKeys(fn (ConsentRecord $record): array => [$record->purpose->value => $record->status])->all())->toBe([
+        ConsentPurpose::LeadContact->value => ConsentStatus::Granted,
+        ConsentPurpose::Marketing->value => ConsentStatus::Denied,
+        ConsentPurpose::AdMeasurement->value => ConsentStatus::Granted,
+    ]);
+});
+
+it('refuses an answer about ad platforms that is not yes or no', function () {
+    $payload = jsonFixture('partner/lead');
+    $payload['consent']['ad_measurement'] = 'perhaps';
+
+    signedRequest($this->partner, 'POST', '/api/v1/leads', $payload)->assertUnprocessable()->assertJsonValidationErrors(['consent.ad_measurement']);
 });

@@ -2,9 +2,14 @@
 
 namespace App\Services\Intake\Adapters;
 
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
 use App\Enums\LeadChannel;
 use App\Models\LeadSource;
+use App\Services\Consent\ConsentStatement;
 use App\Services\Intake\IncomingLead;
+use App\Support\ClickIdentifiers;
 use App\Support\PhoneNumber;
 use App\Support\Timestamp;
 use Illuminate\Support\Arr;
@@ -55,6 +60,10 @@ class WebsiteFynnOnAdapter
             'attribution.*' => ['nullable', 'string', 'max:2048'],
             'status' => ['nullable', 'string', 'max:60'],
             'repeat_submissions' => ['nullable', 'integer', 'min:0'],
+            'consent' => ['nullable', 'array'],
+            'consent.ad_measurement' => ['nullable', 'boolean'],
+            'consent.ad_measurement_text' => ['nullable', 'string', 'max:2000'],
+            'consent.captured_at' => ['nullable', 'date'],
         ]);
 
         $validator->after(function ($validator) use ($payload): void {
@@ -104,20 +113,49 @@ class WebsiteFynnOnAdapter
                 'application_submitted_at' => $payload['submitted_at_application'] ?? null,
             ], fn (mixed $value): bool => $value !== null && $value !== '' && $value !== false),
             snapshot: $payload,
+            consents: $this->consents($payload),
         );
     }
 
     /**
+     * The UTM tags, pages and ad click identifiers the website captured;
+     * the identifiers are checked when the lead is saved.
+     *
      * @param  array<string, mixed>  $attribution
      * @return array<string, ?string>
      */
     private function attribution(array $attribution): array
     {
-        $fields = ['page_url', 'page_path', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+        $fields = ['page_url', 'page_path', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', ...ClickIdentifiers::Keys];
 
         return collect($fields)
-            ->mapWithKeys(fn (string $field): array => [$field => $this->text($attribution[$field] ?? null, $field === 'page_url' || $field === 'referrer' ? 2048 : 255)])
+            ->mapWithKeys(fn (string $field): array => [$field => $this->text($attribution[$field] ?? null, in_array($field, ['page_url', 'referrer', 'fbclid', 'fbc'], true) ? 2048 : 255)])
             ->all();
+    }
+
+    /**
+     * The website asks about one consent itself: `consent.ad_measurement`,
+     * the person's answer to having their progress reported to the ad
+     * platforms, with the wording they were shown.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<ConsentStatement>
+     */
+    private function consents(array $payload): array
+    {
+        $answer = ConsentStatement::yesOrNo(Arr::get($payload, 'consent.ad_measurement'));
+
+        if ($answer === null) {
+            return [];
+        }
+
+        return [new ConsentStatement(
+            purpose: ConsentPurpose::AdMeasurement,
+            status: $answer ? ConsentStatus::Granted : ConsentStatus::Denied,
+            source: ConsentSource::Website,
+            wording: $this->text(Arr::get($payload, 'consent.ad_measurement_text'), 2000),
+            capturedAt: Timestamp::parse(Arr::get($payload, 'consent.captured_at')),
+        )];
     }
 
     private function email(mixed $value): ?string

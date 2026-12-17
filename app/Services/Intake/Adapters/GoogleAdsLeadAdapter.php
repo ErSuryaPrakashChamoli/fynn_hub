@@ -117,6 +117,7 @@ class GoogleAdsLeadAdapter
                 'utm_source' => $mapped['utm_source'] ?? null,
                 'utm_medium' => $mapped['utm_medium'] ?? null,
                 'utm_campaign' => $mapped['utm_campaign'] ?? null,
+                'gclid' => is_string($payload['gcl_id'] ?? null) ? $payload['gcl_id'] : null,
             ],
             extra: array_filter([
                 'gclid' => is_string($payload['gcl_id'] ?? null) ? Str::limit($payload['gcl_id'], 255, '') : null,

@@ -9,6 +9,7 @@ enum Integration: string implements HasLabel
     case Lms = 'lms';
     case Website = 'website';
     case Meta = 'meta';
+    case Google = 'google';
     case Queue = 'queue';
 
     public function getLabel(): string
@@ -17,6 +18,7 @@ enum Integration: string implements HasLabel
             self::Lms => 'LMS / CRM',
             self::Website => 'Website',
             self::Meta => 'Meta Lead Ads',
+            self::Google => 'Google',
             self::Queue => 'Background jobs',
         };
     }

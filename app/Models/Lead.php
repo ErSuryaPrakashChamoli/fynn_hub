@@ -86,6 +86,23 @@ class Lead extends Model
     }
 
     /**
+     * The ad click and analytics identifiers that came with the lead's
+     * submissions, the latest submission's first.
+     *
+     * @return array<string, string>
+     */
+    public function clickIds(): array
+    {
+        $found = [];
+
+        foreach ($this->attributions()->whereNotNull('click_ids')->orderByDesc('id')->pluck('click_ids') as $clickIds) {
+            $found += is_array($clickIds) ? array_filter($clickIds, 'is_string') : [];
+        }
+
+        return $found;
+    }
+
+    /**
      * Whether the person behind the lead had their data erased.
      */
     public function isErased(): bool

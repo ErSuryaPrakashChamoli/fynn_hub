@@ -35,8 +35,10 @@ final class ImportFields
         'utm_source' => ['UTM source', ['utm source']],
         'utm_medium' => ['UTM medium', ['utm medium']],
         'utm_campaign' => ['Campaign', ['utm campaign', 'campaign', 'campaign name']],
+        'gclid' => ['Google click ID (GCLID)', ['gclid', 'google click id']],
         'consent' => ['Consent to contact (yes / no)', ['consent', 'opt in', 'optin', 'agreed', 'consent given', 'consent to contact']],
         'marketing_consent' => ['Consent to marketing (yes / no)', ['marketing consent', 'consent to marketing', 'marketing opt in', 'marketing optin', 'promotional consent']],
+        'ad_measurement_consent' => ['Consent to sharing with ad platforms (yes / no)', ['ad consent', 'ads consent', 'ad measurement consent', 'consent to ads', 'advertising consent']],
         'notes' => ['Notes', ['notes', 'note', 'remarks', 'comment', 'comments', 'message']],
     ];
 

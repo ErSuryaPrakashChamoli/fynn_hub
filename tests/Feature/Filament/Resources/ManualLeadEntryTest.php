@@ -129,6 +129,22 @@ it('records the customer\'s answer to marketing separately', function () {
         ->and(Lead::query()->sole()->distribution_reason)->not->toBe('no_consent');
 });
 
+it('records the customer\'s answer to sharing with ad platforms separately', function () {
+    Livewire::test(ListLeads::class)
+        ->callAction('enterLead', data: manualLead([
+            'ad_measurement_consent' => ManualLeadEntry::ConsentGranted,
+            'ad_measurement_consent_wording' => 'Agreed on the call to share their progress with Google and Meta.',
+        ]))
+        ->assertHasNoActionErrors();
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::AdMeasurement)->sole())
+        ->status->toBe(ConsentStatus::Granted)
+        ->source->toBe(ConsentSource::Operator)
+        ->wording->toBe('Agreed on the call to share their progress with Google and Meta.')
+        ->recorded_by_user_id->toBe($this->member->id)
+        ->and(ConsentRecord::query()->where('purpose', ConsentPurpose::Marketing)->count())->toBe(0);
+});
+
 it('needs a name and a valid mobile or email', function (array $overrides, array $errors) {
     Livewire::test(ListLeads::class)
         ->callAction('enterLead', data: manualLead($overrides))

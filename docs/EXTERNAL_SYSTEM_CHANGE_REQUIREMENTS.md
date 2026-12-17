@@ -34,6 +34,7 @@ The API contracts referred to below are in [`docs/api/openapi.yaml`](api/openapi
 | W4 | Website | Count every repeat reopen of a lead (optional) | P4 | Nothing; reporting accuracy only |
 | W5 | Website | Send the customer's contact consent with each lead | P3 | Consent records for website leads |
 | W6 | Website | Load the FLI website snippet; mark calls to action and forms; pass analytics consent | P3 | Website analytics, funnels, form abandonment and A/B tests for the FynnEdge site |
+| W7 | Website | Ask the applicant whether their progress may be shared with ad platforms; send the answer and the ad click and analytics identifiers with each lead | P3 | Conversions reported to GA4 and Meta (and Google Ads) for website leads |
 | L1 | LMS | Machine API foundation: API routes, FynnHub authentication | P1 | All LMS items |
 | L2 | LMS | Create-lead endpoint storing the Central Lead ID | P1 | Leads reaching the LMS |
 | L3 | LMS | Lead state, list, event history and health endpoints | P2 | Reconciliation, gap recovery, health monitoring |
@@ -285,6 +286,48 @@ Relevant files (read-only):
 - **Testing requirement:** In staging, open a page with a campaign link,
   click a marked button, start and abandon a form, and see them on FLI's
   Website analytics page; check the browser console for CSP errors.
+- **Priority:** P3.
+- **Status:** Not started.
+
+### W7. Send the ad-measurement answer and click identifiers with each lead
+
+- **Application:** FynnEdge website.
+- **Required change:**
+  1. On the application and enquiry forms, add a separate, unticked
+     question such as "Share my application's progress with Google and
+     Meta to measure their ads" (the wording is the site's and legal's
+     choice), shown only when the visitor accepted advertising cookies.
+  2. Add to the FynnOn lead payload `consent.ad_measurement` (true or
+     false, left out when the question was not shown),
+     `consent.ad_measurement_text` (the wording shown) and
+     `consent.captured_at` (ISO 8601).
+  3. Add to the payload's `attribution` object, when present: `gclid`,
+     `gbraid`, `wbraid` and `fbclid` from the landing page address (kept
+     in the session from the first page), `fbc` and `fbp` from Meta's
+     `_fbc` and `_fbp` cookies, and `ga_client_id` from the `_ga` cookie
+     (the whole cookie value, such as `GA1.1.1234567890.1765960000`, is
+     accepted).
+- **Reason:** FLI reports lead stages (received, qualified, approved,
+  disbursed) to each client's GA4 property and Meta dataset (M3-09), but
+  only for people who agreed, and GA4 needs the visitor's client ID to
+  link the event to the visit. FLI already reads all of these fields; it
+  also reads click IDs from `page_url` when the site sends that.
+- **Exact file/module (verified):**
+  `app/Modules/FynnOn/Services/FynnOnLeadPayload.php`; the forms (for
+  example `resources/views/components/⚡debt-consolidation-application.blade.php`);
+  the cookie consent check `app/Support/Privacy/CookieConsent.php`.
+- **API/DB impact:** Optional fields in the existing payload; no database
+  change on the website.
+- **Security implications:** The identifiers are pseudonymous and are
+  only kept by FLI for people who answered; FLI checks each against its
+  documented form and drops anything else. The privacy notice must say
+  that progress is shared with ad platforms for those who agree, and that
+  events already sent cannot be withdrawn from the platforms.
+- **Dependency:** W1, W5; legal approval of the wording (O-02).
+- **Testing requirement:** In staging, submit a form from a link with
+  `?gclid=...` after accepting advertising cookies and agreeing, and see
+  the answer under the lead's consents and the identifiers under its
+  attribution in FLI.
 - **Priority:** P3.
 - **Status:** Not started.
 

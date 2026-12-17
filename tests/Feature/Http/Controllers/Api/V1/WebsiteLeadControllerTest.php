@@ -1,14 +1,19 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\ConsentPurpose;
+use App\Enums\ConsentSource;
+use App\Enums\ConsentStatus;
 use App\Enums\DeliveryStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\InboundStatus;
 use App\Enums\IntegrationProvider;
 use App\Jobs\SendOutboundDelivery;
+use App\Models\ConsentRecord;
 use App\Models\Contact;
 use App\Models\InboundMessage;
 use App\Models\Lead;
+use App\Models\LeadAttribution;
 use App\Models\LeadSource;
 use App\Models\OutboundDelivery;
 use App\Services\Security\ApiClientIssuer;
@@ -273,4 +278,44 @@ it('leaves deliveries waiting in the outbox while the LMS integration is off', f
 
     Queue::assertNothingPushed();
     expect(OutboundDelivery::query()->sole()->status)->toBe(DeliveryStatus::Pending);
+});
+
+it('records the website\'s answer about ad platforms and reads click identifiers from the landing page', function () {
+    $payload = jsonFixture('website/enquiry');
+    $payload['attribution']['page_url'] = 'https://www.fynnedge.com/personal-loan?utm_source=google&gclid=Cj0KCQiA_landing_123&fbclid=IwAR2_landing_456';
+    $payload['attribution']['ga_client_id'] = '1234567890.1765960000';
+    $payload['consent'] = ['ad_measurement' => false, 'ad_measurement_text' => 'Share my progress with ad platforms.', 'captured_at' => '2026-12-17T09:00:00+05:30'];
+
+    postWebsiteLead($payload)->assertCreated();
+
+    expect(ConsentRecord::query()->sole())
+        ->purpose->toBe(ConsentPurpose::AdMeasurement)
+        ->status->toBe(ConsentStatus::Denied)
+        ->source->toBe(ConsentSource::Website)
+        ->wording->toBe('Share my progress with ad platforms.')
+        ->captured_at->toIso8601String()->toBe('2026-12-17T03:30:00+00:00')
+        ->and(LeadAttribution::query()->sole()->click_ids)->toBe([
+            'ga_client_id' => '1234567890.1765960000',
+            'gclid' => 'Cj0KCQiA_landing_123',
+            'fbclid' => 'IwAR2_landing_456',
+        ]);
+});
+
+it('reads an answer about ad platforms sent as 1 or 0', function (int|string $sent, ConsentStatus $recorded) {
+    $payload = jsonFixture('website/enquiry');
+    $payload['consent'] = ['ad_measurement' => $sent];
+
+    postWebsiteLead($payload)->assertCreated();
+
+    expect(ConsentRecord::query()->sole()->status)->toBe($recorded);
+})->with([
+    'the number 1' => [1, ConsentStatus::Granted],
+    'the text "0"' => ['0', ConsentStatus::Denied],
+]);
+
+it('records no consent when the website sends no answer about ad platforms', function () {
+    postWebsiteLead(jsonFixture('website/enquiry'))->assertCreated();
+
+    expect(ConsentRecord::query()->count())->toBe(0)
+        ->and(LeadAttribution::query()->sole()->click_ids)->toBeNull();
 });

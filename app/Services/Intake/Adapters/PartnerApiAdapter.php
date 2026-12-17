@@ -8,6 +8,7 @@ use App\Enums\ConsentStatus;
 use App\Models\LeadSource;
 use App\Services\Consent\ConsentStatement;
 use App\Services\Intake\IncomingLead;
+use App\Support\ClickIdentifiers;
 use App\Support\PhoneNumber;
 use App\Support\Timestamp;
 use Illuminate\Support\Arr;
@@ -29,6 +30,7 @@ class PartnerApiAdapter
     private const array AttributionFields = [
         'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'page_url', 'referrer',
         'campaign_id', 'campaign_name', 'adset_id', 'adset_name', 'ad_id', 'ad_name', 'form_id', 'form_name',
+        ...ClickIdentifiers::Keys,
     ];
 
     /**
@@ -65,6 +67,8 @@ class PartnerApiAdapter
             'consent.captured_at' => ['nullable', 'date'],
             'consent.marketing' => ['nullable', 'boolean'],
             'consent.marketing_text' => ['nullable', 'string', 'max:2000'],
+            'consent.ad_measurement' => ['nullable', 'boolean'],
+            'consent.ad_measurement_text' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
 
@@ -112,9 +116,11 @@ class PartnerApiAdapter
     }
 
     /**
-     * A `consent.given` of true or false is the customer's answer to being
-     * contacted about this enquiry, with the wording they were shown;
-     * `consent.marketing` their separate answer to marketing messages.
+     * A `consent.given` of yes or no (true, false, 1, 0, "1" or "0") is
+     * the customer's answer to being contacted about this enquiry, with the
+     * wording they were shown; `consent.marketing` their separate answer to
+     * marketing messages; `consent.ad_measurement` their answer to having
+     * their progress reported to ad platforms.
      *
      * @param  array<string, mixed>  $payload
      * @return list<ConsentStatement>
@@ -123,8 +129,9 @@ class PartnerApiAdapter
     {
         $capturedAt = Timestamp::parse(Arr::get($payload, 'consent.captured_at'));
         $answers = [
-            [ConsentPurpose::LeadContact, Arr::get($payload, 'consent.given'), Arr::get($payload, 'consent.text')],
-            [ConsentPurpose::Marketing, Arr::get($payload, 'consent.marketing'), Arr::get($payload, 'consent.marketing_text')],
+            [ConsentPurpose::LeadContact, ConsentStatement::yesOrNo(Arr::get($payload, 'consent.given')), Arr::get($payload, 'consent.text')],
+            [ConsentPurpose::Marketing, ConsentStatement::yesOrNo(Arr::get($payload, 'consent.marketing')), Arr::get($payload, 'consent.marketing_text')],
+            [ConsentPurpose::AdMeasurement, ConsentStatement::yesOrNo(Arr::get($payload, 'consent.ad_measurement')), Arr::get($payload, 'consent.ad_measurement_text')],
         ];
 
         return array_values(array_map(
@@ -135,7 +142,7 @@ class PartnerApiAdapter
                 wording: $answer[2],
                 capturedAt: $capturedAt,
             ),
-            array_filter($answers, fn (array $answer): bool => is_bool($answer[1])),
+            array_filter($answers, fn (array $answer): bool => $answer[1] !== null),
         ));
     }
 }

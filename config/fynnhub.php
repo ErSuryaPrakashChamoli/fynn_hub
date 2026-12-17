@@ -294,6 +294,27 @@ return [
         'webhook_rate_per_minute' => (int) env('FLI_WHATSAPP_WEBHOOK_RATE_PER_MINUTE', 3000),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Conversion forwarding
+    |--------------------------------------------------------------------------
+    |
+    | Lead progress reported to each client's GA4 property (Measurement
+    | Protocol) and Meta dataset (Conversions API), through the outbox, for
+    | people who agreed to sharing with ad platforms. Each client's secrets
+    | are entered in the panel (Marketing -> Conversion destinations); the
+    | URLs here are Google's and only change for testing.
+    |
+    */
+
+    'conversions' => [
+        'ga4_url' => env('FLI_GA4_COLLECT_URL', 'https://www.google-analytics.com/mp/collect'),
+        'ga4_debug_url' => env('FLI_GA4_DEBUG_URL', 'https://www.google-analytics.com/debug/mp/collect'),
+        'timeout' => (int) env('FLI_CONVERSIONS_TIMEOUT', 15),
+        // The CRM name Meta shows for lead stages FLI reports.
+        'lead_event_source' => 'FynnEdge Lead Intelligence',
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,

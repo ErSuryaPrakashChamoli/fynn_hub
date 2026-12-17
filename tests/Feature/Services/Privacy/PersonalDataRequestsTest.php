@@ -47,7 +47,7 @@ beforeEach(function () {
         'review_note' => 'Spoke to Riya', 'meta_lead_id' => 'meta-991', 'lms_record_id' => 'LMS-77',
     ]);
     $this->submission = LeadSubmission::factory()->create(['lead_id' => $this->lead->id, 'form_name' => 'Home loan', 'payload' => ['full_name' => 'Riya Sen', 'phone' => '9876543210']]);
-    $this->lead->attributions()->create(['lead_submission_id' => $this->submission->id, 'utm_campaign' => 'diwali', 'page_url' => 'https://example.com/apply?name=riya', 'referrer' => 'https://mail.example.com/riya']);
+    $this->lead->attributions()->create(['lead_submission_id' => $this->submission->id, 'utm_campaign' => 'diwali', 'page_url' => 'https://example.com/apply?name=riya', 'referrer' => 'https://mail.example.com/riya', 'click_ids' => ['gclid' => 'Cj0KCQiA_riya_click']]);
     $this->lead->statusChanges()->create(['kind' => StatusHistoryKind::Lms, 'label' => 'Called', 'description' => 'Riya asked for a call after 6', 'occurred_at' => now()->subDay()]);
     ConsentRecord::factory()->create(['contact_id' => $this->contact->id, 'lead_id' => $this->lead->id, 'evidence' => ['ip' => '203.0.113.9', 'page' => 'https://example.com/apply']]);
 });
@@ -100,7 +100,7 @@ it('erases everything that identifies the person, keeping their leads and stoppi
         ->and($secondLead->fresh()->customer_name)->toBeNull()
         ->and($someoneElse->fresh())->customer_name->toBe('Arun Rao')->city->toBe('Delhi')
         ->and($this->submission->fresh())->payload->toBeNull()->form_name->toBe('Home loan')
-        ->and($this->lead->attributions()->sole())->page_url->toBeNull()->referrer->toBeNull()->utm_campaign->toBe('diwali')
+        ->and($this->lead->attributions()->sole())->page_url->toBeNull()->referrer->toBeNull()->click_ids->toBeNull()->utm_campaign->toBe('diwali')
         ->and($this->lead->statusChanges()->where('label', 'Called')->sole()->description)->toBeNull()
         ->and($this->lead->statusChanges()->where('label', 'Personal data erased')->sole()->user_id)->toBe($this->owner->id)
         ->and(ConsentRecord::query()->sole())->evidence->toBeNull()->wording->not->toBeNull()
@@ -169,7 +169,7 @@ it('exports everything held about the person, and records the export', function 
         ->and($export['enquiries'][0])->toMatchArray(['reference' => $this->lead->reference])
         ->and($export['enquiries'][0]['details'])->toMatchArray(['name' => 'Riya Sen', 'city' => 'Pune', 'pincode' => '411001', 'company_name' => 'Sen Traders', 'other' => ['pan' => 'ABCDE1234F']])
         ->and($export['enquiries'][0]['forms_submitted'][0])->toMatchArray(['form' => 'Home loan', 'answers' => ['full_name' => 'Riya Sen', 'phone' => '9876543210']])
-        ->and($export['enquiries'][0]['how_it_reached_us'][0])->toMatchArray(['campaign' => 'diwali', 'page' => 'https://example.com/apply?name=riya'])
+        ->and($export['enquiries'][0]['how_it_reached_us'][0])->toMatchArray(['campaign' => 'diwali', 'page' => 'https://example.com/apply?name=riya', 'ad_click_ids' => ['gclid' => 'Cj0KCQiA_riya_click']])
         ->and($export['enquiries'][0]['history'][0])->toMatchArray(['what' => 'Called', 'note' => 'Riya asked for a call after 6'])
         ->and($export['consents'][0])->toMatchArray(['purpose' => 'lead_contact', 'status' => 'granted', 'wording' => 'I agree to be contacted about my loan enquiry.'])
         ->and(collect($export['messages'])->pluck('to')->all())->toBe(['riya@example.com', 'riya@example.com'])

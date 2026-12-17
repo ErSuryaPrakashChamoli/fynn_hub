@@ -1011,8 +1011,14 @@ components:
             message: { type: [string, 'null'], maxLength: 5000 }
         attribution:
           type: [object, 'null']
-          description: page_url, page_path, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content.
+          description: "page_url, page_path, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content. Ad click and analytics identifiers are also read: gclid, gbraid, wbraid, fbclid (also taken from page_url when left out), fbc and fbp (Meta's _fbc and _fbp cookies) and ga_client_id (from the _ga cookie; the whole cookie value is accepted). Each is checked against its documented form and dropped otherwise; they are used only to report the lead's progress to ad platforms for people whose consent.ad_measurement is true."
           additionalProperties: { type: [string, 'null'], maxLength: 2048 }
+        consent:
+          type: [object, 'null']
+          properties:
+            ad_measurement: { type: [boolean, 'null'], description: "The person's answer to having their progress shared with ad platforms (Google, Meta) to measure ads. Recorded in their consent history with the source Website; leave it out when they were not asked, which counts as no." }
+            ad_measurement_text: { type: [string, 'null'], maxLength: 2000, description: The wording shown. }
+            captured_at: { type: [string, 'null'], format: date-time, description: When they answered. }
         status: { type: [string, 'null'] }
         repeat_submissions: { type: [integer, 'null'], minimum: 0 }
 
@@ -1046,6 +1052,7 @@ components:
             amount: { type: number, minimum: 0 }
         attribution:
           type: object
+          description: "UTM tags, page_url and referrer. Ad click and analytics identifiers are also read: gclid, gbraid, wbraid, fbclid (also taken from page_url when left out), fbc and fbp (Meta's _fbc and _fbp cookies) and ga_client_id (from the _ga cookie; the whole cookie value is accepted). Each is checked against its documented form and dropped otherwise; they are used only to report the lead's progress to ad platforms for people whose consent.ad_measurement is true."
           additionalProperties: { type: string, maxLength: 2048 }
         consent:
           type: object
@@ -1056,6 +1063,8 @@ components:
             captured_at: { type: string, format: date-time, description: 'With a timezone offset, for example 2026-12-04T08:59:00+05:30.' }
             marketing: { type: boolean, description: "The customer's separate answer to marketing messages (offers and news). Marketing campaigns reach only people whose latest answer is yes. Leave it out when they were not asked." }
             marketing_text: { type: string, maxLength: 2000, description: The marketing wording the customer was shown. }
+            ad_measurement: { type: boolean, description: "The customer's separate answer to having their progress shared with ad platforms (Google, Meta) to measure ads. Conversions are reported only for people whose latest answer is yes. Leave it out when they were not asked." }
+            ad_measurement_text: { type: string, maxLength: 2000, description: The wording the customer was shown. }
         notes: { type: string, maxLength: 5000 }
 
     IntakeResult:

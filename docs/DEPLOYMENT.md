@@ -160,6 +160,14 @@ run `optimize` (step 5) or the listener will not run.
    at 08:10 IST (`php artisan fynnhub:whatsapp-check` runs it by hand).
    Templates are created and approved in WhatsApp Manager first, then
    entered in FLI with the same name, language and category.
+6. Conversions (GA4 and Meta): nothing to set on the server. Each client's
+   GA4 measurement ID and Measurement Protocol API secret, and its Meta
+   dataset ID and Conversions API token, are entered under **Marketing →
+   Conversion destinations** (plan with paid ads). Conversions go out on
+   the `conversions-outbound` queue of the integrations supervisor. The
+   endpoints and timeout can be changed with `FLI_GA4_COLLECT_URL`,
+   `FLI_GA4_DEBUG_URL` and `FLI_CONVERSIONS_TIMEOUT` (see `.env.example`);
+   leave them at their defaults in production.
 
 ## 8. Workers and scheduler
 

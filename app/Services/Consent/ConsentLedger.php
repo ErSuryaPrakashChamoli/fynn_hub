@@ -155,6 +155,14 @@ class ConsentLedger
     }
 
     /**
+     * Whether the person's current answer is yes. No record at all is not.
+     */
+    public function grants(Contact|int $contact, ConsentPurpose $purpose, ConsentChannel $channel = ConsentChannel::Any): bool
+    {
+        return $this->current($contact, $purpose, $channel)?->status->allows() === true;
+    }
+
+    /**
      * Whether the person's current answer is a refusal or a withdrawal. No
      * record at all is not a refusal.
      */

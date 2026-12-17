@@ -17,7 +17,7 @@ class HttpCallLogger
     /**
      * @var list<string>
      */
-    private const array SecretParameters = ['access_token', 'appsecret_proof', 'input_token', 'client_secret', 'fb_exchange_token', 'url', 'image_url', 'video_url'];
+    private const array SecretParameters = ['access_token', 'appsecret_proof', 'input_token', 'client_secret', 'fb_exchange_token', 'api_secret', 'url', 'image_url', 'video_url'];
 
     /**
      * @var list<string>

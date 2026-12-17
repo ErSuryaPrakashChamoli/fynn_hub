@@ -119,6 +119,22 @@ class ManualLeadForm
                         ->rows(2)
                         ->maxLength(2000)
                         ->visible(fn (Get $get): bool => in_array($get('marketing_consent'), [ManualLeadEntry::ConsentGranted, ManualLeadEntry::ConsentDenied], true)),
+                    Radio::make('ad_measurement_consent')
+                        ->label('Did they agree to their progress being shared with ad platforms (Google, Meta) to measure ads?')
+                        ->helperText('Asked separately. Only leads that said yes are reported to the client\'s ad accounts.')
+                        ->options([
+                            ManualLeadEntry::ConsentGranted => 'Yes, they agreed',
+                            ManualLeadEntry::ConsentDenied => 'No, they refused',
+                            ManualLeadEntry::ConsentNotAsked => 'Not asked',
+                        ])
+                        ->default(ManualLeadEntry::ConsentNotAsked)
+                        ->required()
+                        ->live(),
+                    Textarea::make('ad_measurement_consent_wording')
+                        ->label('What they were told or agreed to about sharing with ad platforms')
+                        ->rows(2)
+                        ->maxLength(2000)
+                        ->visible(fn (Get $get): bool => in_array($get('ad_measurement_consent'), [ManualLeadEntry::ConsentGranted, ManualLeadEntry::ConsentDenied], true)),
                 ]),
         ];
     }

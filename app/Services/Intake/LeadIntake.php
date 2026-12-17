@@ -26,6 +26,7 @@ use App\Services\Outbound\OutboundDispatcher;
 use App\Services\Platform\Entitlements;
 use App\Services\Platform\UsageMeter;
 use App\Services\Platform\WorkspaceManager;
+use App\Support\ClickIdentifiers;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantOwnershipException;
 use Carbon\CarbonImmutable;
@@ -355,7 +356,7 @@ class LeadIntake
             'received_at' => now(),
         ]);
 
-        $attribution = array_filter($incoming->attribution, fn (mixed $value): bool => $value !== null && $value !== '');
+        $attribution = ClickIdentifiers::extract(array_filter($incoming->attribution, fn (mixed $value): bool => $value !== null && $value !== ''));
 
         if ($attribution !== []) {
             $submission->attribution()->create(['lead_id' => $lead->getKey(), ...$attribution]);

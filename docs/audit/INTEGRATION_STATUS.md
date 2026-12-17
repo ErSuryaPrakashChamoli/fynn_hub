@@ -23,9 +23,11 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Meta post figures and followers (likes, comments, shares; reach and views from post insights; Page and Instagram followers) | Yes | Yes (faked Graph replies in the documented shape) | No | No | O-06 |
 | Meta Marketing API (ad spend) | Yes | Yes | No | No | O-06 |
 | Google Ads lead forms | Yes | Yes | No | No | O-07 |
-| Google Ads API (spend, conversions) | No | — | — | No | O-07; M3-03, M3-09 |
-| GA4, Search Console, Tag Manager | No | — | — | No | O-08; M3-09, M3-10 |
-| Meta Conversions API | No | — | — | No | O-06; M3-09 |
+| Google Ads API (spend) | No | — | — | No | O-07; M3-03 |
+| Google Ads conversions (through Google's Data Manager API) | No | — | — | No | O-07, O-08; M3-09 part 2 |
+| GA4 conversions (Measurement Protocol) | Lead stages sent as GA4 events for people who agreed, through the outbox; setup check against GA4's validation server | Yes (requests in Google's documented shape; validation messages in the documented shape) | No | No | O-08 |
+| GA4 reporting, Search Console, Tag Manager | No | — | — | No | O-08; M3-10 |
+| Meta Conversions API | Lead stages sent as CRM events for people who agreed, through the outbox; test events with the dataset's test code | Yes (requests in Meta's documented shape; documented error shape) | No | No | O-06 |
 | PageSpeed Insights (Core Web Vitals) | Yes | Yes (documented result shape; a recorded refusal without a key) | No sandbox exists | No | O-12 |
 | Google Business Profile | No | — | — | No | O-13 |
 | SEO data provider | No (imports work) | — | — | No | O-11 |
@@ -59,23 +61,34 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 - **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; figures of automatic posts from the last 30 days, read nightly by `fynnhub:social-sync` and kept per day as read from the platform (since M3-01: Facebook reactions, comments and shares from the post, reach and views from `/{post-id}/insights` with `post_total_media_view_unique` and `post_media_view`; Instagram likes and comments from the media, reach, views, saves and shares from `/{media-id}/insights` with `reach,views,saved,shares`); followers of Pages and Instagram accounts posted to automatically (`followers_count`); Marketing API spend sync per ad, with its ad set and campaign (since 2026-12-17). All tested against faked Graph responses in the shape Meta documents. When Meta refuses the insights call (permission not granted), the engagement counts are still kept and reach stays empty. Metric names were checked against Meta's reference on 2026-12-17: the older `post_impressions*` metrics were withdrawn in 2025, and Instagram `impressions` no longer works for media created after 2 July 2024.
 - **Permissions these reads use (part of O-06's App Review):** Page post insights need `read_insights` and `pages_read_engagement` with a Page token of someone who can perform the ANALYZE task; Instagram media insights need `instagram_basic` and `instagram_manage_insights` (and `pages_read_engagement` with Facebook Login); followers come from the Page and Instagram account nodes (`pages_read_engagement`, `instagram_basic`).
-- **Missing in code:** Conversions API forwarding (M3-09).
-- **Needed (O-06):** Meta app, business verification, App Review of the permissions each feature uses; a Conversions API token per pixel.
+- **Conversions API (since M3-09):** each client's dataset (Pixel) ID and a Conversions API access token (encrypted, never shown again) under Marketing → Conversion destinations. Lead stages the client chooses (lead received, qualified, application, approved, disbursed) are sent to `POST /{dataset-id}/events` as `system_generated` events with `event_id` set to the delivery's ID (for deduplication), hashed email, phone (with 91), external ID (the central lead ID) and country, and `fbc`/`fbp` when the website sent them (`fbc` is built from `fbclid` when only that is known). Leads from Meta lead forms carry `lead_id` and `custom_data.event_source = crm` with `lead_event_source = FynnEdge Lead Intelligence`, Meta's conversion-leads setup. Amounts approved and disbursed are sent only when the client chooses so. Events older than 7 days are not sent. Temporary errors (codes 1, 2, 4, 17, 32, 341, 613, `is_transient`, 429, 5xx) are retried on the outbox schedule; a token error (190 or 401) raises a critical alert; an answer with `events_received` 0 counts as failed. "Send a test event" uses the dataset's test event code so the test does not count.
+- **Not documented by Meta on the pages read (2026-12-17):** the exact success body; FLI treats any 2xx as recorded unless `events_received` is 0.
+- **Needed (O-06):** Meta app, business verification, App Review of the permissions each feature uses; a Conversions API access token per dataset (Events Manager → the dataset → Settings → Generate access token; no App Review is needed for this token).
 - **Sandbox:** development-mode app with test pages; Lead Ads Testing Tool; Conversions API Test Events.
 
 ### Google Ads
 
 - **In FLI:** lead form webhook with per-form keys, deduplication and field mapping.
-- **Missing in code:** API spend sync and conversion upload (M3-03, M3-09).
-- **Needed (O-07):** webhook set in each lead form; developer token; OAuth client.
+- **In FLI since M3-09:** the Google click IDs (`gclid`, `gbraid`, `wbraid`) are kept with each lead, from lead forms, the website, partners and imports, ready for conversion upload.
+- **Missing in code:** API spend sync (M3-03); conversion upload (M3-09 part 2). Google requires new offline-conversion integrations made after 15 June 2026 to use the Data Manager API (`datamanager.googleapis.com`, `events:ingest`), not the Google Ads API's click-conversion upload, which refuses projects not already on its allowlist. That upload is planned on the Data Manager API with a Google OAuth connection.
+- **Needed (O-07):** webhook set in each lead form; developer token (spend sync); OAuth client; a conversion action of the "Import from clicks" kind per stage reported.
 - **Sandbox:** test manager and test accounts; lead forms can send test data.
 
 ### Google Analytics, Search Console, Tag Manager
 
-- **In FLI:** none; the website renders its own tags.
-- **Missing in code:** GA4 Measurement Protocol forwarding of confirmed conversions; GA4 and Search Console reporting import (M3-09, M3-10).
-- **Needed (O-08):** Google Cloud project, OAuth client, property access, Measurement Protocol secrets.
+- **In FLI (since M3-09):** GA4 Measurement Protocol forwarding. A client's measurement ID and a Measurement Protocol API secret (encrypted) under Marketing → Conversion destinations; the lead stages chosen are sent to `/mp/collect` as GA4's recommended lead events (`generate_lead`, `qualify_lead`, `working_lead`, `close_convert_lead`, or names the client chooses, checked against GA4's naming rules and reserved names) with the visitor's GA4 client ID from the `_ga` cookie, the time the stage was reached (at most 72 hours back), `consent.ad_user_data` GRANTED and `ad_personalization` DENIED, and hashed email and phone (`sha256_email_address`, `sha256_phone_number`, normalised as Google documents). Leads without a GA4 client ID are not sent to GA4. "Check the events" sends the event names to the validation server (`/debug/mp/collect`) with `ENFORCE_RECOMMENDATIONS` and shows its messages. The API secret is redacted in the call log.
+- **Limits of the protocol:** `/mp/collect` answers 2xx even for an event it ignores, so a delivered GA4 conversion means accepted, not counted; the validation server does not check the API secret.
+- **Missing in code:** GA4 and Search Console reporting import (M3-10); Tag Manager is not used by FLI (the website renders its tags).
+- **Needed (O-08):** a Measurement Protocol API secret and the measurement ID of each client's web data stream (Admin → Data streams → the stream → Measurement Protocol API secrets); for M3-10 and Google Ads conversions, a Google Cloud project with an OAuth client and the Data Manager, Analytics Data and Search Console APIs enabled.
 - **Sandbox:** the Measurement Protocol validation endpoint; reading data needs real properties.
+
+### Conversion forwarding (GA4 and Meta; Google Ads next)
+
+- **Who is reported:** only people whose latest answer to "sharing with ad platforms to measure ads" (a consent purpose of its own, separate from marketing) is yes. The answer comes from the website form (`consent.ad_measurement`), the partner API, manual entry or an import column; no answer means no. It is checked when the stage is reached and again when the conversion is sent: a withdrawal, an erasure, a destination switched off or a stage no longer reported cancels it without sending.
+- **How:** `LeadStatusChanged` queues one outbox delivery per destination, lead and stage (an approved lead also reports qualified and application if they were never recorded). Deliveries run on the `conversions-outbound` queue with the outbox's retries, attempt history, alerts and the Outbound deliveries page. Each client's last-30-day counts (sent, waiting, not sent, failed) show on Marketing → Conversion destinations.
+- **Click and analytics identifiers kept per submission:** `gclid`, `gbraid`, `wbraid`, `fbclid` (also read from the landing page address), `fbc`, `fbp` and the GA4 client ID (`ga_client_id`, or the whole `_ga` cookie). Each is checked against its documented form; anything else is dropped. They are part of the personal-data export and erased with the person's other details.
+- **Not done:** nothing asks GA4 or Meta to delete what was already sent when a person is erased or withdraws later (GA4 user deletion and Meta have no per-event deletion through these APIs); the privacy notice must say so. The website must send the consent answer and the identifiers (W-item in `EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md`).
+- **Live verification:** for Meta, connect a client's dataset with its test event code, press "Send a test event" and confirm it in Events Manager → Test events; then reach a stage on a test lead that agreed and confirm the event. For GA4, press "Check the events", then reach a stage on a test lead submitted from the website with a real `_ga` cookie, and confirm the event in GA4's realtime report or DebugView. Record the date, the client, the event IDs and what each platform showed here.
 
 ### Google PageSpeed Insights
 

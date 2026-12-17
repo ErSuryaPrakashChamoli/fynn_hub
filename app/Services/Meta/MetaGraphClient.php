@@ -124,6 +124,42 @@ class MetaGraphClient
     }
 
     /**
+     * Server events for a dataset (Pixel) through the Conversions API. The
+     * token is the dataset's own, generated in Events Manager or by a
+     * system user with access to the dataset, so it is not proved with
+     * FLI's app secret, and FLI's Meta app need not be set up.
+     *
+     * @param  list<array<string, mixed>>  $events
+     */
+    public function sendConversionEvents(string $datasetId, array $events, string $token, ?string $testEventCode = null): RemoteResponse
+    {
+        $url = rtrim((string) config('fynnhub.meta.graph_url'), '/').'/'.config('fynnhub.meta.graph_version').'/'.$datasetId.'/events';
+        $query = ['access_token' => $token];
+        $body = array_filter(['data' => $events, 'test_event_code' => $testEventCode], fn (mixed $value): bool => $value !== null);
+        $started = hrtime(true);
+
+        try {
+            $response = Http::timeout((int) config('fynnhub.meta.timeout'))->connectTimeout(5)->acceptJson()->withUserAgent('FynnHub/1.0')
+                ->withQueryParameters($query)
+                ->post($url, $body);
+            $json = $response->json();
+
+            $result = new RemoteResponse(
+                $response->status(),
+                is_array($json) ? $json : null,
+                $this->elapsed($started),
+                $response->successful() ? null : 'Meta answered '.$response->status().': '.Str::limit((string) data_get($json, 'error.error_user_msg', data_get($json, 'error.message', 'no message')), 300),
+            );
+        } catch (ConnectionException $exception) {
+            $result = new RemoteResponse(null, null, $this->elapsed($started), 'Could not reach Meta: '.Str::limit($exception->getMessage(), 300));
+        }
+
+        $this->logger->record(Integration::Meta, 'conversions_send', 'POST', $url.'?'.http_build_query($query), $result->status, $result->durationMs, $result->successful(), $result->error);
+
+        return $result;
+    }
+
+    /**
      * A text or link post on a Page (needs pages_manage_posts).
      */
     public function publishPagePost(string $pageId, string $message, ?string $link, string $pageToken): RemoteResponse

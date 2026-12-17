@@ -70,6 +70,8 @@ class ManualLeadEntry
             'consent_wording' => ['nullable', 'string', 'max:2000'],
             'marketing_consent' => ['nullable', Rule::in([self::ConsentGranted, self::ConsentDenied, self::ConsentNotAsked])],
             'marketing_consent_wording' => ['nullable', 'string', 'max:2000'],
+            'ad_measurement_consent' => ['nullable', Rule::in([self::ConsentGranted, self::ConsentDenied, self::ConsentNotAsked])],
+            'ad_measurement_consent_wording' => ['nullable', 'string', 'max:2000'],
         ], [], [
             'lead_source_id' => 'lead source',
             'workspace_id' => 'workspace',
@@ -116,7 +118,7 @@ class ManualLeadEntry
             attribution: ['campaign_name' => $this->filled($valid, 'campaign')],
             extra: ['entered_by_user_id' => $user->getKey()],
             snapshot: [
-                ...Arr::except(array_filter($valid, fn (mixed $value): bool => $value !== null && $value !== ''), ['consent_wording', 'marketing_consent_wording']),
+                ...Arr::except(array_filter($valid, fn (mixed $value): bool => $value !== null && $value !== ''), ['consent_wording', 'marketing_consent_wording', 'ad_measurement_consent_wording']),
                 'entered_by_user_id' => $user->getKey(),
             ],
             consents: $this->consents($valid, $user),
@@ -137,8 +139,8 @@ class ManualLeadEntry
 
     /**
      * What the customer said about being contacted, and separately about
-     * marketing messages, as the team member recorded it. "Not asked"
-     * records nothing.
+     * marketing messages and about sharing with ad platforms, as the team
+     * member recorded it. "Not asked" records nothing.
      *
      * @param  array<string, mixed>  $valid
      * @return list<ConsentStatement>
@@ -148,6 +150,7 @@ class ManualLeadEntry
         $answers = [
             [ConsentPurpose::LeadContact, $valid['consent'], $this->filled($valid, 'consent_wording')],
             [ConsentPurpose::Marketing, $valid['marketing_consent'] ?? self::ConsentNotAsked, $this->filled($valid, 'marketing_consent_wording')],
+            [ConsentPurpose::AdMeasurement, $valid['ad_measurement_consent'] ?? self::ConsentNotAsked, $this->filled($valid, 'ad_measurement_consent_wording')],
         ];
 
         return array_values(array_map(

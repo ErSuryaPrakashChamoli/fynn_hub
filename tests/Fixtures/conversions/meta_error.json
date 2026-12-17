@@ -1,0 +1,12 @@
+{
+    "error": {
+        "message": "MESSAGE",
+        "type": "OAuthException",
+        "code": CODE,
+        "error_subcode": 2804003,
+        "is_transient": TRANSIENT,
+        "error_user_title": "TITLE",
+        "error_user_msg": "USER_MESSAGE",
+        "fbtrace_id": "AbC1dE2fG3hI4jK5lM6nO7p"
+    }
+}

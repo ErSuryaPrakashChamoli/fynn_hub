@@ -28,4 +28,17 @@ final readonly class ConsentStatement
         public array $evidence = [],
         public ?int $recordedByUserId = null,
     ) {}
+
+    /**
+     * The yes or no of an answer that passed Laravel's `boolean` rule
+     * (true, false, 1, 0, "1" or "0"); null when there is no answer.
+     */
+    public static function yesOrNo(mixed $answer): ?bool
+    {
+        return match (true) {
+            $answer === true, $answer === 1, $answer === '1' => true,
+            $answer === false, $answer === 0, $answer === '0' => false,
+            default => null,
+        };
+    }
 }

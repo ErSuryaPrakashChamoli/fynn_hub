@@ -95,6 +95,7 @@ class PersonalDataRequests
                     'utm_medium' => $attribution->utm_medium,
                     'page' => $attribution->page_url,
                     'referrer' => $attribution->referrer,
+                    'ad_click_ids' => $attribution->click_ids,
                 ], fn (mixed $value): bool => $value !== null))->values()->all(),
                 'history' => $lead->statusChanges->sortBy('occurred_at')->map(fn (LeadStatusChange $change): array => [
                     'at' => $change->occurred_at?->toIso8601String(),
@@ -190,7 +191,7 @@ class PersonalDataRequests
                 'external_source_id' => null, 'website_lead_id' => null, 'meta_lead_id' => null,
             ]);
             LeadSubmission::query()->whereIn('lead_id', $leadIds)->update(['payload' => null]);
-            LeadAttribution::query()->whereIn('lead_id', $leadIds)->update(['page_url' => null, 'referrer' => null]);
+            LeadAttribution::query()->whereIn('lead_id', $leadIds)->update(['page_url' => null, 'referrer' => null, 'click_ids' => null]);
             LeadStatusChange::query()->whereIn('lead_id', $leadIds)->update(['description' => null]);
             LeadImportRow::query()->whereIn('lead_id', $leadIds)->update(['values' => null]);
             InboundMessage::query()->whereIn('lead_id', $leadIds)->update([

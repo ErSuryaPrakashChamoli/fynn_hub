@@ -281,3 +281,9 @@ it('replays a failed Google Ads lead but never a test lead', function () {
     expect($failed->refresh()->status)->toBe(InboundStatus::Processed)
         ->and(Lead::query()->sole()->customer_name)->toBe('Ananya Rao');
 });
+
+it('keeps Google\'s click ID with the lead\'s attribution, to report its progress back', function () {
+    postGoogleLead(googleLead($this->google))->assertOk();
+
+    expect(LeadAttribution::query()->sole()->click_ids)->toBe(['gclid' => 'Cj0KCQiA-test-click']);
+});

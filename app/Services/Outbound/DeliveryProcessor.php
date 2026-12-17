@@ -11,6 +11,7 @@ use App\Models\DistributionDecision;
 use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Conversions\ConversionForwarder;
 use App\Services\Distribution\DistributionEngine;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\LmsPayloadBuilder;
@@ -35,6 +36,10 @@ use Throwable;
  *
  * Assignment requests (event lead.assign): 2xx = assigned; 409/422 = refused
  * (the distribution fallback runs); otherwise retried, then failed.
+ *
+ * Conversions for ad platforms (GA4, Meta) go through ConversionForwarder,
+ * which checks consent and the destination again and reads each
+ * platform's answer; retries use the same schedule.
  */
 class DeliveryProcessor
 {
@@ -46,6 +51,7 @@ class DeliveryProcessor
         private AlertManager $alerts,
         private AuditLogger $audit,
         private DistributionEngine $distribution,
+        private ConversionForwarder $conversions,
     ) {}
 
     public function process(int $deliveryId, ?User $triggeredBy = null): ?OutboundDelivery
@@ -60,6 +66,10 @@ class DeliveryProcessor
         }
 
         $delivery = OutboundDelivery::query()->with('lead')->findOrFail($deliveryId);
+
+        if ($delivery->target->conversionPlatform() !== null) {
+            return $this->processConversion($delivery, $triggeredBy);
+        }
 
         if ($delivery->target === DeliveryTarget::Lms && $delivery->event === 'lead.create' && $delivery->attempts === 0) {
             // Nothing has reached the LMS yet: decide who should work the lead
@@ -82,17 +92,7 @@ class DeliveryProcessor
 
         $outcome = $this->outcome($delivery, $response);
 
-        DeliveryAttempt::query()->create([
-            'outbound_delivery_id' => $delivery->getKey(),
-            'attempt' => $delivery->attempts,
-            'outcome' => $outcome->value,
-            'http_status' => $response->status,
-            'duration_ms' => $response->durationMs,
-            'error' => $response->error,
-            'response_excerpt' => $response->json === null ? null : Str::limit((string) json_encode($response->json), 1000),
-            'triggered_by' => $triggeredBy?->getKey(),
-            'attempted_at' => now(),
-        ]);
+        $this->recordAttempt($delivery, $outcome, $response, $response->error, $triggeredBy);
 
         $delivery->forceFill([
             'status' => $outcome,
@@ -107,6 +107,50 @@ class DeliveryProcessor
         $this->applyToLead($delivery, $outcome, $response);
 
         return $delivery;
+    }
+
+    /**
+     * A conversion for an ad platform: the forwarder checks consent and
+     * the destination again, sends it and says what the answer means.
+     */
+    private function processConversion(OutboundDelivery $delivery, ?User $triggeredBy): OutboundDelivery
+    {
+        $delivery->attempts++;
+        $delivery->first_attempted_at ??= now();
+
+        $answer = $this->conversions->send($delivery);
+        $outcome = $answer->status === DeliveryStatus::Retrying ? $this->retryOrFail($delivery) : $answer->status;
+
+        $this->recordAttempt($delivery, $outcome, $answer->response, $answer->error, $triggeredBy);
+
+        $delivery->forceFill([
+            'status' => $outcome,
+            'last_http_status' => $answer->response->status,
+            'last_error' => $outcome === DeliveryStatus::Delivered ? null : $answer->error,
+            'response_body' => $answer->response->json,
+            'remote_id' => $answer->remoteId ?? $delivery->remote_id,
+            'next_attempt_at' => $outcome === DeliveryStatus::Retrying ? $this->nextAttemptAt($delivery) : null,
+            'completed_at' => $outcome->isFinal() ? now() : null,
+        ])->save();
+
+        $this->conversions->settled($delivery, $outcome);
+
+        return $delivery;
+    }
+
+    private function recordAttempt(OutboundDelivery $delivery, DeliveryStatus $outcome, RemoteResponse $response, ?string $error, ?User $triggeredBy): void
+    {
+        DeliveryAttempt::query()->create([
+            'outbound_delivery_id' => $delivery->getKey(),
+            'attempt' => $delivery->attempts,
+            'outcome' => $outcome->value,
+            'http_status' => $response->status,
+            'duration_ms' => $response->durationMs,
+            'error' => $error,
+            'response_excerpt' => $response->json === null ? null : Str::limit((string) json_encode($response->json), 1000),
+            'triggered_by' => $triggeredBy?->getKey(),
+            'attempted_at' => now(),
+        ]);
     }
 
     /**

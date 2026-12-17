@@ -102,6 +102,7 @@ return [
         'redis:lms-outbound' => 120,
         'redis:meta' => 120,
         'redis:website-outbound' => 300,
+        'redis:conversions-outbound' => 600,
         'redis:default' => 60,
         'redis-long:sync' => 1800,
         'redis-long:monitoring' => 300,
@@ -219,7 +220,7 @@ return [
     'defaults' => [
         'integrations' => [
             'connection' => 'redis',
-            'queue' => ['intake', 'lms-inbound', 'meta', 'social', 'lms-outbound', 'website-outbound', 'marketing', 'default'],
+            'queue' => ['intake', 'lms-inbound', 'meta', 'social', 'lms-outbound', 'website-outbound', 'conversions-outbound', 'marketing', 'default'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'minProcesses' => 1,

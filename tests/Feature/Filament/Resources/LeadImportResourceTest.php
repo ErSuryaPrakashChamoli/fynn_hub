@@ -17,6 +17,7 @@ use App\Filament\Resources\LeadImports\Pages\ViewLeadImport;
 use App\Models\AuditLog;
 use App\Models\ConsentRecord;
 use App\Models\Lead;
+use App\Models\LeadAttribution;
 use App\Models\LeadImport;
 use App\Models\LeadSource;
 use App\Models\User;
@@ -192,6 +193,23 @@ it('records marketing consent only from its own column, not from the uploader\'s
         ->source->toBe(ConsentSource::Import)
         ->lead_id->toBe($asha->id)
         ->and(ConsentRecord::query()->where('purpose', ConsentPurpose::LeadContact)->count())->toBe(2)
+        ->and($import->fresh()->failed_rows)->toBe(1);
+});
+
+it('records consent to sharing with ad platforms and the Google click ID from their own columns', function () {
+    Storage::fake('local');
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $import = uploadSpreadsheet(csvFile("Name,Mobile,Ads consent,GCLID\nAsha Verma,9876543210,Yes,Cj0KCQiA_import_0001\nRavi Kumar,9876543211,perhaps,\n"), spreadsheetSource());
+
+    expect($import->column_map)->toMatchArray(['ad_measurement_consent' => 'Ads consent', 'gclid' => 'GCLID']);
+
+    startImport($import, ['consent_declared' => true, 'consent_wording' => 'I agree to be called about my loan enquiry.']);
+
+    expect(ConsentRecord::query()->where('purpose', ConsentPurpose::AdMeasurement)->sole())
+        ->status->toBe(ConsentStatus::Granted)
+        ->source->toBe(ConsentSource::Import)
+        ->lead_id->toBe(Lead::query()->where('customer_name', 'Asha Verma')->sole()->id)
+        ->and(LeadAttribution::query()->sole()->click_ids)->toBe(['gclid' => 'Cj0KCQiA_import_0001'])
         ->and($import->fresh()->failed_rows)->toBe(1);
 });
 

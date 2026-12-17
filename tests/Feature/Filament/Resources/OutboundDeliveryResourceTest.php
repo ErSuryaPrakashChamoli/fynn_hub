@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\DeliveryStatus;
+use App\Enums\DeliveryTarget;
 use App\Enums\UserRole;
 use App\Filament\Resources\OutboundDeliveries\Pages\ListOutboundDeliveries;
+use App\Filament\Resources\OutboundDeliveries\Pages\ViewOutboundDelivery;
 use App\Models\AuditLog;
 use App\Models\OutboundDelivery;
 use App\Models\User;
@@ -72,4 +74,24 @@ it('cancels a waiting delivery', function () {
     expect($delivery->refresh()->status)->toBe(DeliveryStatus::Cancelled)
         ->and($delivery->next_attempt_at)->toBeNull()
         ->and(AuditLog::query()->where('action', 'delivery.cancelled')->exists())->toBeTrue();
+});
+
+it('lists and shows a conversion reported to an ad platform with why it was not sent', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $delivery = OutboundDelivery::factory()->create([
+        'target' => DeliveryTarget::MetaConversions,
+        'event' => 'conversion.qualified',
+        'idempotency_key' => 'conversion:7:41:qualified',
+        'payload' => ['destination_id' => 7, 'stage' => 'qualified', 'occurred_at' => now()->toIso8601String()],
+        'status' => DeliveryStatus::Cancelled,
+        'last_error' => 'Not sent: the person no longer agrees to sharing with ad platforms.',
+    ]);
+
+    Livewire::test(ListOutboundDeliveries::class)
+        ->filterTable('target', DeliveryTarget::MetaConversions->value)
+        ->assertCanSeeTableRecords([$delivery])
+        ->assertSee('Meta conversions');
+    Livewire::test(ViewOutboundDelivery::class, ['record' => $delivery->getRouteKey()])
+        ->assertOk()
+        ->assertSee(['conversion.qualified', 'Not sent: the person no longer agrees to sharing with ad platforms.']);
 });
