@@ -2,10 +2,13 @@
 
 use App\Enums\SeoDevice;
 use App\Models\AuditLog;
+use App\Models\SeoCompetitor;
+use App\Models\SeoCompetitorRanking;
 use App\Models\SeoKeyword;
 use App\Models\SeoProject;
 use App\Models\SeoRanking;
 use App\Models\User;
+use App\Services\Seo\SeoProjects;
 use App\Services\Seo\SeoRankingImporter;
 use App\Services\Seo\SeoRankingReport;
 use Carbon\CarbonImmutable;
@@ -26,7 +29,7 @@ beforeEach(function () {
  * @param  list<list<string>>  $rows  the first row holds the headers
  * @return array{imported: int, keywords_added: int, failed: int, errors: list<array{row: int, message: string}>}
  */
-function importRankings(array $rows, string $name = 'rankings.csv'): array
+function importRankings(array $rows, string $name = 'rankings.csv', ?SeoCompetitor $competitor = null): array
 {
     $path = tempnam(sys_get_temp_dir(), 'rank');
     $handle = fopen($path, 'w');
@@ -38,7 +41,7 @@ function importRankings(array $rows, string $name = 'rankings.csv'): array
     fclose($handle);
 
     try {
-        return app(SeoRankingImporter::class)->import(test()->project, $path, $name, test()->user);
+        return app(SeoRankingImporter::class)->import(test()->project, $path, $name, test()->user, $competitor);
     } finally {
         unlink($path);
     }
@@ -47,6 +50,11 @@ function importRankings(array $rows, string $name = 'rankings.csv'): array
 function rankOn(SeoKeyword $keyword, string $date, ?float $position, ?string $url = null): SeoRanking
 {
     return SeoRanking::query()->create(['seo_keyword_id' => $keyword->id, 'date' => CarbonImmutable::parse($date), 'position' => $position, 'url' => $url, 'source' => SeoRanking::SourceImport]);
+}
+
+function rivalRankOn(SeoCompetitor $competitor, SeoKeyword $keyword, string $date, ?float $position): SeoCompetitorRanking
+{
+    return SeoCompetitorRanking::query()->create(['seo_competitor_id' => $competitor->id, 'seo_keyword_id' => $keyword->id, 'date' => CarbonImmutable::parse($date), 'position' => $position]);
 }
 
 it('imports a rank tracker export, tracking the new keywords', function () {
@@ -168,3 +176,124 @@ it('counts keywords in each band of the results', function () {
         'not_ranking' => 2,
     ]);
 });
+
+it('puts keywords in the group a file names, the first of its tags', function () {
+    $regrouped = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'rates', 'group' => 'Old']);
+    $kept = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'emi', 'group' => 'Calculators']);
+
+    importRankings([
+        ['Keyword', 'Position', 'Tags'],
+        ['home loan', '4', 'Loans, Home ; Brand'],
+        ['loan eligibility', '9', ''],
+        ['rates', '6', 'Rates'],
+        ['emi', '12', ''],
+    ]);
+
+    expect(SeoKeyword::query()->pluck('group', 'keyword')->all())->toEqualCanonicalizing([
+        'home loan' => 'Loans',
+        'loan eligibility' => null,
+        'rates' => 'Rates',
+        'emi' => 'Calculators',
+    ])
+        ->and($regrouped->fresh()->group)->toBe('Rates')
+        ->and($kept->fresh()->group)->toBe('Calculators');
+});
+
+it('imports a competitor\'s positions on the client\'s keywords, apart from the client\'s own', function () {
+    $rival = SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id, 'domain' => 'rival.test']);
+    $tracked = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'home loan']);
+
+    $result = importRankings([
+        ['Keyword', 'Position', 'Date', 'URL'],
+        ['home loan', '2', '2026-12-10', 'https://rival.test/loans'],
+        ['loan against property', '7', '2026-12-10', 'https://rival.test/lap'],
+    ], competitor: $rival);
+    importRankings([['Keyword', 'Position', 'Date'], ['home loan', '3', '2026-12-10']], competitor: $rival);
+
+    $added = SeoKeyword::query()->where('keyword', 'loan against property')->sole();
+
+    expect($result)->toMatchArray(['imported' => 2, 'keywords_added' => 1, 'failed' => 0])
+        ->and(SeoRanking::query()->count())->toBe(0)
+        ->and($added->target_url)->toBeNull()
+        ->and(SeoCompetitorRanking::query()->where('seo_keyword_id', $tracked->id)->sole())
+        ->position->toBe(3.0)->url->toBe('https://rival.test/loans')->seo_competitor_id->toBe($rival->id)
+        ->and(AuditLog::query()->where('action', 'seo_rankings.imported')->first()->description)
+        ->toBe('Rankings imported for rival.test, a competitor of acme.test: 2 positions, 1 new keywords');
+
+    $elsewhere = SeoCompetitor::factory()->create();
+
+    expect(fn () => importRankings([['Keyword', 'Position'], ['home loan', '1']], competitor: $elsewhere))
+        ->toThrow(ValidationException::class, 'Choose a competitor of this site.')
+        ->and(SeoCompetitorRanking::query()->where('seo_competitor_id', $elsewhere->id)->exists())->toBeFalse();
+});
+
+it('compares the site with its competitors on the tracked keywords', function () {
+    $rival = SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id, 'domain' => 'rival.test', 'name' => 'Rival']);
+    $other = SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id, 'domain' => 'other.test']);
+    $loan = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'loan']);
+    $rates = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'rates']);
+    $emi = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'emi']);
+    rankOn($loan, '2026-12-12', 5);
+    rankOn($rates, '2026-12-12', 12.6);
+    rankOn($emi, '2026-12-12', null);
+    rivalRankOn($rival, $loan, '2026-12-01', 9);
+    rivalRankOn($rival, $loan, '2026-12-12', 2);
+    rivalRankOn($rival, $rates, '2026-12-12', 13.4);
+    rivalRankOn($rival, $emi, '2026-12-12', 40);
+    rivalRankOn($other, $loan, '2026-12-12', 8);
+
+    $report = app(SeoRankingReport::class);
+    $keywords = $report->keywords($this->project);
+
+    expect($keywords->keyBy('keyword')['loan']['competitors'])->toBe([$rival->id => 2.0, $other->id => 8.0])
+        ->and($report->competition($this->project, $keywords))->toBe([
+            ['competitor_id' => null, 'label' => 'acme.test (this site)', 'keywords' => 3, 'ranking' => 2, 'top_3' => 0, 'top_10' => 1, 'average' => 9.0, 'ahead' => null],
+            ['competitor_id' => $other->id, 'label' => 'other.test', 'keywords' => 3, 'ranking' => 1, 'top_3' => 0, 'top_10' => 1, 'average' => 8.0, 'ahead' => 0],
+            ['competitor_id' => $rival->id, 'label' => 'Rival (rival.test)', 'keywords' => 3, 'ranking' => 3, 'top_3' => 1, 'top_10' => 1, 'average' => 18.3, 'ahead' => 2],
+        ])
+        ->and($report->keywords($this->project, CarbonImmutable::parse('2026-12-05'))->keyBy('keyword')['loan']['competitors'])->toBe([$rival->id => 9.0]);
+});
+
+it('sums up the keywords of each group', function () {
+    $keywords = collect([
+        ['group' => 'Loans', 'position' => 2.0],
+        ['group' => 'Loans', 'position' => 8.4],
+        ['group' => 'Loans', 'position' => null],
+        ['group' => null, 'position' => 30.0],
+    ]);
+
+    expect(app(SeoRankingReport::class)->groups($keywords)->all())->toBe([
+        ['group' => 'Loans', 'keywords' => 3, 'ranking' => 2, 'top_3' => 1, 'top_10' => 2, 'average' => 5.0],
+        ['group' => null, 'keywords' => 1, 'ranking' => 1, 'top_3' => 0, 'top_10' => 0, 'average' => 30.0],
+    ]);
+});
+
+it('adds a competitor by its domain', function () {
+    $competitor = app(SeoProjects::class)->addCompetitor($this->project, ' https://WWW.Rival.test/loans ', ' Rival Loans ', $this->user);
+
+    expect($competitor->only(['seo_project_id', 'workspace_id', 'domain', 'name']))->toBe([
+        'seo_project_id' => $this->project->id,
+        'workspace_id' => $this->project->workspace_id,
+        'domain' => 'rival.test',
+        'name' => 'Rival Loans',
+    ])
+        ->and(AuditLog::query()->where('action', 'seo_competitor.added')->sole()->description)->toBe('rival.test added as a competitor of acme.test');
+});
+
+it('refuses a competitor that is no domain, the site itself, already added or one too many', function (string $domain, string $message) {
+    config(['fynnhub.seo.max_competitors' => 2]);
+    SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id, 'domain' => 'rival.test']);
+
+    if ($domain === 'third.test') {
+        SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id, 'domain' => 'second.test']);
+    }
+
+    expect(fn () => app(SeoProjects::class)->addCompetitor($this->project, $domain, null, $this->user))->toThrow(ValidationException::class, $message)
+        ->and(SeoCompetitor::query()->where('domain', $domain)->where('seo_project_id', $this->project->id)->exists())->toBe($domain === 'rival.test');
+})->with([
+    'not a domain' => ['rival', 'Enter the competitor\'s domain, such as rival.com.'],
+    'an address' => ['192.168.1.1', 'Enter the competitor\'s domain, such as rival.com.'],
+    'the site itself' => ['www.acme.test', 'This is the site itself.'],
+    'already added' => ['RIVAL.test', 'rival.test is already a competitor of this site.'],
+    'one too many' => ['third.test', 'A site can be compared with 2 competitors at most.'],
+]);

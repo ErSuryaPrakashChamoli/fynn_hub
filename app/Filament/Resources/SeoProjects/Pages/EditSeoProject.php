@@ -35,7 +35,7 @@ class EditSeoProject extends EditRecord
             throw ValidationException::withMessages(['data.start_url' => "{$domain} is already tracked for this client."]);
         }
 
-        return [...Arr::only($data, ['name', 'start_url', 'is_active']), 'domain' => $domain];
+        return [...Arr::only($data, ['name', 'start_url', 'is_active', 'audit_frequency']), 'domain' => $domain];
     }
 
     protected function getRedirectUrl(): string

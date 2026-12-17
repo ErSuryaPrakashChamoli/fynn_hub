@@ -1,0 +1,44 @@
+{
+  "captchaResult": "CAPTCHA_NOT_NEEDED",
+  "kind": "pagespeedonline#result",
+  "id": "__URL__",
+  "loadingExperience": {
+    "id": "__URL__",
+    "metrics": {
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": { "percentile": 4, "distributions": [], "category": "FAST" },
+      "FIRST_CONTENTFUL_PAINT_MS": { "percentile": 1650, "distributions": [], "category": "FAST" },
+      "INTERACTION_TO_NEXT_PAINT": { "percentile": 212, "distributions": [], "category": "AVERAGE" },
+      "LARGEST_CONTENTFUL_PAINT_MS": { "percentile": 2740, "distributions": [], "category": "AVERAGE" }
+    },
+    "overall_category": "AVERAGE",
+    "initial_url": "__URL__"
+  },
+  "originLoadingExperience": {
+    "id": "https://www.acme.test",
+    "metrics": {
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": { "percentile": 7, "distributions": [], "category": "FAST" },
+      "INTERACTION_TO_NEXT_PAINT": { "percentile": 260, "distributions": [], "category": "AVERAGE" },
+      "LARGEST_CONTENTFUL_PAINT_MS": { "percentile": 3100, "distributions": [], "category": "AVERAGE" }
+    },
+    "overall_category": "AVERAGE",
+    "initial_url": "__URL__"
+  },
+  "lighthouseResult": {
+    "requestedUrl": "__URL__",
+    "finalUrl": "__URL__",
+    "lighthouseVersion": "12.6.0",
+    "fetchTime": "2026-12-14T09:58:12.418Z",
+    "configSettings": { "emulatedFormFactor": "__STRATEGY__", "formFactor": "__STRATEGY__", "onlyCategories": ["performance"] },
+    "audits": {
+      "first-contentful-paint": { "id": "first-contentful-paint", "score": 0.78, "numericValue": 1834.6, "numericUnit": "millisecond", "displayValue": "1.8 s" },
+      "largest-contentful-paint": { "id": "largest-contentful-paint", "score": 0.41, "numericValue": 4123.2, "numericUnit": "millisecond", "displayValue": "4.1 s" },
+      "total-blocking-time": { "id": "total-blocking-time", "score": 0.62, "numericValue": 351.5, "numericUnit": "millisecond", "displayValue": "350 ms" },
+      "cumulative-layout-shift": { "id": "cumulative-layout-shift", "score": 0.95, "numericValue": 0.06412, "numericUnit": "unitless", "displayValue": "0.064" },
+      "speed-index": { "id": "speed-index", "score": 0.7, "numericValue": 4380.9, "numericUnit": "millisecond", "displayValue": "4.4 s" }
+    },
+    "categories": {
+      "performance": { "id": "performance", "title": "Performance", "score": 0.63 }
+    }
+  },
+  "analysisUTCTimestamp": "2026-12-14T09:58:12.418Z"
+}

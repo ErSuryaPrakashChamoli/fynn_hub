@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'organization_id', 'seo_audit_id', 'url', 'status_code', 'redirect_to', 'title', 'meta_description', 'h1_count', 'canonical', 'noindex',
-    'word_count', 'images_without_alt', 'response_ms', 'issues', 'issues_count',
+    'word_count', 'images_without_alt', 'structured_data_types', 'internal_links', 'response_ms', 'issues', 'issues_count',
 ])]
 class SeoAuditPage extends Model
 {
@@ -26,6 +26,8 @@ class SeoAuditPage extends Model
         return [
             'noindex' => 'boolean',
             'issues' => 'array',
+            'structured_data_types' => 'array',
+            'internal_links' => 'array',
             'status_code' => 'integer',
             'h1_count' => 'integer',
             'word_count' => 'integer',

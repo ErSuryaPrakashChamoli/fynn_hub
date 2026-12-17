@@ -3,12 +3,14 @@
 namespace App\Filament\Resources\SeoProjects;
 
 use App\Enums\Feature;
+use App\Enums\SeoAuditFrequency;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Filament\Resources\SeoProjects\Pages\CreateSeoProject;
 use App\Filament\Resources\SeoProjects\Pages\EditSeoProject;
 use App\Filament\Resources\SeoProjects\Pages\ListSeoProjects;
 use App\Filament\Resources\SeoProjects\Pages\ViewSeoProject;
 use App\Filament\Resources\SeoProjects\RelationManagers\AuditsRelationManager;
+use App\Filament\Resources\SeoProjects\RelationManagers\CompetitorsRelationManager;
 use App\Filament\Resources\SeoProjects\RelationManagers\KeywordsRelationManager;
 use App\Models\SeoProject;
 use App\Rules\SafeOutboundUrl;
@@ -22,6 +24,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -73,6 +76,12 @@ class SeoProjectResource extends Resource
                     ->maxLength(500)
                     ->rule(new SafeOutboundUrl)
                     ->helperText('The home page, e.g. https://www.example.com/. Audits start here and stay on this domain.'),
+                Select::make('audit_frequency')
+                    ->label('Audit the site')
+                    ->options(SeoAuditFrequency::class)
+                    ->default(SeoAuditFrequency::Manual->value)
+                    ->required()
+                    ->helperText('A scheduled audit starts at night once the last one is that old.'),
                 Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit'),
             ])
             ->columns(2);
@@ -88,6 +97,7 @@ class SeoProjectResource extends Resource
                         TextEntry::make('start_url')->label('Website')->url(fn (SeoProject $record): string => $record->start_url, shouldOpenInNewTab: true),
                         TextEntry::make('latestAudit.score')->label('Site score')->suffix(' / 100')->placeholder('No audit yet'),
                         TextEntry::make('latestAudit.finished_at')->label('Last audit')->since()->placeholder('—'),
+                        TextEntry::make('audit_frequency')->label('Scheduled audits'),
                         TextEntry::make('bands')
                             ->label('Keyword positions')
                             ->columnSpanFull()
@@ -99,7 +109,24 @@ class SeoProjectResource extends Resource
                                 return collect($bands)->map(fn (int $count, string $band): string => "{$labels[$band]}: {$count}")->implode(' · ');
                             }),
                     ])
-                    ->columns(4),
+                    ->columns(5),
+                Section::make('Speed')
+                    ->description('The home page through Google PageSpeed Insights.')
+                    ->schema([
+                        ViewEntry::make('speed')->hiddenLabel()->view('filament.infolists.seo-speed-checks'),
+                    ])
+                    ->collapsible(),
+                Section::make('Keyword groups')
+                    ->schema([
+                        ViewEntry::make('groups')->hiddenLabel()->view('filament.infolists.seo-keyword-groups'),
+                    ])
+                    ->collapsible(),
+                Section::make('Competitors')
+                    ->description('Positions on this site\'s tracked keywords, from rank tracker exports of each domain.')
+                    ->schema([
+                        ViewEntry::make('competition')->hiddenLabel()->view('filament.infolists.seo-competition'),
+                    ])
+                    ->collapsible(),
             ]);
     }
 
@@ -137,6 +164,7 @@ class SeoProjectResource extends Resource
         return [
             'keywords' => KeywordsRelationManager::class,
             'audits' => AuditsRelationManager::class,
+            'competitors' => CompetitorsRelationManager::class,
         ];
     }
 

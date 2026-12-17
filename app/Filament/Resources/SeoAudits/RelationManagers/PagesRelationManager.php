@@ -36,6 +36,8 @@ class PagesRelationManager extends RelationManager
                     ->listWithLineBreaks()
                     ->bulleted()
                     ->placeholder('None'),
+                TextColumn::make('structured_data_types')->label('Structured data')->badge()->placeholder('None')->toggleable(),
+                TextColumn::make('internal_links')->label('Links to pages')->state(fn (SeoAuditPage $record): int => count((array) $record->internal_links))->numeric()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('word_count')->label('Words')->numeric()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('response_ms')->label('Answer (ms)')->numeric()->toggleable(isToggledHiddenByDefault: true),
             ])

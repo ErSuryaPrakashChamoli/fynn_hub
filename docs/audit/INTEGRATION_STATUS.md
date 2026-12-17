@@ -26,7 +26,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Google Ads API (spend, conversions) | No | — | — | No | O-07; M3-03, M3-09 |
 | GA4, Search Console, Tag Manager | No | — | — | No | O-08; M3-09, M3-10 |
 | Meta Conversions API | No | — | — | No | O-06; M3-09 |
-| PageSpeed Insights (Core Web Vitals) | No | — | — | No | M3-04 (O-12 for volume) |
+| PageSpeed Insights (Core Web Vitals) | Yes | Yes (documented result shape; a recorded refusal without a key) | No sandbox exists | No | O-12 |
 | Google Business Profile | No | — | — | No | O-13 |
 | SEO data provider | No (imports work) | — | — | No | O-11 |
 | Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
@@ -74,6 +74,13 @@ confirmed when the account is opened. Owner items (O-xx) are in
 - **Missing in code:** GA4 Measurement Protocol forwarding of confirmed conversions; GA4 and Search Console reporting import (M3-09, M3-10).
 - **Needed (O-08):** Google Cloud project, OAuth client, property access, Measurement Protocol secrets.
 - **Sandbox:** the Measurement Protocol validation endpoint; reading data needs real properties.
+
+### Google PageSpeed Insights
+
+- **In FLI:** `PageSpeedClient` (API v5, performance category, mobile and desktop) through the outbound URL guard; `SeoSpeedChecks` and the `RunSeoSpeedCheck` job; nightly checks in `fynnhub:seo-checks` only when `FLI_PAGESPEED_KEY` is set; the key and the request address are removed from stored errors (since 2026-12-17, M3-04).
+- **Evidence so far:** on 2026-12-17 a call without a key from the development machine (https://example.com/, mobile) was refused with HTTP 429 `RESOURCE_EXHAUSTED`, quota limit 0 for the shared keyless allowance. That reply is kept as a test fixture. The success path is tested against the response shape in Google's documentation only.
+- **Needed (O-12):** a free API key from a Google Cloud project with the PageSpeed Insights API enabled, set as `FLI_PAGESPEED_KEY`.
+- **Live verification:** run "Check speed" on one project with the key set and record the date, the environment and the score here.
 
 ### Email
 

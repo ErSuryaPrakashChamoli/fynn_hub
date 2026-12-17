@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\PageSpeedStrategy;
 use App\Enums\Plan;
+use App\Enums\SeoAuditFrequency;
 use App\Enums\SeoAuditStatus;
 use App\Enums\SeoDevice;
+use App\Enums\SeoSpeedCheckStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\SeoAudits\Pages\ViewSeoAudit;
@@ -11,18 +14,23 @@ use App\Filament\Resources\SeoProjects\Pages\CreateSeoProject;
 use App\Filament\Resources\SeoProjects\Pages\EditSeoProject;
 use App\Filament\Resources\SeoProjects\Pages\ListSeoProjects;
 use App\Filament\Resources\SeoProjects\Pages\ViewSeoProject;
+use App\Filament\Resources\SeoProjects\RelationManagers\CompetitorsRelationManager;
 use App\Filament\Resources\SeoProjects\RelationManagers\KeywordsRelationManager;
 use App\Models\Membership;
 use App\Models\SeoAudit;
+use App\Models\SeoCompetitor;
+use App\Models\SeoCompetitorRanking;
 use App\Models\SeoKeyword;
 use App\Models\SeoProject;
 use App\Models\SeoRanking;
+use App\Models\SeoSpeedCheck;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -196,6 +204,7 @@ it('lets analysts see the work but not change it', function () {
     Livewire::actingAs($analyst)
         ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
         ->assertActionHidden('runAudit')
+        ->assertActionHidden('checkSpeed')
         ->assertActionHidden('importRankings')
         ->assertActionHidden('edit');
 
@@ -203,7 +212,16 @@ it('lets analysts see the work but not change it', function () {
         ->test(KeywordsRelationManager::class, ['ownerRecord' => $this->project, 'pageClass' => ViewSeoProject::class])
         ->assertCanSeeTableRecords([$keyword])
         ->assertActionHidden(TestAction::make('create')->table())
+        ->assertActionHidden(TestAction::make('setGroup')->table()->bulk())
         ->assertActionHidden(TestAction::make('delete')->table($keyword));
+
+    $competitor = SeoCompetitor::factory()->create(['seo_project_id' => $this->project->id]);
+
+    Livewire::actingAs($analyst)
+        ->test(CompetitorsRelationManager::class, ['ownerRecord' => $this->project, 'pageClass' => ViewSeoProject::class])
+        ->assertCanSeeTableRecords([$competitor])
+        ->assertActionHidden(TestAction::make('addCompetitor')->table())
+        ->assertActionHidden(TestAction::make('delete')->table($competitor));
 
     $this->actingAs($analyst)->get(route('filament.admin.resources.seo-projects.create'))->assertForbidden();
 });
@@ -237,4 +255,117 @@ it('is closed to organizations whose plan has no SEO', function () {
 
     $this->actingAs($owner)->get(route('filament.admin.resources.seo-projects.index'))->assertForbidden();
     $this->actingAs($owner)->get(route('filament.admin.resources.seo-audits.view', ['record' => $audit]))->assertForbidden();
+});
+
+it('audits the site on the schedule chosen for it', function () {
+    Livewire::actingAs($this->manager)
+        ->test(EditSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->fillForm(['audit_frequency' => SeoAuditFrequency::Weekly->value])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->project->fresh()->audit_frequency)->toBe(SeoAuditFrequency::Weekly);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('Every week');
+});
+
+it('checks the site\'s speed and shows the figures with when Google measured them', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-14 10:00:00'));
+    config(['fynnhub.seo.pagespeed_key' => 'test-pagespeed-key']);
+    Http::fake(['www.googleapis.com/*' => fn (Request $request) => Http::response(jsonFixture('google/pagespeed_result', ['__URL__' => $request['url'], '__STRATEGY__' => $request['strategy']]))]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSee('No speed check yet.')
+        ->callAction('checkSpeed')
+        ->assertHasNoActionErrors()
+        ->assertNotified('Speed check started');
+
+    expect(SeoSpeedCheck::query()->pluck('status')->unique()->all())->toBe([SeoSpeedCheckStatus::Completed])
+        ->and(SeoSpeedCheck::query()->pluck('requested_by_user_id')->unique()->all())->toBe([$this->manager->id]);
+
+    SeoSpeedCheck::factory()->create(['seo_project_id' => $this->project->id, 'strategy' => PageSpeedStrategy::Mobile, 'status' => SeoSpeedCheckStatus::Failed, 'performance_score' => null, 'error' => 'Google could not load the page: timed out.', 'checked_at' => now()]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSeeInOrder(['Mobile', '63 / 100', '4.1 s', '0.06', '352 ms', '1.8 s', 'Needs improvement', 'this page, last 28 days', '14 Dec 2026, 15:28', 'Could not check 14 Dec 2026, 15:30: Google could not load the page: timed out.', 'Desktop', '63 / 100']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->callAction('checkSpeed')
+        ->assertHasNoActionErrors();
+
+    expect(SeoSpeedCheck::query()->count())->toBe(5);
+});
+
+it('adds competitors, imports their positions and compares them with the site', function () {
+    $keyword = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'home loan']);
+    SeoRanking::query()->create(['seo_keyword_id' => $keyword->id, 'date' => CarbonImmutable::parse('2026-12-10'), 'position' => 6, 'source' => 'import']);
+    $competitors = fn () => Livewire::actingAs($this->manager)->test(CompetitorsRelationManager::class, ['ownerRecord' => $this->project, 'pageClass' => ViewSeoProject::class]);
+
+    $competitors()
+        ->callAction(TestAction::make('addCompetitor')->table(), ['domain' => 'https://www.Rival.test/', 'name' => 'Rival'])
+        ->assertHasNoActionErrors()
+        ->assertNotified('rival.test added');
+    $competitors()
+        ->callAction(TestAction::make('addCompetitor')->table(), ['domain' => 'rival.test'])
+        ->assertNotified('Not saved');
+
+    $rival = SeoCompetitor::query()->sole();
+    $file = UploadedFile::fake()->createWithContent('rival.csv', "Keyword,Position,Date\nhome loan,3,2026-12-10\n");
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->callAction('importRankings', data: ['file' => $file, 'competitor_id' => $rival->id])
+        ->assertHasNoActionErrors()
+        ->assertNotified('1 positions imported');
+
+    expect(SeoCompetitorRanking::query()->sole())->seo_competitor_id->toBe($rival->id)->position->toBe(3.0)
+        ->and(SeoRanking::query()->count())->toBe(1);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSeeInOrder(['acme.test (this site)', '1 of 1', 'Rival (rival.test)', '1 of 1', '1 keywords']);
+
+    Livewire::actingAs($this->manager)
+        ->test(KeywordsRelationManager::class, ['ownerRecord' => $this->project, 'pageClass' => ViewSeoProject::class])
+        ->assertTableColumnStateSet('competitors', ['rival.test: 3'], $keyword);
+
+    $competitors()
+        ->assertTableColumnStateSet('keywords_count', 1, $rival)
+        ->callAction(TestAction::make('delete')->table($rival));
+
+    expect(SeoCompetitor::query()->count())->toBe(0)
+        ->and(SeoCompetitorRanking::query()->count())->toBe(0);
+});
+
+it('groups keywords in bulk and filters them by group', function () {
+    $loans = SeoKeyword::factory()->count(2)->sequence(['keyword' => 'home loan'], ['keyword' => 'loan rates'])->create(['seo_project_id' => $this->project->id]);
+    $other = SeoKeyword::factory()->create(['seo_project_id' => $this->project->id, 'keyword' => 'emi calculator', 'group' => 'Tools']);
+    $keywords = fn () => Livewire::actingAs($this->manager)->test(KeywordsRelationManager::class, ['ownerRecord' => $this->project, 'pageClass' => ViewSeoProject::class]);
+
+    $keywords()
+        ->selectTableRecords($loans->modelKeys())
+        ->callAction(TestAction::make('setGroup')->table()->bulk(), ['group' => ' Loans '])
+        ->assertNotified('2 keywords put in "Loans"');
+
+    expect($loans->fresh()->pluck('group')->unique()->all())->toBe(['Loans']);
+
+    $keywords()
+        ->filterTable('group', 'Loans')
+        ->assertCanSeeTableRecords($loans)
+        ->assertCanNotSeeTableRecords([$other]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewSeoProject::class, ['record' => $this->project->getRouteKey()])
+        ->assertSeeInOrder(['Keyword groups', 'Loans', 'Tools']);
+
+    $keywords()
+        ->selectTableRecords([$other->id])
+        ->callAction(TestAction::make('setGroup')->table()->bulk(), ['group' => ''])
+        ->assertNotified('1 keywords taken out of their group');
+
+    expect($other->fresh()->group)->toBeNull();
 });

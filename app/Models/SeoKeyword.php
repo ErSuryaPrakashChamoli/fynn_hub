@@ -13,9 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
- * A search term tracked for a project, per location ('' = any) and device.
+ * A search term tracked for a project, per location ('' = any) and device,
+ * optionally in a group (a product, a theme, the brand).
  */
-#[Fillable(['organization_id', 'seo_project_id', 'keyword', 'location', 'device', 'target_url', 'is_active'])]
+#[Fillable(['organization_id', 'seo_project_id', 'keyword', 'group', 'location', 'device', 'target_url', 'is_active'])]
 class SeoKeyword extends Model
 {
     /** @use HasFactory<SeoKeywordFactory> */

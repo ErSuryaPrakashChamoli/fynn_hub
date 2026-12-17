@@ -23,8 +23,10 @@ use Throwable;
  * honouring robots.txt. Every URL, redirects included, is checked against
  * the outbound URL guard, so an audit never reaches private or internal
  * addresses. Each page gets on-page checks (title, description, headings,
- * canonical, indexing, content, image alt text, speed), then titles and
- * descriptions are compared across pages. A page's issues cost it 10
+ * canonical, indexing, content, image alt text, speed, structured data in
+ * JSON-LD), then titles and descriptions are compared across pages and
+ * links to pages of the site that do not work are named. Links to other
+ * sites are not followed. A page's issues cost it 10
  * points per error, 3 per warning and 1 per notice; the score is 100 less
  * the pages' average cost as a share of 30 points (about what a page
  * failing every check costs), never below 0.
@@ -55,7 +57,24 @@ class SiteAuditor
         'images_without_alt' => ['warning', ':value images have no alt text.'],
         'not_https' => ['warning', 'Is not served over HTTPS.'],
         'slow' => ['notice', 'Took :value ms to answer.'],
+        'structured_data_invalid' => ['error', ':value structured data blocks (JSON-LD) are not valid JSON.'],
+        'structured_data_without_type' => ['warning', ':value structured data items have no @type.'],
+        'no_business_data' => ['notice', 'The home page does not describe the business in structured data (Organization, LocalBusiness or a kind of them).'],
+        'broken_links' => ['warning', 'Links to pages that do not work: :value.'],
     ];
+
+    /**
+     * Structured data types that describe the business itself; any type
+     * ending in "Organization" or "Business" counts too.
+     *
+     * @var list<string>
+     */
+    public const array BusinessTypes = ['Organization', 'Corporation', 'LocalBusiness', 'FinancialService', 'BankOrCreditUnion', 'AccountingService', 'InsuranceAgency', 'ProfessionalService', 'Store', 'NGO'];
+
+    /**
+     * Internal links kept per page for the broken-link check.
+     */
+    private const int MaxLinksPerPage = 200;
 
     /**
      * @var list<string>
@@ -109,6 +128,7 @@ class SiteAuditor
         }
 
         $this->compareAcrossPages($audit);
+        $this->flagBrokenLinks($audit);
         $this->finish($audit);
     }
 
@@ -180,6 +200,7 @@ class SiteAuditor
         $canonical = trim((string) $xpath->evaluate('string(//link[translate(@rel, "CANONICAL", "canonical")="canonical"]/@href)'));
         $h1Count = $xpath->query('//h1')?->length ?? 0;
         $imagesWithoutAlt = $xpath->query('//img[not(@alt) or normalize-space(@alt)=""]')?->length ?? 0;
+        $structured = $this->structuredData($xpath);
 
         foreach ($xpath->query('//script|//style|//noscript') ?: [] as $node) {
             $node->parentNode?->removeChild($node);
@@ -195,6 +216,7 @@ class SiteAuditor
             'noindex' => str_contains($robots, 'noindex') || str_contains(strtolower((string) $response->header('X-Robots-Tag')), 'noindex'),
             'word_count' => $words,
             'images_without_alt' => $imagesWithoutAlt,
+            'structured_data_types' => $structured['types'] === [] ? null : $structured['types'],
         ]);
 
         $titleLength = mb_strlen($title);
@@ -212,18 +234,28 @@ class SiteAuditor
             $imagesWithoutAlt > 0 ? ['images_without_alt', (string) $imagesWithoutAlt] : null,
             str_starts_with($url, 'http://') ? ['not_https', ''] : null,
             $page->response_ms > 3000 ? ['slow', (string) $page->response_ms] : null,
+            $structured['invalid'] > 0 ? ['structured_data_invalid', (string) $structured['invalid']] : null,
+            $structured['untyped'] > 0 ? ['structured_data_without_type', (string) $structured['untyped']] : null,
+            $this->normaliseUrl($url) === $this->normaliseUrl($project->start_url) && ! $this->describesBusiness($structured['types']) ? ['no_business_data', ''] : null,
         ]));
+        $internal = [];
 
-        if (! str_contains($robots, 'nofollow')) {
-            foreach ($xpath->query('//a[@href]') ?: [] as $anchor) {
-                /** @var DOMElement $anchor */
-                $target = $this->resolve($anchor->getAttribute('href'), $url);
+        foreach ($xpath->query('//a[@href]') ?: [] as $anchor) {
+            /** @var DOMElement $anchor */
+            $target = $this->resolve($anchor->getAttribute('href'), $url);
 
-                if ($target !== null && $this->isInternal($target, $project) && ! str_contains(strtolower($anchor->getAttribute('rel')), 'nofollow')) {
-                    $links[] = $target;
-                }
+            if ($target === null || ! $this->isInternal($target, $project)) {
+                continue;
+            }
+
+            $internal[$target] = true;
+
+            if (! str_contains($robots, 'nofollow') && ! str_contains(strtolower($anchor->getAttribute('rel')), 'nofollow')) {
+                $links[] = $target;
             }
         }
+
+        $page->internal_links = $internal === [] ? null : array_slice(array_keys($internal), 0, self::MaxLinksPerPage);
 
         return [$this->withIssues($page, $issues), array_values(array_unique($links))];
     }
@@ -270,6 +302,93 @@ class SiteAuditor
                     $page->forceFill(['issues' => $issues, 'issues_count' => count($issues)])->save();
                 }
             }
+        }
+    }
+
+    /**
+     * The JSON-LD blocks of a page: the types they declare (top-level items
+     * and items of an @graph), how many blocks are not valid JSON and how
+     * many items have no @type.
+     *
+     * @return array{types: list<string>, invalid: int, untyped: int}
+     */
+    private function structuredData(DOMXPath $xpath): array
+    {
+        $types = [];
+        $invalid = 0;
+        $untyped = 0;
+
+        foreach ($xpath->query('//script[translate(@type, "APPLICATIONLDJSON", "applicationldjson")="application/ld+json"]') ?: [] as $script) {
+            $data = json_decode(trim((string) $script->textContent), true);
+
+            if (! is_array($data)) {
+                $invalid++;
+
+                continue;
+            }
+
+            $items = array_is_list($data) ? $data : (is_array($data['@graph'] ?? null) ? $data['@graph'] : [$data]);
+
+            foreach ($items as $item) {
+                $type = is_array($item) ? ($item['@type'] ?? null) : null;
+                $declared = array_values(array_filter(is_array($type) ? $type : [$type], fn (mixed $value): bool => is_string($value) && trim($value) !== ''));
+
+                if ($declared === []) {
+                    $untyped++;
+
+                    continue;
+                }
+
+                foreach ($declared as $name) {
+                    $types[mb_substr(trim($name), 0, 60)] = true;
+                }
+            }
+        }
+
+        return ['types' => array_slice(array_keys($types), 0, 20), 'invalid' => $invalid, 'untyped' => $untyped];
+    }
+
+    /**
+     * @param  list<string>  $types
+     */
+    private function describesBusiness(array $types): bool
+    {
+        foreach ($types as $type) {
+            $name = (string) preg_replace('#^.*[/:]#', '', $type);
+
+            if (in_array($name, self::BusinessTypes, true) || str_ends_with($name, 'Organization') || str_ends_with($name, 'Business')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Pages that link to pages of the site that answered with an error or
+     * could not be fetched. Only pages the audit reached can be judged.
+     */
+    private function flagBrokenLinks(SeoAudit $audit): void
+    {
+        $broken = $audit->pages()
+            ->where(fn ($query) => $query->whereNull('status_code')->orWhere('status_code', '>=', 400))
+            ->pluck('url')
+            ->flip();
+
+        if ($broken->isEmpty()) {
+            return;
+        }
+
+        foreach ($audit->pages()->whereNotNull('internal_links')->get() as $page) {
+            $targets = array_values(array_filter((array) $page->internal_links, fn (string $link): bool => $broken->has($link) && $link !== $page->url));
+
+            if ($targets === []) {
+                continue;
+            }
+
+            $value = $targets[0].(count($targets) > 1 ? ' and '.(count($targets) - 1).' more' : '');
+            $issues = [...(array) $page->issues, ['code' => 'broken_links', 'severity' => self::Issues['broken_links'][0], 'message' => str_replace(':value', $value, self::Issues['broken_links'][1])]];
+            $page->forceFill(['issues' => $issues, 'issues_count' => count($issues)])->save();
         }
     }
 

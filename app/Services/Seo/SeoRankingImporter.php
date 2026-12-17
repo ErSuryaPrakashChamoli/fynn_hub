@@ -3,6 +3,8 @@
 namespace App\Services\Seo;
 
 use App\Enums\SeoDevice;
+use App\Models\SeoCompetitor;
+use App\Models\SeoCompetitorRanking;
 use App\Models\SeoKeyword;
 use App\Models\SeoProject;
 use App\Models\SeoRanking;
@@ -18,10 +20,11 @@ use Throwable;
 
 /**
  * Imports keyword positions exported from a rank tracker (Semrush, Ahrefs,
- * SE Ranking…) or from Search Console's performance report. Keywords not
- * tracked yet are added. A keyword's position for a day is replaced when
- * imported again; its ranking URL and search volume only when the new file
- * has those columns.
+ * SE Ranking…) or from Search Console's performance report, for the
+ * client's site or for one of its competitors. Keywords not tracked yet are
+ * added. A keyword's position for a day is replaced when imported again;
+ * its ranking URL, search volume and group only when the new file has
+ * those columns (a list of tags gives its first).
  */
 class SeoRankingImporter
 {
@@ -38,17 +41,23 @@ class SeoRankingImporter
         'location' => ['location', 'country', 'city', 'region', 'database'],
         'device' => ['device'],
         'volume' => ['search volume', 'volume', 'sv'],
+        'group' => ['group', 'keyword group', 'tag', 'tags', 'category', 'folder'],
     ];
 
     public function __construct(private SpreadsheetReader $reader, private AuditLogger $audit) {}
 
     /**
+     * @param  SeoCompetitor|null  $competitor  whose positions the file holds; the client's site when null
      * @return array{imported: int, keywords_added: int, failed: int, errors: list<array{row: int, message: string}>}
      *
      * @throws ValidationException when the file cannot be read or lacks the keyword or position
      */
-    public function import(SeoProject $project, string $absolutePath, string $originalName, User $actor): array
+    public function import(SeoProject $project, string $absolutePath, string $originalName, User $actor, ?SeoCompetitor $competitor = null): array
     {
+        if ($competitor !== null && $competitor->seo_project_id !== $project->getKey()) {
+            throw ValidationException::withMessages(['competitor' => 'Choose a competitor of this site.']);
+        }
+
         $format = SpreadsheetReader::formatFor($originalName) ?? throw ValidationException::withMessages(['file' => 'Upload a CSV or Excel (.xlsx) file.']);
 
         try {
@@ -67,7 +76,7 @@ class SeoRankingImporter
         $today = CarbonImmutable::today();
         $rows = 0;
 
-        DB::transaction(function () use ($project, $absolutePath, $format, $headers, $map, $today, &$result, &$rows): void {
+        DB::transaction(function () use ($project, $competitor, $absolutePath, $format, $headers, $map, $today, &$result, &$rows): void {
             foreach ($this->reader->rows($absolutePath, $format, $headers) as $number => $row) {
                 if (++$rows > (int) config('fynnhub.seo.ranking_import_max_rows')) {
                     throw ValidationException::withMessages(['file' => 'The file has more than '.config('fynnhub.seo.ranking_import_max_rows').' rows. Split it into smaller files.']);
@@ -95,13 +104,26 @@ class SeoRankingImporter
                     continue;
                 }
 
+                $group = $this->group($value('group'));
                 $trackedKeyword = SeoKeyword::query()->firstOrCreate(
                     ['seo_project_id' => $project->getKey(), 'keyword' => $keyword, 'location' => mb_substr($value('location'), 0, 100), 'device' => $this->device($value('device'))],
-                    ['target_url' => $value('url') === '' ? null : mb_substr($value('url'), 0, 500)],
+                    ['target_url' => $competitor === null && $value('url') !== '' ? mb_substr($value('url'), 0, 500) : null, 'group' => $group],
                 );
 
                 if ($trackedKeyword->wasRecentlyCreated) {
                     $result['keywords_added']++;
+                } elseif ($group !== null && $trackedKeyword->group !== $group) {
+                    $trackedKeyword->forceFill(['group' => $group])->save();
+                }
+
+                if ($competitor !== null) {
+                    SeoCompetitorRanking::query()->updateOrCreate(
+                        ['seo_competitor_id' => $competitor->getKey(), 'seo_keyword_id' => $trackedKeyword->getKey(), 'date' => $date->startOfDay()],
+                        ['position' => $position, ...(isset($map['url']) ? ['url' => $value('url') === '' ? null : mb_substr($value('url'), 0, 500)] : [])],
+                    );
+                    $result['imported']++;
+
+                    continue;
                 }
 
                 SeoRanking::query()->updateOrCreate(
@@ -116,9 +138,10 @@ class SeoRankingImporter
             }
         });
 
-        $this->audit->log('seo_rankings.imported', "Rankings imported for {$project->domain}: {$result['imported']} positions, {$result['keywords_added']} new keywords", $project, [
+        $this->audit->log('seo_rankings.imported', 'Rankings imported for '.($competitor === null ? $project->domain : "{$competitor->domain}, a competitor of {$project->domain}").": {$result['imported']} positions, {$result['keywords_added']} new keywords", $project, [
             'imported' => $result['imported'],
             'failed' => $result['failed'],
+            'competitor_id' => $competitor?->getKey(),
         ], $actor);
 
         return $result;
@@ -160,6 +183,16 @@ class SeoRankingImporter
         $number = AdSpendImportManager::parseNumber($value);
 
         return $number !== null && $number >= 1 && $number <= 1000 ? round($number, 1) : false;
+    }
+
+    /**
+     * The group named in the file: the first of a list of tags.
+     */
+    private function group(string $value): ?string
+    {
+        $first = trim((string) preg_split('/[,;|]/', $value)[0]);
+
+        return $first === '' ? null : mb_substr($first, 0, 100);
     }
 
     private function device(string $value): SeoDevice

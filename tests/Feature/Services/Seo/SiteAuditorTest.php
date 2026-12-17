@@ -24,19 +24,21 @@ beforeEach(function () {
 });
 
 /**
- * A page with every on-page check passed unless overridden; its
- * description follows its title, so pages do not share one.
+ * A page with every on-page check passed unless overridden, describing
+ * the business in structured data; its description follows its title, so
+ * pages do not share one.
  *
- * @param  array{title?: ?string, description?: ?string, h1?: int, canonical?: bool, robots?: string, words?: int, images?: string, links?: list<string>}  $overrides
+ * @param  array{title?: ?string, description?: ?string, h1?: int, canonical?: bool, robots?: string, words?: int, images?: string, links?: list<string>, jsonld?: list<string>}  $overrides
  */
 function seoPage(array $overrides = []): string
 {
-    $page = [...['title' => 'Home loans with low interest rates', 'h1' => 1, 'canonical' => true, 'robots' => '', 'words' => 300, 'images' => '<img src="a.png" alt="A house">', 'links' => []], ...$overrides];
+    $page = [...['title' => 'Home loans with low interest rates', 'h1' => 1, 'canonical' => true, 'robots' => '', 'words' => 300, 'images' => '<img src="a.png" alt="A house">', 'links' => [], 'jsonld' => ['{"@context": "https://schema.org", "@type": "FinancialService", "name": "Acme Finance"}']], ...$overrides];
     $page['description'] = array_key_exists('description', $overrides) ? $overrides['description'] : "All about {$page['title']}.";
     $head = ($page['title'] === null ? '' : "<title>{$page['title']}</title>")
         .($page['description'] === null ? '' : "<meta name=\"description\" content=\"{$page['description']}\">")
         .($page['canonical'] ? '<link rel="canonical" href="https://www.acme.test/">' : '')
-        .($page['robots'] === '' ? '' : "<meta name=\"robots\" content=\"{$page['robots']}\">");
+        .($page['robots'] === '' ? '' : "<meta name=\"robots\" content=\"{$page['robots']}\">")
+        .implode('', array_map(fn (string $json): string => "<script type=\"application/ld+json\">{$json}</script>", $page['jsonld']));
     $body = str_repeat('<h1>Heading</h1>', $page['h1'])
         .'<p>'.trim(str_repeat('word ', $page['words'])).'</p>'
         .$page['images']
@@ -290,4 +292,52 @@ it('does not run an audit twice', function () {
 
     expect($audit->fresh()->score)->toBe(90)->and($audit->pages()->count())->toBe(1);
     Http::assertNothingSent();
+});
+
+it('reads the structured data of each page and flags blocks that cannot be used', function () {
+    $audit = auditSite([
+        'www.acme.test/' => htmlResponse(seoPage(['links' => ['/faq'], 'jsonld' => [
+            '{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "name": "Acme"}, {"@type": ["BankOrCreditUnion", "LocalBusiness"], "name": "Acme Finance"}]}',
+            '{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [], }',
+        ]])),
+        'www.acme.test/faq' => htmlResponse(seoPage(['title' => 'Questions about Acme loans', 'jsonld' => ['[{"@type": "FAQPage"}, {"name": "No type here"}, {"@type": " "}]']])),
+    ]);
+    $home = $audit->pages()->where('url', 'https://www.acme.test/')->sole();
+    $faq = $audit->pages()->where('url', 'https://www.acme.test/faq')->sole();
+
+    expect($home->structured_data_types)->toBe(['WebSite', 'BankOrCreditUnion', 'LocalBusiness'])
+        ->and(collect($home->issues)->pluck('message', 'code')->all())->toBe(['structured_data_invalid' => '1 structured data blocks (JSON-LD) are not valid JSON.'])
+        ->and($faq->structured_data_types)->toBe(['FAQPage'])
+        ->and(collect($faq->issues)->pluck('message', 'code')->all())->toBe(['structured_data_without_type' => '2 structured data items have no @type.']);
+});
+
+it('asks the home page only to describe the business in structured data', function (array $jsonld, bool $flagged) {
+    $audit = auditSite([
+        'www.acme.test/' => htmlResponse(seoPage(['links' => ['/loans'], 'jsonld' => $jsonld])),
+        'www.acme.test/loans' => htmlResponse(seoPage(['title' => 'Loan products at Acme Finance', 'jsonld' => []])),
+    ]);
+
+    expect(in_array('no_business_data', issueCodes($audit, 'https://www.acme.test/'), true))->toBe($flagged)
+        ->and(issueCodes($audit, 'https://www.acme.test/loans'))->toBe([]);
+})->with([
+    'none' => [[], true],
+    'only the website' => [['{"@type": "WebSite"}'], true],
+    'an organization' => [['{"@type": "Organization"}'], false],
+    'a kind of business, as a URL' => [['{"@type": "https://schema.org/AutoRepairBusiness"}'], false],
+    'a kind of organization' => [['{"@type": "EducationalOrganization"}'], false],
+]);
+
+it('names links to pages of the site that do not work, nofollow links included', function () {
+    $audit = auditSite([
+        'www.acme.test/' => htmlResponse(str_replace('<a href="/old">', '<a rel="nofollow" href="/old">', seoPage(['links' => ['/loans', '/old', 'https://other.test/missing']]))),
+        'www.acme.test/loans' => htmlResponse(seoPage(['title' => 'Loan products at Acme Finance', 'links' => ['/gone', '/broken', '/old', '/']])),
+        'www.acme.test/broken' => Http::response('Error', 500),
+        'www.acme.test/old' => Http::response('Gone', 410),
+    ]);
+    $message = fn (string $url): ?string => collect($audit->pages()->where('url', $url)->sole()->issues)->firstWhere('code', 'broken_links')['message'] ?? null;
+
+    expect($message('https://www.acme.test/loans'))->toBe('Links to pages that do not work: https://www.acme.test/gone and 2 more.')
+        ->and($message('https://www.acme.test/'))->toBe('Links to pages that do not work: https://www.acme.test/old.')
+        ->and($audit->pages()->where('url', 'https://www.acme.test/')->sole()->internal_links)->toBe(['https://www.acme.test/loans', 'https://www.acme.test/old'])
+        ->and($audit->summary['broken_links'])->toBe(2);
 });

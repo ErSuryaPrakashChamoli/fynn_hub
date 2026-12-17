@@ -252,6 +252,14 @@ return [
         'audit_max_html_kilobytes' => 3072,
         'ranking_import_max_rows' => 5000,
         'user_agent' => 'FynnHubSiteAudit/1.0 (+https://fynnedge.com)',
+        // Google PageSpeed Insights (Core Web Vitals). Without a key Google
+        // allows only a few checks a day shared by everyone, so scheduled
+        // checks run only when a key is set.
+        'pagespeed_url' => env('FLI_PAGESPEED_URL', 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed'),
+        'pagespeed_key' => env('FLI_PAGESPEED_KEY'),
+        'pagespeed_timeout_seconds' => 90,
+        'speed_check_every_days' => 7,
+        'max_competitors' => 10,
     ],
 
     /*
