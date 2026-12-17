@@ -37,8 +37,8 @@ it('puts every client side by side for the month', function () {
     AdSpendSnapshot::factory()->create(['ad_account_id' => $account->id, 'date' => '2026-12-10', 'spend' => 3000, 'campaign_name' => 'Winter loans']);
     AdSpendSnapshot::factory()->create(['ad_account_id' => $account->id, 'date' => '2026-11-30', 'spend' => 500, 'campaign_name' => 'Winter loans']);
     AdSpendSnapshot::factory()->create(['ad_account_id' => AdAccount::factory()->create(['workspace_id' => $this->main->id, 'currency' => 'USD'])->id, 'date' => '2026-12-11', 'spend' => 100]);
-    foreach (range(1, 2) as $ignored) {
-        $attributed = Lead::factory()->create(['workspace_id' => $this->main->id]);
+    foreach (range(1, 2) as $index) {
+        $attributed = Lead::factory()->create(['workspace_id' => $this->main->id, 'lms_milestone' => $index === 1 ? LmsMilestone::Qualified : null]);
         LeadSubmission::factory()->create(['lead_id' => $attributed->id, 'lead_source_id' => $attributed->lead_source_id, 'received_at' => $attributed->received_at])
             ->attribution()->create(['lead_id' => $attributed->id, 'campaign_name' => 'Winter loans']);
     }
@@ -60,6 +60,7 @@ it('puts every client side by side for the month', function () {
     expect($main)->toMatchArray(['received' => 4, 'delivered' => 2, 'approved' => 2, 'disbursed' => 1, 'open_requests' => 0, 'messages' => 0, 'posts' => 0])
         ->and($main['spend'])->toBe(['INR' => 3000.0, 'USD' => 100.0])
         ->and($main['cost_per_lead'])->toBe(['INR' => 1500.0, 'USD' => null])
+        ->and($main['cost_per_qualified_lead'])->toBe(['INR' => 3000.0, 'USD' => null])
         ->and($other)->toMatchArray(['received' => 1, 'spend' => [], 'open_requests' => 1, 'posts' => 1, 'messages' => 1]);
 });
 

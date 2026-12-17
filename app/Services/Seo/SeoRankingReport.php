@@ -5,6 +5,7 @@ namespace App\Services\Seo;
 use App\Models\SeoKeyword;
 use App\Models\SeoProject;
 use App\Models\SeoRanking;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,12 +28,21 @@ class SeoRankingReport
     ];
 
     /**
+     * Each active keyword's latest position, or the latest on or before a
+     * day when one is given (a past month's close in a client report).
+     *
      * @return Collection<int, array{keyword_id: int, keyword: string, location: string, device: string, position: ?float, previous: ?float, change: ?float, best: ?float, date: ?string, url: ?string}>
      */
-    public function keywords(SeoProject $project): Collection
+    public function keywords(SeoProject $project, ?CarbonInterface $asOf = null): Collection
     {
         $keywords = $project->keywords()->where('is_active', true)->orderBy('keyword')->get();
-        $rankings = SeoRanking::query()->whereIn('seo_keyword_id', $keywords->modelKeys())->orderBy('date')->orderBy('id')->get()->groupBy('seo_keyword_id');
+        $rankings = SeoRanking::query()
+            ->whereIn('seo_keyword_id', $keywords->modelKeys())
+            ->when($asOf !== null, fn ($query) => $query->whereDate('date', '<=', $asOf->toDateString()))
+            ->orderBy('date')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('seo_keyword_id');
 
         return $keywords->map(function (SeoKeyword $keyword) use ($rankings): array {
             /** @var Collection<int, SeoRanking> $history */

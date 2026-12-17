@@ -8,6 +8,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ### 2026-12-17 — Milestone M2, core commercial features
 
+- Monthly client reports add cost per qualified lead, SEO rankings, website traffic and form submissions, engagement on posts, reviews and creator campaign results, each from that module's own report and only for modules in the plan (P2-10).
 - Agency overview: clients kept, won and lost over twelve months; what clients owe with the ageing of their statements; leads waiting for an outcome by age; delivery health per client; hours agreed with each client against time logged; and each department's month (P15-06). Client statements open on the client and currency a link names.
 - Departments: each team member can belong to one department with an optional head; Utilisation and the delivery dashboard total each department from its members; the users list shows each member's department (P16-05).
 - Workload against capacity for the next four weeks on the delivery dashboard, flagging members over capacity; deliverables take an estimate (P16-04).

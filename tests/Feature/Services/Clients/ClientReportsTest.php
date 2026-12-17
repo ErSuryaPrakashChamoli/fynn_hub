@@ -4,15 +4,32 @@ use App\Enums\AiOutcome;
 use App\Enums\ClientReportStatus;
 use App\Enums\DistributionStatus;
 use App\Enums\LmsMilestone;
+use App\Enums\Plan;
+use App\Enums\PublicationStatus;
+use App\Enums\Sentiment;
 use App\Models\AiUsage;
 use App\Models\AuditLog;
 use App\Models\ClientReport;
+use App\Models\CreatorCampaign;
+use App\Models\CreatorCollaboration;
+use App\Models\CreatorDeliverable;
 use App\Models\Lead;
+use App\Models\Publication;
+use App\Models\ReputationItem;
+use App\Models\ReputationSource;
+use App\Models\SeoKeyword;
+use App\Models\SeoProject;
+use App\Models\SeoRanking;
 use App\Models\User;
+use App\Models\Website;
+use App\Models\WebsiteEvent;
 use App\Models\Workspace;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Ai\AiReply;
 use App\Services\Clients\ClientReports;
+use App\Services\Creators\CreatorCampaignReport;
+use App\Services\Reputation\ReputationReport;
+use App\Services\Website\WebsiteAnalytics;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -49,7 +66,7 @@ it('prepares a draft with the client\'s figures for the month and the month befo
         ->summary->toBeNull()
         ->and($report->fresh()->figures['current'])->toMatchArray(['received' => 2, 'delivered' => 1, 'approved' => 1, 'disbursed' => 0])->not->toHaveKeys(['workspace', 'workspace_id'])
         ->and($report->fresh()->figures['previous'])->toMatchArray(['received' => 1, 'delivered' => 0])
-        ->and($report->fresh()->figures['modules'])->toBe(['ads' => true, 'delivery' => true, 'social' => true, 'marketing' => true])
+        ->and($report->fresh()->figures['modules'])->toBe(['ads' => true, 'delivery' => true, 'social' => true, 'marketing' => true, 'seo' => true, 'website' => true, 'reputation' => true, 'creators' => true])
         ->and(AuditLog::query()->where('action', 'client_report.prepared')->sole()->subject_id)->toBe($report->id);
 });
 
@@ -173,3 +190,81 @@ it('lists only the figures of modules the plan included when prepared', function
         ['Leads received', 'Leads accepted by the LMS', 'Leads approved', 'Leads disbursed', 'Ad spend', 'Deliverables promised', 'Deliverables delivered', 'Deliverables overdue', 'Posts published', 'Marketing messages sent', 'Requests open when prepared'],
     ],
 ]);
+
+it('adds SEO, website, engagement, review and creator figures, matching those modules\' reports', function () {
+    $project = SeoProject::factory()->create(['workspace_id' => $this->workspace->id]);
+    $rising = SeoKeyword::factory()->create(['seo_project_id' => $project->id]);
+    $steady = SeoKeyword::factory()->create(['seo_project_id' => $project->id]);
+    SeoKeyword::factory()->create(['seo_project_id' => $project->id]);
+    SeoRanking::query()->create(['seo_keyword_id' => $rising->id, 'date' => '2026-10-31', 'position' => 14, 'source' => 'import']);
+    SeoRanking::query()->create(['seo_keyword_id' => $rising->id, 'date' => '2026-11-28', 'position' => 2, 'source' => 'import']);
+    SeoRanking::query()->create(['seo_keyword_id' => $rising->id, 'date' => '2026-12-05', 'position' => 30, 'source' => 'import']);
+    SeoRanking::query()->create(['seo_keyword_id' => $steady->id, 'date' => '2026-11-10', 'position' => 7, 'source' => 'import']);
+
+    $site = Website::factory()->create(['workspace_id' => $this->workspace->id]);
+    $event = fn (string $at, string $type, string $visitor) => WebsiteEvent::query()->create(['website_id' => $site->id, 'occurred_at' => CarbonImmutable::parse($at, 'Asia/Kolkata')->utc(), 'event' => $type, 'visitor_id' => $visitor, 'session_id' => $visitor.'-s', 'path' => '/', 'device' => 'desktop']);
+    $event('2026-11-01 00:10', 'page_view', 'v1');
+    $event('2026-11-01 00:12', 'form_submit', 'v1');
+    $event('2026-11-30 23:50', 'page_view', 'v2');
+    $event('2026-10-31 23:50', 'page_view', 'v3');
+    $event('2026-12-01 00:05', 'page_view', 'v4');
+
+    Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-11-12 10:00', 'Asia/Kolkata')->utc(), 'metrics' => ['reactions' => 10, 'comments' => 3, 'shares' => 2]]);
+    Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-11-14 10:00', 'Asia/Kolkata')->utc()]);
+    Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-10-14 10:00', 'Asia/Kolkata')->utc(), 'metrics' => ['likes' => 99]]);
+
+    $source = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id]);
+    ReputationItem::factory()->create(['reputation_source_id' => $source->id, 'rating' => 5, 'sentiment' => Sentiment::Positive, 'published_at' => CarbonImmutable::parse('2026-11-03 10:00', 'Asia/Kolkata')->utc()]);
+    ReputationItem::factory()->create(['reputation_source_id' => $source->id, 'rating' => 2, 'published_at' => CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Kolkata')->utc()]);
+    ReputationItem::factory()->create(['reputation_source_id' => $source->id, 'rating' => 1, 'published_at' => CarbonImmutable::parse('2026-12-02 10:00', 'Asia/Kolkata')->utc()]);
+
+    $campaign = CreatorCampaign::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Festive reels', 'starts_on' => '2026-10-15', 'ends_on' => null]);
+    $collaboration = CreatorCollaboration::factory()->contracted('30000.00')->create(['creator_campaign_id' => $campaign->id]);
+    CreatorDeliverable::factory()->published(['reach' => 12000, 'engagements' => 900])->create(['creator_collaboration_id' => $collaboration->id]);
+    CreatorCampaign::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Ended in October', 'starts_on' => '2026-09-01', 'ends_on' => '2026-10-31']);
+
+    $report = app(ClientReports::class)->prepare($this->workspace, CarbonImmutable::parse('2026-11-01', 'Asia/Kolkata'), $this->manager);
+    $current = $report->fresh()->figures['current'];
+    $previous = $report->fresh()->figures['previous'];
+    [$from, $until] = [CarbonImmutable::parse('2026-11-01', 'Asia/Kolkata')->utc(), CarbonImmutable::parse('2026-12-01', 'Asia/Kolkata')->utc()];
+    $website = app(WebsiteAnalytics::class)->totals($site, $from, $until);
+    $reviews = app(ReputationReport::class)->summary($from, $this->workspace->id, $until->subMicrosecond());
+    $creators = app(CreatorCampaignReport::class)->summary($campaign);
+
+    expect($current)->toMatchArray([
+        'seo_keywords' => 3, 'seo_top_3' => 1, 'seo_top_10' => 2, 'seo_average_position' => 4.5,
+        'website_visitors' => $website['visitors'], 'website_sessions' => $website['sessions'], 'website_page_views' => $website['page_views'], 'website_form_submissions' => $website['form_submissions'],
+        'engagements' => 15, 'posts_measured' => 1,
+        'reviews' => $reviews['reviews'], 'average_rating' => $reviews['average_rating'], 'negative_items' => $reviews['negative'], 'response_rate' => $reviews['response_rate'],
+    ])
+        ->and($website)->toBe(['visitors' => 2, 'sessions' => 2, 'page_views' => 2, 'form_submissions' => 1])
+        ->and($reviews)->toMatchArray(['reviews' => 2, 'average_rating' => 3.5, 'negative' => 1])
+        ->and($current['creator_campaigns'])->toEqual([[
+            'name' => 'Festive reels', 'currency' => 'INR', 'published' => $creators['published'], 'reach' => $creators['reach'], 'engagements' => $creators['engagements'],
+            'leads' => $creators['leads'], 'qualified' => $creators['qualified'], 'cost' => $creators['cost'], 'cpql' => $creators['cpql'],
+        ]])
+        ->and($creators)->toMatchArray(['published' => 1, 'reach' => 12000, 'cost' => 30000.0])
+        ->and($previous)->toMatchArray(['seo_top_3' => 0, 'seo_top_10' => 0, 'seo_average_position' => 14.0, 'website_page_views' => 1, 'engagements' => 99, 'reviews' => 0])
+        ->and($previous)->not->toHaveKey('creator_campaigns');
+
+    $lines = collect(ClientReports::lines($report->fresh()->figures))->keyBy('label');
+
+    expect($lines['Keywords in the top 10 at month end'])->toMatchArray(['current' => '2', 'previous' => '0'])
+        ->and($lines['Average rating'])->toMatchArray(['current' => '3.5', 'previous' => '—'])
+        ->and($lines['Website form submissions'])->toMatchArray(['current' => '1', 'previous' => '0'])
+        ->and($lines['Festive reels: reach to date'])->toMatchArray(['current' => '12,000', 'previous' => '—']);
+});
+
+it('leaves the new modules out of a report the plan does not cover, and out of reports prepared before them', function () {
+    $this->organization->update(['plan' => Plan::Trial]);
+
+    $report = app(ClientReports::class)->prepare($this->workspace, CarbonImmutable::parse('2026-11-01', 'Asia/Kolkata'), $this->manager);
+    $labels = collect(ClientReports::lines($report->fresh()->figures))->pluck('label');
+
+    expect($report->fresh()->figures['current'])->not->toHaveKeys(['seo_keywords', 'website_visitors', 'reviews', 'creator_campaigns'])
+        ->and($labels)->not->toContain('SEO keywords tracked')->not->toContain('Website visitors')->not->toContain('Reviews received');
+
+    $older = ['modules' => ['ads' => true, 'delivery' => false, 'social' => true, 'marketing' => false], 'current' => ['received' => 1, 'spend' => [], 'cost_per_lead' => [], 'posts' => 2, 'open_requests' => 0], 'previous' => ['received' => 0, 'spend' => [], 'cost_per_lead' => [], 'posts' => 1, 'open_requests' => 0]];
+
+    expect(collect(ClientReports::lines($older))->pluck('label')->all())->toBe(['Leads received', 'Leads accepted by the LMS', 'Leads approved', 'Leads disbursed', 'Ad spend', 'Posts published', 'Requests open when prepared']);
+});

@@ -16,12 +16,15 @@ use Illuminate\Database\Eloquent\Builder;
 class ReputationReport
 {
     /**
+     * Items published since a time, or between two (both inclusive, UTC)
+     * when the end is given; open and overdue items are those of now.
+     *
      * @return array{reviews: int, average_rating: ?float, open: int, overdue: int, negative: int, needed_response: int, responded: int, response_rate: ?float, median_response_hours: ?float}
      */
-    public function summary(CarbonImmutable $since, ?int $workspaceId = null): array
+    public function summary(CarbonImmutable $since, ?int $workspaceId = null, ?CarbonImmutable $until = null): array
     {
         $scoped = fn (): Builder => ReputationItem::query()->when($workspaceId, fn (Builder $query) => $query->where('workspace_id', $workspaceId));
-        $recent = fn (): Builder => $scoped()->where('published_at', '>=', $since);
+        $recent = fn (): Builder => $scoped()->where('published_at', '>=', $since)->when($until !== null, fn (Builder $query) => $query->where('published_at', '<=', $until));
         $rated = $recent()->whereNotNull('rating')->toBase()->selectRaw('COUNT(*) as reviews, AVG(rating) as average')->first();
         $needed = $recent()->where('status', '!=', ReputationStatus::NotNeeded)->count();
         $respondedHours = $recent()

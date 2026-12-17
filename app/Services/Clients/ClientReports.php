@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Monthly client reports. Preparing one freezes the month's figures, and
  * the month before for comparison, from the same calculations as the
- * clients overview; the team writes the summary, optionally starting from
+ * clients overview and, for SEO, website, social engagement, reviews and
+ * creator campaigns, as those modules' reports; the team writes the summary, optionally starting from
  * an AI draft that is given those figures and nothing else, and publishes
  * it for the client's users. The figures the client reads come from
  * FynnHub's records, never from the AI's text.
@@ -26,6 +27,7 @@ class ClientReports
 {
     public function __construct(
         private ClientOverviewReport $overview,
+        private ClientReportModules $modules,
         private AiAssistant $ai,
         private AuditLogger $audit,
     ) {}
@@ -157,6 +159,10 @@ class ClientReports
             foreach ($currencies as $currency) {
                 $lines[] = ['label' => "Ad spend ({$currency})", 'current' => self::money($current['spend'][$currency] ?? 0), 'previous' => self::money($previous['spend'][$currency] ?? 0)];
                 $lines[] = ['label' => "Cost per lead from ads ({$currency})", 'current' => self::money($current['cost_per_lead'][$currency] ?? null), 'previous' => self::money($previous['cost_per_lead'][$currency] ?? null)];
+
+                if (array_key_exists('cost_per_qualified_lead', $current)) {
+                    $lines[] = ['label' => "Cost per qualified lead from ads ({$currency})", 'current' => self::money($current['cost_per_qualified_lead'][$currency] ?? null), 'previous' => self::money($previous['cost_per_qualified_lead'][$currency] ?? null)];
+                }
             }
 
             if ($currencies === []) {
@@ -172,10 +178,47 @@ class ClientReports
 
         if ($modules['social'] ?? false) {
             $lines[] = $line('Posts published', 'posts');
+
+            if (array_key_exists('engagements', $current)) {
+                $lines[] = $line('Engagement on those posts (reactions, likes, comments, shares)', 'engagements');
+                $lines[] = $line('Posts with engagement figures', 'posts_measured');
+            }
         }
 
         if ($modules['marketing'] ?? false) {
             $lines[] = $line('Marketing messages sent', 'messages');
+        }
+
+        if ($modules['seo'] ?? false) {
+            $lines[] = $line('SEO keywords tracked', 'seo_keywords');
+            $lines[] = $line('Keywords in the top 3 at month end', 'seo_top_3');
+            $lines[] = $line('Keywords in the top 10 at month end', 'seo_top_10');
+            $lines[] = ['label' => 'Average position of ranking keywords', 'current' => self::decimal($current['seo_average_position'] ?? null), 'previous' => self::decimal($previous['seo_average_position'] ?? null)];
+        }
+
+        if ($modules['website'] ?? false) {
+            $lines[] = $line('Website visitors', 'website_visitors');
+            $lines[] = $line('Website sessions', 'website_sessions');
+            $lines[] = $line('Website page views', 'website_page_views');
+            $lines[] = $line('Website form submissions', 'website_form_submissions');
+        }
+
+        if ($modules['reputation'] ?? false) {
+            $lines[] = $line('Reviews received', 'reviews');
+            $lines[] = ['label' => 'Average rating', 'current' => self::decimal($current['average_rating'] ?? null), 'previous' => self::decimal($previous['average_rating'] ?? null)];
+            $lines[] = $line('Negative reviews and mentions', 'negative_items');
+            $lines[] = ['label' => 'Reviews and mentions answered', 'current' => self::percent($current['response_rate'] ?? null), 'previous' => self::percent($previous['response_rate'] ?? null)];
+        }
+
+        if ($modules['creators'] ?? false) {
+            foreach ($current['creator_campaigns'] ?? [] as $campaign) {
+                $toDate = fn (string $label, string $value): array => ['label' => "{$campaign['name']}: {$label} to date", 'current' => $value, 'previous' => '—'];
+                $lines[] = $toDate('creator content published', self::count($campaign['published']));
+                $lines[] = $toDate('reach', self::count($campaign['reach']));
+                $lines[] = $toDate('engagements', self::count($campaign['engagements']));
+                $lines[] = $toDate('qualified leads', self::count($campaign['qualified']));
+                $lines[] = $toDate("cost per qualified lead ({$campaign['currency']})", self::money($campaign['cpql']));
+            }
         }
 
         $lines[] = $line('Requests open when prepared', 'open_requests');
@@ -200,10 +243,12 @@ class ClientReports
             return $row;
         };
 
+        $previous = $month->subMonthNoOverflow();
+
         return [
-            'modules' => $this->overview->modules(),
-            'current' => $row($month),
-            'previous' => $row($month->subMonthNoOverflow()),
+            'modules' => [...$this->overview->modules(), ...$this->modules->modules()],
+            'current' => [...$row($month), ...$this->modules->figures($workspace, $month)],
+            'previous' => [...$row($previous), ...$this->modules->figures($workspace, $previous, withCampaigns: false)],
         ];
     }
 
@@ -222,5 +267,15 @@ class ClientReports
     private static function money(mixed $value): string
     {
         return $value === null ? '—' : number_format((float) $value, 2);
+    }
+
+    private static function decimal(mixed $value): string
+    {
+        return $value === null ? '—' : number_format((float) $value, 1);
+    }
+
+    private static function percent(mixed $value): string
+    {
+        return $value === null ? '—' : number_format((float) $value, 1).'%';
     }
 }

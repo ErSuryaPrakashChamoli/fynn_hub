@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Every client (or brand) the member can see, side by side for a month:
- * leads and what the LMS made of them, ad spend and cost per lead, work
+ * leads and what the LMS made of them, ad spend and cost per lead and per
+ * qualified lead (reached "qualified" in the LMS), work
  * delivered against what was promised, posts published, marketing
  * messages sent, and requests open now. Modules the plan does not include
  * are left out.
@@ -49,7 +50,7 @@ class ClientOverviewReport
 
     /**
      * @param  CarbonImmutable  $month  any day of the month, in the organization's timezone
-     * @return Collection<int, array{workspace_id: int, workspace: string, received: int, delivered: int, approved: int, disbursed: int, spend: array<string, float>, cost_per_lead: array<string, ?float>, committed: ?int, done: ?int, overdue: ?int, posts: ?int, messages: ?int, open_requests: int}>
+     * @return Collection<int, array{workspace_id: int, workspace: string, received: int, delivered: int, approved: int, disbursed: int, spend: array<string, float>, cost_per_lead: array<string, ?float>, cost_per_qualified_lead: array<string, ?float>, committed: ?int, done: ?int, overdue: ?int, posts: ?int, messages: ?int, open_requests: int}>
      */
     public function rows(CarbonImmutable $month): Collection
     {
@@ -93,6 +94,7 @@ class ClientOverviewReport
                     'disbursed' => (int) ($stages['disbursed'] ?? 0),
                     'spend' => $spend->map(fn (Collection $rows): float => round((float) $rows->sum('spend'), 2))->all(),
                     'cost_per_lead' => $spend->map(fn (Collection $rows): ?float => $rows->sum('leads') > 0 ? round((float) $rows->sum('spend') / $rows->sum('leads'), 2) : null)->all(),
+                    'cost_per_qualified_lead' => $spend->map(fn (Collection $rows): ?float => $rows->sum('qualified') > 0 ? round((float) $rows->sum('spend') / $rows->sum('qualified'), 2) : null)->all(),
                     'committed' => $modules['delivery'] ? (int) ($delivery->get($id)['committed'] ?? 0) : null,
                     'done' => $modules['delivery'] ? (int) ($delivery->get($id)['delivered'] ?? 0) : null,
                     'overdue' => $modules['delivery'] ? (int) ($delivery->get($id)['overdue'] ?? 0) : null,
