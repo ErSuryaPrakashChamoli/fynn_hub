@@ -11,6 +11,7 @@ use App\Jobs\PublishContent;
 use App\Models\Asset;
 use App\Models\AssetVersion;
 use App\Models\Publication;
+use App\Models\SocialAccount;
 use App\Models\User;
 use App\Notifications\ContentNotification;
 use App\Services\Audit\AuditLogger;
@@ -37,6 +38,7 @@ class PublishingEngine
         private AuditLogger $audit,
         private AlertManager $alerts,
         private SocialAccountManager $accounts,
+        private SocialInsights $insights,
     ) {}
 
     /**
@@ -154,7 +156,8 @@ class PublishingEngine
     }
 
     /**
-     * Refresh engagement figures of automatic posts from the last 30 days.
+     * Read today's figures of automatic posts from the last 30 days from
+     * their platform, kept as figures of the day read from the platform.
      */
     public function refreshInsights(): int
     {
@@ -167,10 +170,33 @@ class PublishingEngine
             ->whereNotNull('external_post_id')
             ->where('published_at', '>=', now()->subDays(30))
             ->each(function (Publication $publication) use (&$updated): void {
-                $metrics = $this->publisherFor($publication->socialAccount->publisher)->insights($publication->socialAccount, (string) $publication->external_post_id);
+                $figures = $this->publisherFor($publication->socialAccount->publisher)->insights($publication->socialAccount, (string) $publication->external_post_id);
 
-                if ($metrics !== null) {
-                    $publication->forceFill(['metrics' => $metrics, 'metrics_updated_at' => now()])->save();
+                if ($figures !== null) {
+                    $this->insights->storeSynced($publication, $figures);
+                    $updated++;
+                }
+            });
+
+        return $updated;
+    }
+
+    /**
+     * Read today's follower count of accounts posted to through an API.
+     */
+    public function refreshFollowers(): int
+    {
+        $updated = 0;
+
+        SocialAccount::query()
+            ->with('metaPage')
+            ->where('publisher', '!=', PublisherKind::Manual)
+            ->where('status', '!=', SocialAccountStatus::Disabled)
+            ->each(function (SocialAccount $account) use (&$updated): void {
+                $followers = $this->publisherFor($account->publisher)->followers($account);
+
+                if ($followers !== null) {
+                    $this->insights->storeSyncedFollowers($account, $followers);
                     $updated++;
                 }
             });

@@ -74,7 +74,7 @@ class PublicationResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['contentItem', 'socialAccount', 'workspace']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['contentItem', 'socialAccount', 'workspace', 'latestInsight']))
             ->defaultSort('scheduled_for', 'desc')
             ->recordUrl(fn (Publication $record): string => ContentItemResource::getUrl('view', ['record' => $record->content_item_id]))
             ->columns(self::columns())
@@ -108,12 +108,34 @@ class PublicationResource extends Resource
             TextColumn::make('mode')->badge()->color('gray'),
             TextColumn::make('status')->badge()->description(fn (Publication $record): ?string => $record->last_error === null ? null : mb_strimwidth($record->last_error, 0, 120, '…')),
             TextColumn::make('content_version')->label('Version')->prefix('v'),
+            TextColumn::make('latestInsight.reach')
+                ->label('Reach')
+                ->numeric()
+                ->placeholder('—')
+                ->description(fn (Publication $record): ?string => self::figuresSource($record)),
+            TextColumn::make('engagement')
+                ->label('Engagement')
+                ->state(fn (Publication $record): ?int => $record->latestInsight?->engagements())
+                ->numeric()
+                ->placeholder('—')
+                ->tooltip('Likes and reactions, comments, shares and saves'),
             TextColumn::make('external_url')
                 ->label('Post')
                 ->formatStateUsing(fn (): string => 'Open')
                 ->url(fn (Publication $record): ?string => $record->external_url, shouldOpenInNewTab: true)
                 ->placeholder('—'),
         ]));
+    }
+
+    /**
+     * Where the newest figures of a post come from and their day, as
+     * "Read from Instagram · 15 Dec".
+     */
+    public static function figuresSource(Publication $record): ?string
+    {
+        $insight = $record->latestInsight;
+
+        return $insight === null ? null : ucfirst($insight->source->describe($record->socialAccount->platform)).' · '.$insight->as_of->format('j M');
     }
 
     public static function getPages(): array

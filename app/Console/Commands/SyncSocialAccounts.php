@@ -15,7 +15,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:social-sync')]
-#[Description('Check that social accounts can still post and refresh the engagement of recent posts')]
+#[Description('Check that social accounts can still post, and read the figures of recent posts and the followers of accounts')]
 class SyncSocialAccounts extends Command
 {
     public function handle(SocialAccountManager $accounts, PublishingEngine $engine, Entitlements $entitlements): int
@@ -34,8 +34,9 @@ class SyncSocialAccounts extends Command
             });
 
             $refreshed = $engine->refreshInsights();
+            $followers = $engine->refreshFollowers();
 
-            $this->components->info("{$organization->name}: {$needAttention} accounts need attention; engagement refreshed for {$refreshed} posts.");
+            $this->components->info("{$organization->name}: {$needAttention} accounts need attention; figures read for {$refreshed} posts and followers for {$followers} accounts.");
         });
 
         return self::SUCCESS;

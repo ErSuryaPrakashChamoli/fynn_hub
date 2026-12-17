@@ -4,9 +4,8 @@ namespace App\Services\Clients;
 
 use App\Enums\CreatorCampaignStatus;
 use App\Enums\Feature;
-use App\Enums\PublicationStatus;
+use App\Enums\InsightSource;
 use App\Models\CreatorCampaign;
-use App\Models\Publication;
 use App\Models\SeoProject;
 use App\Models\Website;
 use App\Models\Workspace;
@@ -15,6 +14,7 @@ use App\Services\Platform\Entitlements;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reputation\ReputationReport;
 use App\Services\Seo\SeoRankingReport;
+use App\Services\Social\SocialInsights;
 use App\Services\Website\WebsiteAnalytics;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -36,6 +36,7 @@ class ClientReportModules
         private WebsiteAnalytics $website,
         private ReputationReport $reputation,
         private CreatorCampaignReport $creators,
+        private SocialInsights $social,
     ) {}
 
     /**
@@ -104,16 +105,15 @@ class ClientReportModules
         }
 
         if ($modules['social']) {
-            $posts = Publication::query()
-                ->where('workspace_id', $workspace->getKey())
-                ->where('status', PublicationStatus::Published)
-                ->whereBetween('published_at', [$from, $until])
-                ->get(['id', 'metrics']);
-            $measured = $posts->filter(fn (Publication $post): bool => is_array($post->metrics) && $post->metrics !== []);
+            $social = $this->social->workspaceSummary((int) $workspace->getKey(), $from, $until);
 
             $figures += [
-                'engagements' => (int) $measured->sum(fn (Publication $post): int => (int) array_sum(array_map(intval(...), $post->metrics))),
-                'posts_measured' => $measured->count(),
+                'social_reach' => $social['reach'],
+                'engagements' => $social['engagements'] ?? 0,
+                'posts_measured' => $social['measured'],
+                'followers' => $social['followers'],
+                'social_as_of' => $social['as_of']?->toDateString(),
+                'social_sources' => array_map(fn (InsightSource $source): string => $source->value, $social['sources']),
             ];
         }
 

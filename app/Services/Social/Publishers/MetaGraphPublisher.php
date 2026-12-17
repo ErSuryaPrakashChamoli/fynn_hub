@@ -69,6 +69,12 @@ class MetaGraphPublisher implements SocialPublisher
         };
     }
 
+    /**
+     * Likes (reactions on Facebook), comments and shares from the post
+     * itself, and reach and views from its insights when Meta grants them
+     * (Instagram also gives saves and shares there). Without insights
+     * access the engagement counts are still kept.
+     */
     public function insights(SocialAccount $account, string $externalId): ?array
     {
         $token = $account->metaPage?->graphToken();
@@ -79,21 +85,83 @@ class MetaGraphPublisher implements SocialPublisher
 
         if ($account->platform === SocialPlatform::Instagram) {
             $response = $this->graph->node($externalId, 'like_count,comments_count', (string) $token, 'instagram_insights');
-
-            return $response->successful()
+            $figures = $response->successful()
                 ? ['likes' => (int) $response->get('like_count', 0), 'comments' => (int) $response->get('comments_count', 0)]
-                : null;
+                : [];
+            $insights = $this->metrics($this->graph->objectInsights($externalId, 'reach,views,saved,shares', (string) $token, 'instagram_media_insights'));
+            $figures += array_filter([
+                'reach' => $insights['reach'] ?? null,
+                'views' => $insights['views'] ?? null,
+                'saves' => $insights['saved'] ?? null,
+                'shares' => $insights['shares'] ?? null,
+            ], fn (?int $value): bool => $value !== null);
+
+            return $figures === [] ? null : $figures;
         }
 
         $response = $this->graph->node($externalId, 'reactions.summary(true).limit(0),comments.summary(true).limit(0),shares', (string) $token, 'page_post_insights');
-
-        return $response->successful()
+        $figures = $response->successful()
             ? [
-                'reactions' => (int) $response->get('reactions.summary.total_count', 0),
+                'likes' => (int) $response->get('reactions.summary.total_count', 0),
                 'comments' => (int) $response->get('comments.summary.total_count', 0),
                 'shares' => (int) $response->get('shares.count', 0),
             ]
-            : null;
+            : [];
+        $insights = $this->metrics($this->graph->objectInsights($externalId, 'post_total_media_view_unique,post_media_view', (string) $token, 'page_post_media_views'));
+        $figures += array_filter([
+            'reach' => $insights['post_total_media_view_unique'] ?? null,
+            'views' => $insights['post_media_view'] ?? null,
+        ], fn (?int $value): bool => $value !== null);
+
+        return $figures === [] ? null : $figures;
+    }
+
+    /**
+     * Followers of the Facebook Page or the Instagram account linked to it.
+     */
+    public function followers(SocialAccount $account): ?int
+    {
+        $page = $account->metaPage;
+        $token = $page?->graphToken();
+
+        if ($page === null || blank($token) || ! $this->graph->isConfigured()) {
+            return null;
+        }
+
+        $id = $account->platform === SocialPlatform::Instagram ? $page->instagram_account_id : $page->page_id;
+
+        if (blank($id)) {
+            return null;
+        }
+
+        $response = $this->graph->node((string) $id, 'followers_count', (string) $token, 'account_followers');
+        $followers = $response->get('followers_count');
+
+        return $response->successful() && is_numeric($followers) ? (int) $followers : null;
+    }
+
+    /**
+     * Each metric of an insights reply by name, with its lifetime value.
+     *
+     * @return array<string, int>
+     */
+    private function metrics(RemoteResponse $response): array
+    {
+        if (! $response->successful()) {
+            return [];
+        }
+
+        $metrics = [];
+
+        foreach ((array) $response->get('data', []) as $metric) {
+            $value = data_get($metric, 'values.0.value', data_get($metric, 'total_value.value'));
+
+            if (is_string(data_get($metric, 'name')) && is_numeric($value)) {
+                $metrics[(string) data_get($metric, 'name')] = max(0, (int) $value);
+            }
+        }
+
+        return $metrics;
     }
 
     private function facebook(MetaPage $page, string $token, string $text, ?string $link, ?string $imageUrl): PublishResult

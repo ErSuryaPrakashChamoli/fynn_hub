@@ -17,9 +17,16 @@ interface SocialPublisher
     public function publish(Publication $publication, SocialAccount $account, array $media): PublishResult;
 
     /**
-     * Engagement figures of a published post, or null when unavailable.
+     * Lifetime figures of a published post (reach, views, likes, comments,
+     * shares, saves, clicks: whichever the platform gives), or null when
+     * unavailable.
      *
      * @return array<string, int>|null
      */
     public function insights(SocialAccount $account, string $externalId): ?array;
+
+    /**
+     * The account's follower count, or null when unavailable.
+     */
+    public function followers(SocialAccount $account): ?int;
 }

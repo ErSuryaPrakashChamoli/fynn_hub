@@ -133,6 +133,16 @@ class MetaGraphClient
         ], fn (mixed $value): bool => $value !== null), $token, 'ad_insights');
     }
 
+    /**
+     * Lifetime insights of a post or Instagram media: `data[]` with each
+     * metric's `name` and `values[0].value`. Page posts need Page insights
+     * access; Instagram media needs instagram_manage_insights.
+     */
+    public function objectInsights(string $id, string $metrics, string $token, string $operation = 'object_insights'): RemoteResponse
+    {
+        return $this->request('GET', $id.'/insights', ['metric' => $metrics], $token, $operation);
+    }
+
     public static function appSecretProof(string $token): string
     {
         return hash_hmac('sha256', $token, (string) config('fynnhub.meta.app_secret'));

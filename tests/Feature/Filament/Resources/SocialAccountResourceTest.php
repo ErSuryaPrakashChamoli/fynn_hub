@@ -8,9 +8,13 @@ use App\Filament\Resources\SocialAccounts\Pages\CreateSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\EditSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
 use App\Models\MetaPage;
+use App\Models\Publication;
+use App\Models\PublicationInsight;
 use App\Models\SocialAccount;
+use App\Models\SocialAccountInsight;
 use App\Models\User;
 use App\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -107,4 +111,28 @@ it('disables and enables an account, for members who manage social publishing on
         ->test(ListSocialAccounts::class)
         ->callAction(TestAction::make('enable')->table($account));
     expect($account->fresh()->status)->toBe(SocialAccountStatus::Active);
+});
+
+it('records an account\'s followers and shows its last 30 days', function () {
+    $account = SocialAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => SocialPlatform::LinkedIn, 'name' => 'Acme LinkedIn']);
+    $today = CarbonImmutable::today('Asia/Kolkata');
+    SocialAccountInsight::factory()->create(['social_account_id' => $account->id, 'as_of' => $today->subDays(40)->toDateString(), 'followers' => 5200]);
+    $post = Publication::factory()->published(now()->subDays(3))->create(['workspace_id' => $this->workspace->id, 'social_account_id' => $account->id]);
+    PublicationInsight::factory()->create(['publication_id' => $post->id, 'reach' => 3100, 'likes' => 140, 'comments' => 10, 'shares' => 5, 'saves' => 5]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ListSocialAccounts::class)
+        ->assertActionHidden(TestAction::make('recordFollowers')->table($account))
+        ->assertActionVisible(TestAction::make('insights')->table($account));
+
+    Livewire::actingAs($this->manager)
+        ->test(ListSocialAccounts::class)
+        ->callAction(TestAction::make('recordFollowers')->table($account), ['as_of' => $today->toDateString(), 'followers' => 5450])
+        ->assertNotified('Followers recorded');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListSocialAccounts::class)
+        ->assertTableColumnStateSet('latestInsight.followers', 5450, $account)
+        ->mountAction(TestAction::make('insights')->table($account))
+        ->assertMountedActionModalSee(['5,450', '+250 in 30 days', 'Entered from LinkedIn insights, '.$today->format('d M Y'), '3,100', '160', $post->contentItem->title]);
 });

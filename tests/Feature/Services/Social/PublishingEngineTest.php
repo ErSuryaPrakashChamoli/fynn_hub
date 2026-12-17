@@ -2,6 +2,7 @@
 
 use App\Enums\AlertStatus;
 use App\Enums\ContentStage;
+use App\Enums\InsightSource;
 use App\Enums\Plan;
 use App\Enums\PublicationMode;
 use App\Enums\PublicationStatus;
@@ -22,6 +23,7 @@ use App\Notifications\ContentNotification;
 use App\Services\Platform\WorkspaceManager;
 use App\Services\Social\PublishingEngine;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -264,12 +266,59 @@ it('hands a post to a person when the publishing worker stops', function () {
     expect($publication->fresh())->status->toBe(PublicationStatus::AwaitingConfirmation)->last_error->toContain('Worker timed out');
 });
 
-it('refreshes the engagement of recent automatic posts', function () {
-    Http::fake(['graph.facebook.com/*' => Http::response(['reactions' => ['summary' => ['total_count' => 12]], 'comments' => ['summary' => ['total_count' => 3]], 'shares' => ['count' => 2]])]);
+it('reads today\'s figures of recent automatic posts, once a day', function () {
+    Http::fake([
+        'graph.facebook.com/*/555_1/insights*' => Http::sequence()
+            ->push(['data' => [['name' => 'post_total_media_view_unique', 'period' => 'lifetime', 'values' => [['value' => 840]]], ['name' => 'post_media_view', 'period' => 'lifetime', 'values' => [['value' => 1210]]]]])
+            ->push(['data' => [['name' => 'post_total_media_view_unique', 'period' => 'lifetime', 'values' => [['value' => 910]]], ['name' => 'post_media_view', 'period' => 'lifetime', 'values' => [['value' => 1300]]]]]),
+        'graph.facebook.com/*' => Http::response(['reactions' => ['summary' => ['total_count' => 12]], 'comments' => ['summary' => ['total_count' => 3]], 'shares' => ['count' => 2]]),
+    ]);
     $publication = claimedPost(SocialPlatform::Facebook, attributes: ['status' => PublicationStatus::Published, 'external_post_id' => '555_1', 'published_at' => now()->subDay()]);
     $old = claimedPost(SocialPlatform::Facebook, attributes: ['status' => PublicationStatus::Published, 'external_post_id' => '555_2', 'published_at' => now()->subDays(40)]);
 
     expect($this->engine->refreshInsights())->toBe(1)
-        ->and($publication->fresh()->metrics)->toBe(['reactions' => 12, 'comments' => 3, 'shares' => 2])
-        ->and($old->fresh()->metrics)->toBeNull();
+        ->and($this->engine->refreshInsights())->toBe(1);
+
+    expect($publication->insights()->sole())
+        ->source->toBe(InsightSource::Synced)
+        ->as_of->toDateString()->toBe(CarbonImmutable::today('Asia/Kolkata')->toDateString())
+        ->reach->toBe(910)->views->toBe(1300)->likes->toBe(12)->comments->toBe(3)->shares->toBe(2)->saves->toBeNull()
+        ->and($old->insights()->exists())->toBeFalse();
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), '555_1/insights') && $request['metric'] === 'post_total_media_view_unique,post_media_view');
+});
+
+it('keeps the engagement counts when Meta refuses the post\'s insights, and reads Instagram reach, views, saves and shares', function () {
+    Http::fake([
+        'graph.facebook.com/*/555_3/insights*' => Http::response(['error' => ['code' => 10, 'message' => '(#10) Application does not have permission for this action']], 403),
+        'graph.facebook.com/*/555_3*' => Http::response(['reactions' => ['summary' => ['total_count' => 7]], 'comments' => ['summary' => ['total_count' => 1]], 'shares' => ['count' => 0]]),
+        'graph.facebook.com/*/1790/insights*' => Http::response(['data' => [
+            ['name' => 'reach', 'period' => 'lifetime', 'values' => [['value' => 3100]]],
+            ['name' => 'views', 'period' => 'lifetime', 'values' => [['value' => 4400]]],
+            ['name' => 'saved', 'period' => 'lifetime', 'values' => [['value' => 25]]],
+            ['name' => 'shares', 'period' => 'lifetime', 'values' => [['value' => 14]]],
+        ]]),
+        'graph.facebook.com/*/1790*' => Http::response(['like_count' => 230, 'comments_count' => 18]),
+    ]);
+    $facebook = claimedPost(SocialPlatform::Facebook, attributes: ['status' => PublicationStatus::Published, 'external_post_id' => '555_3', 'published_at' => now()->subDay()]);
+    $instagram = claimedPost(SocialPlatform::Instagram, attributes: ['status' => PublicationStatus::Published, 'external_post_id' => '1790', 'published_at' => now()->subDay()]);
+
+    expect($this->engine->refreshInsights())->toBe(2)
+        ->and($facebook->insights()->sole())->likes->toBe(7)->comments->toBe(1)->shares->toBe(0)->reach->toBeNull()->views->toBeNull()
+        ->and($instagram->insights()->sole())->likes->toBe(230)->comments->toBe(18)->reach->toBe(3100)->views->toBe(4400)->saves->toBe(25)->shares->toBe(14);
+});
+
+it('reads the followers of Facebook Pages and Instagram accounts posted to automatically', function () {
+    Http::fake([
+        'graph.facebook.com/*/555*' => Http::response(['followers_count' => 18200, 'id' => '555']),
+        'graph.facebook.com/*/1784*' => Http::response(['followers_count' => 9400, 'id' => '1784']),
+    ]);
+    $page = claimedPost(SocialPlatform::Facebook)->socialAccount;
+    $instagram = claimedPost(SocialPlatform::Instagram)->socialAccount;
+    SocialAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => SocialPlatform::LinkedIn, 'publisher' => PublisherKind::Manual]);
+    SocialAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => SocialPlatform::Facebook, 'publisher' => PublisherKind::MetaGraph, 'meta_page_id' => $this->page->id, 'status' => SocialAccountStatus::Disabled]);
+
+    expect($this->engine->refreshFollowers())->toBe(2)
+        ->and($page->latestInsight)->followers->toBe(18200)->source->toBe(InsightSource::Synced)
+        ->and($instagram->latestInsight->followers)->toBe(9400);
+    Http::assertSentCount(2);
 });

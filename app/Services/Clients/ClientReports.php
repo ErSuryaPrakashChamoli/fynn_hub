@@ -3,6 +3,7 @@
 namespace App\Services\Clients;
 
 use App\Enums\ClientReportStatus;
+use App\Enums\InsightSource;
 use App\Models\ClientReport;
 use App\Models\User;
 use App\Models\Workspace;
@@ -179,9 +180,18 @@ class ClientReports
         if ($modules['social'] ?? false) {
             $lines[] = $line('Posts published', 'posts');
 
+            if (array_key_exists('social_reach', $current)) {
+                $lines[] = $line('Reach of those posts (latest figures)', 'social_reach');
+            }
+
             if (array_key_exists('engagements', $current)) {
-                $lines[] = $line('Engagement on those posts (reactions, likes, comments, shares)', 'engagements');
-                $lines[] = $line('Posts with engagement figures', 'posts_measured');
+                $lines[] = $line('Engagement on those posts (likes and reactions, comments, shares, saves)', 'engagements');
+                $lines[] = $line('Posts with figures', 'posts_measured');
+            }
+
+            if (array_key_exists('followers', $current)) {
+                $lines[] = $line('Followers at month end', 'followers');
+                $lines[] = ['label' => 'Where the social figures come from', 'current' => self::socialSource($current), 'previous' => self::socialSource($previous)];
             }
         }
 
@@ -257,6 +267,28 @@ class ClientReports
         if ($report->isPublished()) {
             throw ValidationException::withMessages(['status' => 'This report is published: withdraw it first to change it.']);
         }
+    }
+
+    /**
+     * "Read from the platforms, latest 28 Nov 2026", from a month's social
+     * figures.
+     *
+     * @param  array<string, mixed>  $figures
+     */
+    private static function socialSource(array $figures): string
+    {
+        $sources = array_values(array_filter(array_map(fn (mixed $value): ?InsightSource => InsightSource::tryFrom((string) $value), (array) ($figures['social_sources'] ?? []))));
+
+        if ($sources === [] || blank($figures['social_as_of'] ?? null)) {
+            return 'no figures';
+        }
+
+        $described = implode(' and ', array_map(fn (InsightSource $source): string => match ($source) {
+            InsightSource::Synced => 'read from the platforms',
+            InsightSource::Entered => 'entered by the team from the platforms\' insights',
+        }, $sources));
+
+        return ucfirst($described).', latest '.CarbonImmutable::parse((string) $figures['social_as_of'])->format('j M Y');
     }
 
     private static function count(mixed $value): string

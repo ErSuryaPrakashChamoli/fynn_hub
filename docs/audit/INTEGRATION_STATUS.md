@@ -20,7 +20,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Partner lead API | Yes | Yes | — | No (no partner yet) | A partner |
 | Meta Lead Ads | Yes | Yes | No | No | O-06 |
 | Meta page and Instagram publishing | Yes | Yes | No | No | O-06 |
-| Meta post engagement | Yes | Yes | No | No | O-06 |
+| Meta post figures and followers (likes, comments, shares; reach and views from post insights; Page and Instagram followers) | Yes | Yes (faked Graph replies in the documented shape) | No | No | O-06 |
 | Meta Marketing API (ad spend) | Yes | Yes | No | No | O-06 |
 | Google Ads lead forms | Yes | Yes | No | No | O-07 |
 | Google Ads API (spend, conversions) | No | — | — | No | O-07; M3-03, M3-09 |
@@ -56,8 +56,9 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### Meta (leads, publishing, insights, ads, conversions)
 
-- **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; engagement for the last 30 days; Marketing API spend sync per ad, with its ad set and campaign (since 2026-12-17; tested against faked Graph responses only).
-- **Missing in code:** Conversions API forwarding (M3-09); insights shown in the panel (M3-01).
+- **In FLI:** webhook with signature check; lead fetch and mapping; page connections with token checks and expiry alerts; Facebook and Instagram publishing; figures of automatic posts from the last 30 days, read nightly by `fynnhub:social-sync` and kept per day as read from the platform (since M3-01: Facebook reactions, comments and shares from the post, reach and views from `/{post-id}/insights` with `post_total_media_view_unique` and `post_media_view`; Instagram likes and comments from the media, reach, views, saves and shares from `/{media-id}/insights` with `reach,views,saved,shares`); followers of Pages and Instagram accounts posted to automatically (`followers_count`); Marketing API spend sync per ad, with its ad set and campaign (since 2026-12-17). All tested against faked Graph responses in the shape Meta documents. When Meta refuses the insights call (permission not granted), the engagement counts are still kept and reach stays empty. Metric names were checked against Meta's reference on 2026-12-17: the older `post_impressions*` metrics were withdrawn in 2025, and Instagram `impressions` no longer works for media created after 2 July 2024.
+- **Permissions these reads use (part of O-06's App Review):** Page post insights need `read_insights` and `pages_read_engagement` with a Page token of someone who can perform the ANALYZE task; Instagram media insights need `instagram_basic` and `instagram_manage_insights` (and `pages_read_engagement` with Facebook Login); followers come from the Page and Instagram account nodes (`pages_read_engagement`, `instagram_basic`).
+- **Missing in code:** Conversions API forwarding (M3-09).
 - **Needed (O-06):** Meta app, business verification, App Review of the permissions each feature uses; a Conversions API token per pixel.
 - **Sandbox:** development-mode app with test pages; Lead Ads Testing Tool; Conversions API Test Events.
 

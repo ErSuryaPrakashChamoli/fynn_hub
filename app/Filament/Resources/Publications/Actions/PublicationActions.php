@@ -7,14 +7,19 @@ use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Support\DomainRules;
 use App\Models\Asset;
 use App\Models\Publication;
+use App\Models\PublicationInsight;
 use App\Models\User;
 use App\Services\Social\PublicationScheduler;
 use App\Services\Social\PublishingEngine;
+use App\Services\Social\SocialInsights;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -27,11 +32,26 @@ use Illuminate\Support\Facades\Auth;
 class PublicationActions
 {
     /**
+     * How each figure of a post is named.
+     *
+     * @var array<string, string>
+     */
+    public const array FigureLabels = [
+        'reach' => 'Reach',
+        'views' => 'Views',
+        'likes' => 'Likes and reactions',
+        'comments' => 'Comments',
+        'shares' => 'Shares',
+        'saves' => 'Saves',
+        'clicks' => 'Link clicks',
+    ];
+
+    /**
      * @return list<Action>
      */
     public static function all(): array
     {
-        return [self::confirm(), self::markFailed(), self::reschedule(), self::cancel(), self::retry()];
+        return [self::confirm(), self::markFailed(), self::reschedule(), self::cancel(), self::retry(), self::recordFigures(), self::figures()];
     }
 
     public static function confirm(): Action
@@ -108,6 +128,51 @@ class PublicationActions
             ->visible(fn (Publication $record): bool => $record->status === PublicationStatus::Failed)
             ->requiresConfirmation()
             ->action(fn (Publication $record) => self::run(fn () => self::engine()->retry($record, self::user()), 'Queued again'));
+    }
+
+    /**
+     * Figures a member reads from the platform's insights, for posts the
+     * sync does not read (posted by hand, or on a platform without an API).
+     */
+    public static function recordFigures(): Action
+    {
+        return Action::make('recordFigures')
+            ->label('Record figures')
+            ->icon(Heroicon::OutlinedChartBar)
+            ->color('gray')
+            ->authorize('update')
+            ->visible(fn (Publication $record): bool => $record->status === PublicationStatus::Published)
+            ->modalDescription(fn (Publication $record): string => 'As shown in '.$record->socialAccount->platform->getLabel().'\'s insights for this post, on the day you read them. Leave out what the platform does not show.')
+            ->fillForm(fn (): array => ['as_of' => CarbonImmutable::today(PublicationResource::timezone())->toDateString()])
+            ->schema([
+                DatePicker::make('as_of')->label('Figures as of')->required()->maxDate(fn (): string => CarbonImmutable::today(PublicationResource::timezone())->toDateString()),
+                Grid::make(4)->schema(array_map(
+                    fn (string $figure): TextInput => TextInput::make($figure)->label(self::FigureLabels[$figure])->numeric()->integer()->minValue(0),
+                    PublicationInsight::Figures,
+                )),
+                TextInput::make('note')->maxLength(500),
+            ])
+            ->action(fn (Publication $record, array $data) => self::run(fn () => app(SocialInsights::class)->recordPost($record, $data, self::user()), 'Figures recorded'));
+    }
+
+    /**
+     * Every set of figures kept for a post, newest first, with its source.
+     */
+    public static function figures(): Action
+    {
+        return Action::make('figures')
+            ->label('Figures')
+            ->icon(Heroicon::OutlinedPresentationChartLine)
+            ->color('gray')
+            ->visible(fn (Publication $record): bool => $record->latestInsight !== null)
+            ->modalHeading('Figures of this post')
+            ->modalContent(fn (Publication $record) => view('filament.social.publication-figures', [
+                'insights' => $record->insights()->with('recordedBy')->orderByDesc('as_of')->orderByDesc('id')->get(),
+                'platform' => $record->socialAccount->platform,
+                'labels' => self::FigureLabels,
+            ]))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
     }
 
     private static function run(callable $operation, string $title): void

@@ -17,6 +17,7 @@ use App\Models\Publication;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\Workspace;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -131,6 +132,46 @@ it('shows the posts to analysts without letting them change any', function () {
         ->assertCanSeeTableRecords([$awaiting])
         ->assertActionHidden(TestAction::make('confirmPublished')->table($awaiting))
         ->assertActionHidden(TestAction::make('markFailed')->table($awaiting));
+});
+
+it('records figures of a published post and shows the newest with their source and day', function () {
+    $post = Publication::factory()->published()->create(['content_item_id' => $this->item->id, 'workspace_id' => $this->workspace->id, 'social_account_id' => $this->linkedIn->id]);
+    $scheduled = Publication::factory()->create(['content_item_id' => $this->item->id, 'workspace_id' => $this->workspace->id, 'social_account_id' => $this->x->id]);
+    $today = CarbonImmutable::today('Asia/Kolkata');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListPublications::class)
+        ->assertActionHidden(TestAction::make('recordFigures')->table($scheduled))
+        ->assertActionHidden(TestAction::make('figures')->table($post))
+        ->callAction(TestAction::make('recordFigures')->table($post), ['as_of' => $today->addDay()->toDateString(), 'reach' => 4000])
+        ->assertHasActionErrors(['as_of']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ListPublications::class)
+        ->callAction(TestAction::make('recordFigures')->table($post), ['as_of' => $today->subDays(5)->toDateString(), 'reach' => 4000])
+        ->assertNotified('Not saved');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListPublications::class)
+        ->callAction(TestAction::make('recordFigures')->table($post), ['as_of' => $today->toDateString(), 'reach' => 4000, 'likes' => 180, 'comments' => 12, 'note' => 'LinkedIn analytics'])
+        ->assertNotified('Figures recorded');
+
+    Livewire::actingAs($this->manager)
+        ->test(ListPublications::class)
+        ->assertTableColumnStateSet('latestInsight.reach', 4000, $post)
+        ->assertTableColumnStateSet('engagement', 192, $post)
+        ->assertSee('Entered from LinkedIn insights · '.$today->format('j M'))
+        ->mountAction(TestAction::make('figures')->table($post))
+        ->assertMountedActionModalSee(['Entered from LinkedIn insights', $this->manager->name, 'LinkedIn analytics', '4,000', '180']);
+
+    Livewire::actingAs($this->manager)
+        ->test(PublicationsRelationManager::class, ['ownerRecord' => $this->item, 'pageClass' => ViewContentItem::class])
+        ->assertTableColumnStateSet('latestInsight.reach', 4000, $post);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())
+        ->test(ListPublications::class)
+        ->assertActionHidden(TestAction::make('recordFigures')->table($post))
+        ->assertActionVisible(TestAction::make('figures')->table($post));
 });
 
 it('lists a content item\'s posts on it', function () {

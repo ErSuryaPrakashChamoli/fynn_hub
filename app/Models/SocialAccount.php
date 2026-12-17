@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A client's social profile that content is published to. Automatic
@@ -62,5 +63,23 @@ class SocialAccount extends Model
     public function publications(): HasMany
     {
         return $this->hasMany(Publication::class);
+    }
+
+    /**
+     * @return HasMany<SocialAccountInsight, $this>
+     */
+    public function insights(): HasMany
+    {
+        return $this->hasMany(SocialAccountInsight::class);
+    }
+
+    /**
+     * The newest follower count, whatever its source.
+     *
+     * @return HasOne<SocialAccountInsight, $this>
+     */
+    public function latestInsight(): HasOne
+    {
+        return $this->hasOne(SocialAccountInsight::class)->ofMany(['as_of' => 'max', 'id' => 'max']);
     }
 }

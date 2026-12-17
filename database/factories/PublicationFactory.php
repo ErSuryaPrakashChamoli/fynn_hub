@@ -8,6 +8,7 @@ use App\Enums\PublicationStatus;
 use App\Models\ContentItem;
 use App\Models\Publication;
 use App\Models\SocialAccount;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -34,5 +35,18 @@ class PublicationFactory extends Factory
             'payload' => ['text' => 'Rates from 8.35%', 'asset_ids' => [], 'link_url' => null],
             'idempotency_key' => (string) Str::uuid(),
         ];
+    }
+
+    /**
+     * Posted, by hand, at the given time (yesterday by default).
+     */
+    public function published(?DateTimeInterface $at = null): static
+    {
+        return $this->state(fn (): array => [
+            'status' => PublicationStatus::Published,
+            'scheduled_for' => $at ?? now()->subDay(),
+            'published_at' => $at ?? now()->subDay(),
+            'external_url' => 'https://www.instagram.com/p/'.Str::random(11).'/',
+        ]);
     }
 }

@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One post of approved content to one account. `payload` is exactly what
@@ -65,5 +67,23 @@ class Publication extends Model
     public function confirmedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'confirmed_by_user_id');
+    }
+
+    /**
+     * @return HasMany<PublicationInsight, $this>
+     */
+    public function insights(): HasMany
+    {
+        return $this->hasMany(PublicationInsight::class);
+    }
+
+    /**
+     * The newest figures, whatever their source.
+     *
+     * @return HasOne<PublicationInsight, $this>
+     */
+    public function latestInsight(): HasOne
+    {
+        return $this->hasOne(PublicationInsight::class)->ofMany(['as_of' => 'max', 'id' => 'max']);
     }
 }

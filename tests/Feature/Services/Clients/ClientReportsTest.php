@@ -3,6 +3,7 @@
 use App\Enums\AiOutcome;
 use App\Enums\ClientReportStatus;
 use App\Enums\DistributionStatus;
+use App\Enums\InsightSource;
 use App\Enums\LmsMilestone;
 use App\Enums\Plan;
 use App\Enums\PublicationStatus;
@@ -15,11 +16,13 @@ use App\Models\CreatorCollaboration;
 use App\Models\CreatorDeliverable;
 use App\Models\Lead;
 use App\Models\Publication;
+use App\Models\PublicationInsight;
 use App\Models\ReputationItem;
 use App\Models\ReputationSource;
 use App\Models\SeoKeyword;
 use App\Models\SeoProject;
 use App\Models\SeoRanking;
+use App\Models\SocialAccountInsight;
 use App\Models\User;
 use App\Models\Website;
 use App\Models\WebsiteEvent;
@@ -209,9 +212,14 @@ it('adds SEO, website, engagement, review and creator figures, matching those mo
     $event('2026-10-31 23:50', 'page_view', 'v3');
     $event('2026-12-01 00:05', 'page_view', 'v4');
 
-    Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-11-12 10:00', 'Asia/Kolkata')->utc(), 'metrics' => ['reactions' => 10, 'comments' => 3, 'shares' => 2]]);
+    $measuredPost = Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-11-12 10:00', 'Asia/Kolkata')->utc()]);
     Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-11-14 10:00', 'Asia/Kolkata')->utc()]);
-    Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-10-14 10:00', 'Asia/Kolkata')->utc(), 'metrics' => ['likes' => 99]]);
+    $octoberPost = Publication::factory()->create(['workspace_id' => $this->workspace->id, 'status' => PublicationStatus::Published, 'published_at' => CarbonImmutable::parse('2026-10-14 10:00', 'Asia/Kolkata')->utc()]);
+    $figures = ['reach' => null, 'views' => null, 'likes' => null, 'comments' => null, 'shares' => null, 'saves' => null];
+    PublicationInsight::factory()->create(['publication_id' => $measuredPost->id, 'as_of' => '2026-11-20', 'source' => InsightSource::Synced, ...$figures, 'reach' => 800, 'likes' => 10, 'comments' => 3, 'shares' => 2]);
+    PublicationInsight::factory()->create(['publication_id' => $measuredPost->id, 'as_of' => '2026-12-10', ...$figures, 'reach' => 950, 'likes' => 40]);
+    PublicationInsight::factory()->create(['publication_id' => $octoberPost->id, 'as_of' => '2026-10-20', ...$figures, 'likes' => 99]);
+    SocialAccountInsight::factory()->create(['social_account_id' => $measuredPost->social_account_id, 'as_of' => '2026-11-28', 'followers' => 5400]);
 
     $source = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id]);
     ReputationItem::factory()->create(['reputation_source_id' => $source->id, 'rating' => 5, 'sentiment' => Sentiment::Positive, 'published_at' => CarbonImmutable::parse('2026-11-03 10:00', 'Asia/Kolkata')->utc()]);
@@ -234,7 +242,7 @@ it('adds SEO, website, engagement, review and creator figures, matching those mo
     expect($current)->toMatchArray([
         'seo_keywords' => 3, 'seo_top_3' => 1, 'seo_top_10' => 2, 'seo_average_position' => 4.5,
         'website_visitors' => $website['visitors'], 'website_sessions' => $website['sessions'], 'website_page_views' => $website['page_views'], 'website_form_submissions' => $website['form_submissions'],
-        'engagements' => 15, 'posts_measured' => 1,
+        'engagements' => 15, 'posts_measured' => 1, 'social_reach' => 800, 'followers' => 5400, 'social_as_of' => '2026-11-28', 'social_sources' => ['synced', 'entered'],
         'reviews' => $reviews['reviews'], 'average_rating' => $reviews['average_rating'], 'negative_items' => $reviews['negative'], 'response_rate' => $reviews['response_rate'],
     ])
         ->and($website)->toBe(['visitors' => 2, 'sessions' => 2, 'page_views' => 2, 'form_submissions' => 1])
@@ -244,7 +252,7 @@ it('adds SEO, website, engagement, review and creator figures, matching those mo
             'leads' => $creators['leads'], 'qualified' => $creators['qualified'], 'cost' => $creators['cost'], 'cpql' => $creators['cpql'],
         ]])
         ->and($creators)->toMatchArray(['published' => 1, 'reach' => 12000, 'cost' => 30000.0])
-        ->and($previous)->toMatchArray(['seo_top_3' => 0, 'seo_top_10' => 0, 'seo_average_position' => 14.0, 'website_page_views' => 1, 'engagements' => 99, 'reviews' => 0])
+        ->and($previous)->toMatchArray(['seo_top_3' => 0, 'seo_top_10' => 0, 'seo_average_position' => 14.0, 'website_page_views' => 1, 'engagements' => 99, 'social_reach' => null, 'followers' => null, 'reviews' => 0])
         ->and($previous)->not->toHaveKey('creator_campaigns');
 
     $lines = collect(ClientReports::lines($report->fresh()->figures))->keyBy('label');
@@ -252,7 +260,13 @@ it('adds SEO, website, engagement, review and creator figures, matching those mo
     expect($lines['Keywords in the top 10 at month end'])->toMatchArray(['current' => '2', 'previous' => '0'])
         ->and($lines['Average rating'])->toMatchArray(['current' => '3.5', 'previous' => '—'])
         ->and($lines['Website form submissions'])->toMatchArray(['current' => '1', 'previous' => '0'])
-        ->and($lines['Festive reels: reach to date'])->toMatchArray(['current' => '12,000', 'previous' => '—']);
+        ->and($lines['Festive reels: reach to date'])->toMatchArray(['current' => '12,000', 'previous' => '—'])
+        ->and($lines['Reach of those posts (latest figures)'])->toMatchArray(['current' => '800', 'previous' => '—'])
+        ->and($lines['Followers at month end'])->toMatchArray(['current' => '5,400', 'previous' => '—'])
+        ->and($lines['Where the social figures come from'])->toMatchArray([
+            'current' => 'Read from the platforms and entered by the team from the platforms\' insights, latest 28 Nov 2026',
+            'previous' => 'Entered by the team from the platforms\' insights, latest 20 Oct 2026',
+        ]);
 });
 
 it('leaves the new modules out of a report the plan does not cover, and out of reports prepared before them', function () {

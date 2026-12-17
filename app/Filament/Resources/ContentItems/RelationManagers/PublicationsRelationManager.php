@@ -34,7 +34,7 @@ class PublicationsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('socialAccount'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['socialAccount', 'latestInsight']))
             ->defaultSort('scheduled_for', 'desc')
             ->columns(PublicationResource::columns(withContent: false))
             ->recordActions([

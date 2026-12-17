@@ -16,11 +16,14 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Platform\Entitlements;
 use App\Services\Social\SocialAccountManager;
+use App\Services\Social\SocialInsights;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -110,7 +113,7 @@ class SocialAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('workspace'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['workspace', 'latestInsight']))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')->searchable()->description(fn (SocialAccount $record): ?string => filled($record->handle) ? '@'.$record->handle : null),
@@ -118,6 +121,11 @@ class SocialAccountResource extends Resource
                 TextColumn::make('platform')->badge(),
                 TextColumn::make('publisher')->label('Posted')->badge(),
                 TextColumn::make('status')->badge()->description(fn (SocialAccount $record): ?string => $record->last_error),
+                TextColumn::make('latestInsight.followers')
+                    ->label('Followers')
+                    ->numeric()
+                    ->placeholder('—')
+                    ->description(fn (SocialAccount $record): ?string => $record->latestInsight === null ? null : ucfirst($record->latestInsight->source->describe($record->platform)).' · '.$record->latestInsight->as_of->format('j M')),
                 TextColumn::make('last_checked_at')->label('Checked')->since()->placeholder('—'),
             ])
             ->filters([
@@ -130,11 +138,60 @@ class SocialAccountResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 ActionGroup::make([
+                    self::insightsAction(),
+                    self::recordFollowersAction(),
                     self::checkAction(),
                     self::disableAction(),
                     self::enableAction(),
                 ]),
             ]);
+    }
+
+    /**
+     * The account over the last 30 days: followers, posts and their newest
+     * figures, and the best posts, each with its source and day.
+     */
+    public static function insightsAction(): Action
+    {
+        return Action::make('insights')
+            ->label('Insights')
+            ->icon(Heroicon::OutlinedPresentationChartLine)
+            ->color('gray')
+            ->authorize('view')
+            ->modalHeading(fn (SocialAccount $record): string => "{$record->name}: last 30 days")
+            ->modalContent(function (SocialAccount $record) {
+                $until = CarbonImmutable::now(TenantContext::timezone())->endOfDay();
+
+                return view('filament.social.account-insights', [
+                    'account' => $record,
+                    'summary' => app(SocialInsights::class)->accountSummary($record, $until->subDays(29)->startOfDay(), $until),
+                ]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
+    }
+
+    /**
+     * A follower count a member reads from the platform, for accounts the
+     * sync does not read.
+     */
+    public static function recordFollowersAction(): Action
+    {
+        return Action::make('recordFollowers')
+            ->label('Record followers')
+            ->icon(Heroicon::OutlinedUserGroup)
+            ->color('gray')
+            ->authorize('update')
+            ->fillForm(fn (): array => ['as_of' => CarbonImmutable::today(TenantContext::timezone())->toDateString()])
+            ->schema([
+                DatePicker::make('as_of')->label('As of')->required()->maxDate(fn (): string => CarbonImmutable::today(TenantContext::timezone())->toDateString()),
+                TextInput::make('followers')->numeric()->integer()->minValue(0)->required(),
+                TextInput::make('note')->maxLength(500),
+            ])
+            ->action(function (SocialAccount $record, array $data): void {
+                DomainRules::attempt(fn () => app(SocialInsights::class)->recordAccount($record, $data, self::user()));
+                Notification::make()->title('Followers recorded')->success()->send();
+            });
     }
 
     public static function checkAction(): Action
