@@ -66,7 +66,7 @@ function workflowNotifications(string $workflowName): Collection
     return DatabaseNotification::query()->orderBy('created_at')->get()->filter(fn (DatabaseNotification $notification): bool => str_starts_with((string) ($notification->data['title'] ?? ''), $workflowName.': '))->values();
 }
 
-function issuedInvoice(string $number, string $dueDate): Invoice
+function invoiceDueOn(string $number, string $dueDate): Invoice
 {
     $invoice = Invoice::factory()->create();
     $invoice->forceFill(['status' => InvoiceStatus::Issued, 'number' => $number, 'issue_date' => '2026-11-30', 'due_date' => $dueDate, 'total' => 1000, 'issued_at' => now()])->save();
@@ -157,9 +157,9 @@ it('starts a workflow for requests that pass their due date after it is switched
 
 it('starts a workflow for invoices from the day they are overdue, and stops it once paid', function () {
     $workflow = reminderWorkflow(WorkflowTrigger::InvoiceOverdue, 'Chase payment');
-    issuedInvoice('INV-1', '2026-12-13');
-    $dueYesterday = issuedInvoice('INV-2', '2026-12-14');
-    $dueTomorrow = issuedInvoice('INV-3', '2026-12-16');
+    invoiceDueOn('INV-1', '2026-12-13');
+    $dueYesterday = invoiceDueOn('INV-2', '2026-12-14');
+    $dueTomorrow = invoiceDueOn('INV-3', '2026-12-16');
     Invoice::factory()->create(['due_date' => '2026-12-14']);
 
     $this->artisan('fynnhub:workflows-run')->assertSuccessful();
@@ -179,7 +179,7 @@ it('notifies only members who may still see the work', function () {
     $workflow = reminderWorkflow(WorkflowTrigger::InvoiceOverdue, 'Chase payment');
     $this->manager->memberships()->sole()->update(['role' => UserRole::Operations]);
 
-    app(WorkflowEngine::class)->enroll(issuedInvoice('INV-9', '2026-12-14'), WorkflowTrigger::InvoiceOverdue);
+    app(WorkflowEngine::class)->enroll(invoiceDueOn('INV-9', '2026-12-14'), WorkflowTrigger::InvoiceOverdue);
 
     expect(DatabaseNotification::query()->count())->toBe(0)
         ->and(WorkflowRun::query()->sole()->history[1]['note'])->toBe('Nobody to notify: the chosen members can no longer see this invoice.');
@@ -187,10 +187,10 @@ it('notifies only members who may still see the work', function () {
 
 it('starts nothing and stops runs for work the plan no longer includes', function () {
     $workflow = reminderWorkflow(WorkflowTrigger::InvoiceOverdue, 'Chase payment');
-    [$run] = app(WorkflowEngine::class)->enroll(issuedInvoice('INV-4', '2026-12-14'), WorkflowTrigger::InvoiceOverdue);
+    [$run] = app(WorkflowEngine::class)->enroll(invoiceDueOn('INV-4', '2026-12-14'), WorkflowTrigger::InvoiceOverdue);
 
     $this->organization->update(['plan' => Plan::Business]);
-    issuedInvoice('INV-5', '2026-12-15');
+    invoiceDueOn('INV-5', '2026-12-15');
     $this->travel(2)->days();
     $this->artisan('fynnhub:workflows-run')->assertSuccessful();
 
@@ -201,7 +201,7 @@ it('starts nothing and stops runs for work the plan no longer includes', functio
 
 it('starts a workflow once for the same work, and only for its own kind', function () {
     $workflow = reminderWorkflow(WorkflowTrigger::InvoiceOverdue, 'Chase payment');
-    $invoice = issuedInvoice('INV-6', '2026-12-14');
+    $invoice = invoiceDueOn('INV-6', '2026-12-14');
     $engine = app(WorkflowEngine::class);
 
     expect($engine->enroll($invoice, WorkflowTrigger::InvoiceOverdue))->toHaveCount(1)
