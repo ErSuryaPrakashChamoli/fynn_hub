@@ -31,7 +31,9 @@ class UsersTable
                 TextColumn::make('email')->searchable()->sortable(),
                 TextColumn::make('membership_role')
                     ->label('Role')
-                    ->formatStateUsing(fn (?string $state): string => UserRole::tryFrom((string) $state)?->getLabel() ?? '-')
+                    ->formatStateUsing(fn (?string $state, User $record): string => $state === UserRole::Custom->value
+                        ? ($record->getAttribute('membership_custom_role') ?? UserRole::Custom->getLabel())
+                        : (UserRole::tryFrom((string) $state)?->getLabel() ?? '-'))
                     ->badge()
                     ->sortable(),
                 IconColumn::make('membership_active')->label('Active')->boolean(),

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Support\DomainRules;
+use App\Filament\Support\RoleChoices;
 use App\Models\User;
 use App\Services\Platform\MembershipManager;
 use App\Support\Tenancy\TenantContext;
@@ -35,6 +36,7 @@ class CreateUser extends CreateRecord
             array_map(intval(...), (array) ($data['workspaces'] ?? [])),
             (bool) ($data['is_active'] ?? true),
             $actor,
+            RoleChoices::chosenCustomRole($data),
         ));
     }
 }

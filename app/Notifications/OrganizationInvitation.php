@@ -35,7 +35,7 @@ class OrganizationInvitation extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject('You are invited to '.$this->organizationName.' on '.config('app.name'))
             ->greeting('Hello,')
-            ->line(($this->inviterName ?? 'An administrator').' invited you to join '.$this->organizationName.' as '.$this->invitation->role->getLabel().'.')
+            ->line(($this->inviterName ?? 'An administrator').' invited you to join '.$this->organizationName.' as '.$this->invitation->roleLabel().'.')
             ->action('Accept the invitation', $this->acceptUrl)
             ->line('This link expires on '.$this->invitation->expires_at->toDayDateTimeString().'. If you were not expecting it, ignore this email.');
     }

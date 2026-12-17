@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Concerns\RecordsAuditTrail;
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Support\Tenancy\OrganizationScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -18,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * must be readable to list the organizations they can switch to. Every
  * query that serves a tenant screen filters by organization explicitly.
  */
-#[Fillable(['organization_id', 'user_id', 'role', 'workspace_access', 'is_active', 'invited_by', 'joined_at', 'hourly_cost', 'weekly_capacity_hours'])]
+#[Fillable(['organization_id', 'user_id', 'role', 'custom_role_id', 'workspace_access', 'is_active', 'invited_by', 'joined_at', 'hourly_cost', 'weekly_capacity_hours'])]
 class Membership extends Pivot
 {
     use RecordsAuditTrail;
@@ -40,6 +42,27 @@ class Membership extends Pivot
             'hourly_cost' => 'decimal:2',
             'weekly_capacity_hours' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Whether this membership's role allows the permission: the built-in
+     * role's list, or for the custom role the organization's own role.
+     */
+    public function grants(Permission $permission): bool
+    {
+        if ($this->role === UserRole::Custom) {
+            return $this->customRole?->grants($permission) === true;
+        }
+
+        return $this->role?->grants($permission) === true;
+    }
+
+    /**
+     * The role's name as members see it: the custom role's own name.
+     */
+    public function roleLabel(): string
+    {
+        return $this->role === UserRole::Custom ? ($this->customRole?->name ?? 'Custom role') : ($this->role?->getLabel() ?? '-');
     }
 
     public function isRestrictedToWorkspaces(): bool
@@ -68,6 +91,17 @@ class Membership extends Pivot
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Read whatever organization is current: the role always belongs to the
+     * membership's own organization (MembershipManager checks it on write).
+     *
+     * @return BelongsTo<CustomRole, $this>
+     */
+    public function customRole(): BelongsTo
+    {
+        return $this->belongsTo(CustomRole::class)->withoutGlobalScope(OrganizationScope::class);
     }
 
     /**

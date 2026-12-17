@@ -10,7 +10,8 @@ use App\Support\Tenancy\TenantContext;
 
 /**
  * Options for "assign to" and "account manager" fields: the active members
- * of the current organization whose role grants a permission.
+ * of the current organization whose role (built-in or their own) grants a
+ * permission.
  */
 class TeamMembers
 {
@@ -24,9 +25,10 @@ class TeamMembers
         return Membership::query()
             ->where('organization_id', TenantContext::id())
             ->where('is_active', true)
-            ->whereIn('role', $roles)
-            ->with('user')
+            ->whereIn('role', [...$roles, UserRole::Custom])
+            ->with(['user', 'customRole'])
             ->get()
+            ->filter(fn (Membership $membership): bool => $membership->grants($permission))
             ->map(fn (Membership $membership): ?User => $membership->user)
             ->filter(fn (?User $user): bool => $user !== null && $user->is_active !== false)
             ->sortBy('name')

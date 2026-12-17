@@ -10,7 +10,8 @@ use Filament\Support\Contracts\HasLabel;
  * change the organization's plan-level settings or other owners. `Client` is
  * an agency's client user, always limited to its own workspaces, who sees
  * the client portal. `AccountManager` runs an agency's client relationships
- * and sales pipeline. `Employee`
+ * and sales pipeline. `Custom` takes its permissions from one of the
+ * organization's own roles (`memberships.custom_role_id`). `Employee`
  * is a membership with no access. Platform administration is separate
  * (`users.is_platform_admin`).
  */
@@ -24,6 +25,7 @@ enum UserRole: string implements HasLabel
     case Analyst = 'analyst';
     case Auditor = 'auditor';
     case Client = 'client';
+    case Custom = 'custom';
     case Employee = 'employee';
 
     public function getLabel(): string
@@ -37,6 +39,7 @@ enum UserRole: string implements HasLabel
             self::Analyst => 'Analyst',
             self::Auditor => 'Auditor',
             self::Client => 'Client user',
+            self::Custom => 'Custom role',
             self::Employee => 'No access',
         };
     }
@@ -149,7 +152,7 @@ enum UserRole: string implements HasLabel
                 Permission::ExportReports,
                 Permission::UseClientPortal,
             ],
-            self::Employee => [],
+            self::Custom, self::Employee => [],
         };
     }
 

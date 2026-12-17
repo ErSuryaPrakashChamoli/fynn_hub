@@ -7,6 +7,7 @@ use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Support\DomainRules;
+use App\Filament\Support\RoleChoices;
 use App\Models\User;
 use App\Services\Platform\MembershipManager;
 use App\Support\Tenancy\TenantContext;
@@ -41,6 +42,7 @@ class EditUser extends EditRecord
         return [
             ...$data,
             'role' => $membership?->role,
+            'custom_role_id' => $membership?->custom_role_id,
             'is_active' => $membership?->is_active ?? false,
             'workspace_access' => $membership?->workspace_access ?? WorkspaceAccess::All,
             'workspaces' => $membership?->workspaces()->pluck('workspaces.id')->all() ?? [],
@@ -74,6 +76,7 @@ class EditUser extends EditRecord
             $isSelf ? $membership->workspaces()->pluck('workspaces.id')->map(intval(...))->all() : array_map(intval(...), (array) ($data['workspaces'] ?? [])),
             $isSelf ? $membership->is_active : (bool) ($data['is_active'] ?? false),
             $actor,
+            $isSelf ? $membership->customRole : RoleChoices::chosenCustomRole($data),
         ));
 
         $record->forgetResolvedMemberships();

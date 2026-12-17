@@ -9,6 +9,7 @@ use App\Filament\Resources\Users\Pages\ViewUser;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Schemas\UserInfolist;
 use App\Filament\Resources\Users\Tables\UsersTable;
+use App\Models\CustomRole;
 use App\Models\Membership;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
@@ -59,6 +60,12 @@ class UserResource extends Resource
             ->addSelect([
                 'users.*',
                 'membership_role' => $membership('role'),
+                'membership_custom_role' => CustomRole::query()
+                    ->select('custom_roles.name')
+                    ->join('memberships', 'memberships.custom_role_id', '=', 'custom_roles.id')
+                    ->whereColumn('memberships.user_id', 'users.id')
+                    ->where('memberships.organization_id', $organizationId)
+                    ->limit(1),
                 'membership_active' => $membership('is_active'),
             ]);
     }

@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
-use App\Enums\UserRole;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Filament\Infolists\Components\IconEntry;
@@ -21,7 +20,7 @@ class UserInfolist
                         TextEntry::make('name'),
                         TextEntry::make('email'),
                         TextEntry::make('role')
-                            ->state(fn (User $record): ?UserRole => $record->memberships()->where('organization_id', TenantContext::id())->first()?->role)
+                            ->state(fn (User $record): ?string => $record->memberships()->where('organization_id', TenantContext::id())->first()?->roleLabel())
                             ->badge(),
                         IconEntry::make('membership_active')
                             ->label('Active member')

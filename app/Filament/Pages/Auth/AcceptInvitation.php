@@ -234,6 +234,6 @@ class AcceptInvitation extends SimplePage
             return null;
         }
 
-        return ($invitation->inviter?->name ?? 'An administrator').' invited you as '.$invitation->role->getLabel().'.';
+        return ($invitation->inviter?->name ?? 'An administrator').' invited you as '.$invitation->roleLabel().'.';
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\Invitations\InvitationResource;
 use App\Filament\Support\DomainRules;
+use App\Filament\Support\RoleChoices;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Services\Platform\MembershipManager;
@@ -38,6 +39,7 @@ class ManageInvitations extends ManageRecords
                         $data['workspace_access'] instanceof WorkspaceAccess ? $data['workspace_access'] : WorkspaceAccess::from($data['workspace_access']),
                         array_map(intval(...), (array) ($data['workspaces'] ?? [])),
                         $actor,
+                        RoleChoices::chosenCustomRole($data),
                     ));
 
                     return $invitation;

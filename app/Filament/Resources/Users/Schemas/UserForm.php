@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Users\Schemas;
 
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Filament\Support\RoleChoices;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Support\Tenancy\TenantContext;
@@ -49,9 +50,12 @@ class UserForm
                     ->description('Members cannot change their own role, access or status.')
                     ->schema([
                         Select::make('role')
-                            ->options(UserRole::class)
+                            ->options(fn (): array => RoleChoices::roleOptions())
                             ->required()
-                            ->default(UserRole::Analyst)
+                            ->default(UserRole::Analyst->value)
+                            ->live()
+                            ->disabled(fn (?User $record): bool => self::isCurrentUser($record)),
+                        RoleChoices::customRoleField()
                             ->disabled(fn (?User $record): bool => self::isCurrentUser($record)),
                         Toggle::make('is_active')
                             ->label('Active member')

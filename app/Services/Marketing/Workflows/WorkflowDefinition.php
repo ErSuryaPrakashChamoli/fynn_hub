@@ -110,10 +110,10 @@ class WorkflowDefinition
         return Membership::query()
             ->where('organization_id', TenantContext::id())
             ->where('is_active', true)
-            ->with(['user', 'workspaces'])
+            ->with(['user', 'workspaces', 'customRole'])
             ->get()
             ->filter(fn (Membership $membership): bool => $membership->user?->is_active !== false
-                && $membership->role?->grants(Permission::ViewLeads) === true
+                && $membership->grants(Permission::ViewLeads)
                 && ($membership->visibleWorkspaceIds() === null || in_array($workspaceId, $membership->visibleWorkspaceIds(), true)))
             ->map(fn (Membership $membership): ?User => $membership->user)
             ->filter()

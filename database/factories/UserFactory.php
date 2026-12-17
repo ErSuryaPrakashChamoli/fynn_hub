@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Models\CustomRole;
 use App\Models\Membership;
 use App\Models\Organization;
 use App\Models\User;
@@ -69,6 +70,26 @@ class UserFactory extends Factory
                 'organization_id' => $organization->getKey(),
                 'user_id' => $user->getKey(),
                 'role' => $role,
+                'workspace_access' => $access,
+                'is_active' => true,
+                'joined_at' => now(),
+            ]);
+
+            $user->forgetResolvedMemberships();
+        });
+    }
+
+    /**
+     * Give the user one of the organization's own roles.
+     */
+    public function customRole(CustomRole $customRole, WorkspaceAccess $access = WorkspaceAccess::All): static
+    {
+        return $this->afterCreating(function (User $user) use ($customRole, $access): void {
+            Membership::query()->create([
+                'organization_id' => $customRole->organization_id,
+                'user_id' => $user->getKey(),
+                'role' => UserRole::Custom,
+                'custom_role_id' => $customRole->getKey(),
                 'workspace_access' => $access,
                 'is_active' => true,
                 'joined_at' => now(),

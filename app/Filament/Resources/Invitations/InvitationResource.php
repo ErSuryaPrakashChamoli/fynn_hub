@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Invitations;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\Invitations\Pages\ManageInvitations;
+use App\Filament\Support\RoleChoices;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Models\Workspace;
@@ -45,9 +46,11 @@ class InvitationResource extends Resource
             ->components([
                 TextInput::make('email')->email()->required()->maxLength(255),
                 Select::make('role')
-                    ->options(UserRole::class)
-                    ->default(UserRole::Analyst)
-                    ->required(),
+                    ->options(fn (): array => RoleChoices::roleOptions())
+                    ->default(UserRole::Analyst->value)
+                    ->required()
+                    ->live(),
+                RoleChoices::customRoleField(),
                 Select::make('workspace_access')
                     ->options(WorkspaceAccess::class)
                     ->default(WorkspaceAccess::All)
@@ -66,11 +69,13 @@ class InvitationResource extends Resource
     {
         return $table
             ->recordTitleAttribute('email')
-            ->modifyQueryUsing(fn ($query) => $query->with('inviter'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['inviter', 'customRole']))
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('email')->searchable(),
-                TextColumn::make('role')->badge(),
+                TextColumn::make('role')
+                    ->state(fn (Invitation $record): string => $record->roleLabel())
+                    ->badge(),
                 TextColumn::make('status')
                     ->state(fn (Invitation $record): string => $record->statusLabel())
                     ->badge()

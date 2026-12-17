@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToOrganization;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Support\Tenancy\OrganizationScope;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * An emailed invitation to join an organization with a given role. Only the
  * SHA-256 hash of its token is stored.
  */
-#[Fillable(['organization_id', 'email', 'role', 'workspace_access', 'workspace_ids', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'])]
+#[Fillable(['organization_id', 'email', 'role', 'custom_role_id', 'workspace_access', 'workspace_ids', 'token_hash', 'invited_by', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'])]
 #[Hidden(['token_hash'])]
 class Invitation extends Model
 {
@@ -53,6 +54,22 @@ class Invitation extends Model
             $this->expires_at->isPast() => 'Expired',
             default => 'Pending',
         };
+    }
+
+    /**
+     * The role offered, by its name for an organization's own role.
+     */
+    public function roleLabel(): string
+    {
+        return $this->role === UserRole::Custom ? ($this->customRole?->name ?? 'Custom role') : $this->role->getLabel();
+    }
+
+    /**
+     * @return BelongsTo<CustomRole, $this>
+     */
+    public function customRole(): BelongsTo
+    {
+        return $this->belongsTo(CustomRole::class)->withoutGlobalScope(OrganizationScope::class);
     }
 
     /**

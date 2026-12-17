@@ -20,6 +20,6 @@ class OrganizationPolicy
     public function update(User $user, Organization $organization): bool
     {
         return $user->is_active !== false
-            && $user->membershipIn($organization)?->role?->grants(Permission::ManageOrganization) === true;
+            && $user->membershipIn($organization)?->grants(Permission::ManageOrganization) === true;
     }
 }

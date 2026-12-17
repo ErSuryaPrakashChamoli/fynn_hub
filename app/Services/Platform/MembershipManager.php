@@ -5,6 +5,7 @@ namespace App\Services\Platform;
 use App\Enums\Feature;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
+use App\Models\CustomRole;
 use App\Models\Invitation;
 use App\Models\Membership;
 use App\Models\Organization;
@@ -34,11 +35,12 @@ class MembershipManager
      * @param  list<int>  $workspaceIds
      * @return array{0: Invitation, 1: string}
      */
-    public function invite(Organization $organization, string $email, UserRole $role, WorkspaceAccess $access, array $workspaceIds, User $inviter): array
+    public function invite(Organization $organization, string $email, UserRole $role, WorkspaceAccess $access, array $workspaceIds, User $inviter, ?CustomRole $customRole = null): array
     {
         $email = Str::lower(trim($email));
 
         $this->assertCanGrant($organization, $role, $inviter);
+        $this->assertCustomRole($organization, $role, $customRole);
         $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
         $existingUser = User::query()->where('email', $email)->first();
@@ -47,7 +49,7 @@ class MembershipManager
             throw ValidationException::withMessages(['email' => 'This person is already a member of the organization.']);
         }
 
-        [$invitation, $token] = DB::transaction(function () use ($organization, $email, $role, $access, $workspaceIds, $inviter): array {
+        [$invitation, $token] = DB::transaction(function () use ($organization, $email, $role, $customRole, $access, $workspaceIds, $inviter): array {
             $this->lockOrganization($organization->getKey());
             $this->assertStillMayGrant($organization, $role, $inviter);
 
@@ -68,6 +70,7 @@ class MembershipManager
                 'organization_id' => $organization->getKey(),
                 'email' => $email,
                 'role' => $role,
+                'custom_role_id' => $customRole?->getKey(),
                 'workspace_access' => $access,
                 'workspace_ids' => $access === WorkspaceAccess::Selected ? array_values(array_map(intval(...), $workspaceIds)) : null,
                 'token_hash' => Invitation::hashToken($token),
@@ -75,7 +78,7 @@ class MembershipManager
                 'expires_at' => now()->addDays((int) config('fynnhub.invitations.expire_after_days')),
             ]);
 
-            $this->audit->log('member.invited', "Invited {$email} as {$role->getLabel()}", $invitation, ['organization_id' => $organization->getKey()], $inviter);
+            $this->audit->log('member.invited', "Invited {$email} as {$invitation->roleLabel()}", $invitation, ['organization_id' => $organization->getKey()], $inviter);
 
             return [$invitation, $token];
         });
@@ -124,6 +127,7 @@ class MembershipManager
                 ['organization_id' => $locked->organization_id, 'user_id' => $user->getKey()],
                 [
                     'role' => $locked->role,
+                    'custom_role_id' => $locked->custom_role_id,
                     'workspace_access' => $locked->workspace_access,
                     'is_active' => true,
                     'invited_by' => $locked->invited_by,
@@ -136,7 +140,7 @@ class MembershipManager
             $locked->forceFill(['accepted_at' => now(), 'accepted_by' => $user->getKey()])->save();
             $user->forgetResolvedMemberships();
 
-            $this->audit->log('member.joined', "{$user->email} accepted an invitation as {$locked->role->getLabel()}", $membership, ['organization_id' => $locked->organization_id], $user);
+            $this->audit->log('member.joined', "{$user->email} accepted an invitation as {$locked->roleLabel()}", $membership, ['organization_id' => $locked->organization_id], $user);
 
             return $membership;
         });
@@ -150,7 +154,7 @@ class MembershipManager
      * @param  array{name: string, email: string, password: string}  $identity
      * @param  list<int>  $workspaceIds
      */
-    public function createMember(Organization $organization, array $identity, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor): User
+    public function createMember(Organization $organization, array $identity, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor, ?CustomRole $customRole = null): User
     {
         $email = Str::lower(trim($identity['email']));
 
@@ -159,9 +163,10 @@ class MembershipManager
         }
 
         $this->assertCanGrant($organization, $role, $actor);
+        $this->assertCustomRole($organization, $role, $customRole);
         $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
-        return DB::transaction(function () use ($organization, $identity, $email, $role, $access, $workspaceIds, $isActive, $actor): User {
+        return DB::transaction(function () use ($organization, $identity, $email, $role, $customRole, $access, $workspaceIds, $isActive, $actor): User {
             $this->lockOrganization($organization->getKey());
             $this->assertStillMayGrant($organization, $role, $actor);
 
@@ -180,6 +185,7 @@ class MembershipManager
                 'organization_id' => $organization->getKey(),
                 'user_id' => $user->getKey(),
                 'role' => $role,
+                'custom_role_id' => $customRole?->getKey(),
                 'workspace_access' => $access,
                 'is_active' => $isActive,
                 'invited_by' => $actor->getKey(),
@@ -205,11 +211,12 @@ class MembershipManager
      *
      * @param  list<int>  $workspaceIds
      */
-    public function update(Membership $membership, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor): Membership
+    public function update(Membership $membership, UserRole $role, WorkspaceAccess $access, array $workspaceIds, bool $isActive, User $actor, ?CustomRole $customRole = null): Membership
     {
         $organization = $membership->organization;
+        $roleChanges = $role !== $membership->role || $customRole?->getKey() !== $membership->custom_role_id;
 
-        if ($membership->user_id === $actor->getKey() && ($role !== $membership->role || ! $isActive || $access !== $membership->workspace_access)) {
+        if ($membership->user_id === $actor->getKey() && ($roleChanges || ! $isActive || $access !== $membership->workspace_access)) {
             throw ValidationException::withMessages(['role' => 'You cannot change your own role, access or status.']);
         }
 
@@ -217,9 +224,11 @@ class MembershipManager
             $this->assertCanGrant($organization, $role, $actor);
         }
 
+        $this->assertCustomRole($organization, $role, $customRole);
+
         $this->assertWorkspaces($organization, $role, $access, $workspaceIds);
 
-        DB::transaction(function () use ($organization, $membership, $role, $access, $workspaceIds, $isActive, $actor): void {
+        DB::transaction(function () use ($organization, $membership, $role, $customRole, $access, $workspaceIds, $isActive, $actor): void {
             $this->lockOrganization($organization->getKey());
             $current = Membership::query()->whereKey($membership->getKey())->firstOrFail();
 
@@ -239,7 +248,7 @@ class MembershipManager
                 throw ValidationException::withMessages(['is_active' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
             }
 
-            $membership->forceFill(['role' => $role, 'workspace_access' => $access, 'is_active' => $isActive])->save();
+            $membership->forceFill(['role' => $role, 'custom_role_id' => $customRole?->getKey(), 'workspace_access' => $access, 'is_active' => $isActive])->save();
             $membership->workspaces()->sync($access === WorkspaceAccess::Selected ? $workspaceIds : []);
         });
 
@@ -286,6 +295,29 @@ class MembershipManager
 
         if ($role === UserRole::Client && ! $this->entitlements->allows(Feature::ClientPortal, $organization)) {
             throw ValidationException::withMessages(['role' => 'Client users are not included in your plan.']);
+        }
+    }
+
+    /**
+     * The custom role goes with the `custom` role and nothing else, and must
+     * be one of this organization's own roles on a plan that has them.
+     */
+    private function assertCustomRole(Organization $organization, UserRole $role, ?CustomRole $customRole): void
+    {
+        if ($role !== UserRole::Custom) {
+            if ($customRole !== null) {
+                throw ValidationException::withMessages(['custom_role_id' => 'Only the custom role takes one of your roles.']);
+            }
+
+            return;
+        }
+
+        if ($customRole === null || $customRole->organization_id !== $organization->getKey()) {
+            throw ValidationException::withMessages(['custom_role_id' => 'Choose one of your roles.']);
+        }
+
+        if (! $this->entitlements->allows(Feature::CustomRoles, $organization)) {
+            throw ValidationException::withMessages(['custom_role_id' => 'Custom roles are not included in your plan.']);
         }
     }
 

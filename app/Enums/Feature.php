@@ -30,6 +30,7 @@ enum Feature: string implements HasLabel
     case CreatorCampaigns = 'creator_campaigns';
     case Reputation = 'reputation';
     case AiDrafting = 'ai_drafting';
+    case CustomRoles = 'custom_roles';
 
     public function getLabel(): string
     {
@@ -54,6 +55,7 @@ enum Feature: string implements HasLabel
             self::CreatorCampaigns => 'Creator (influencer) campaigns',
             self::Reputation => 'Reviews and mentions',
             self::AiDrafting => 'AI drafting (approved by a member)',
+            self::CustomRoles => 'Custom roles',
         };
     }
 }

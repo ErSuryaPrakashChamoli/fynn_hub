@@ -169,7 +169,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function hasPermission(Permission $permission): bool
     {
-        return $this->is_active !== false && $this->currentRole()?->grants($permission) === true;
+        return $this->is_active !== false && $this->currentMembership()?->grants($permission) === true;
     }
 
     public function isPlatformAdmin(): bool
