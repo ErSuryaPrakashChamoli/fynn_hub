@@ -6,7 +6,8 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * Where people review or mention a client: review sites and app stores,
- * and social or news sites where they talk about it.
+ * social or news sites where they talk about it, and listening tools that
+ * collect mentions of tracked terms from many sites.
  */
 enum ReputationPlatform: string implements HasLabel
 {
@@ -22,6 +23,7 @@ enum ReputationPlatform: string implements HasLabel
     case LinkedIn = 'linkedin';
     case News = 'news';
     case Forum = 'forum';
+    case Listening = 'listening';
     case Other = 'other';
 
     public function getLabel(): string
@@ -39,6 +41,7 @@ enum ReputationPlatform: string implements HasLabel
             self::LinkedIn => 'LinkedIn',
             self::News => 'News site',
             self::Forum => 'Forum or community',
+            self::Listening => 'Social listening tool',
             self::Other => 'Other',
         };
     }

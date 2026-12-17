@@ -16,6 +16,7 @@ use App\Services\Distribution\SecureRandomSource;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\TenantLmsClient;
 use App\Services\Marketing\Sms\SmsGateway;
+use App\Services\Reputation\ListeningProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -49,6 +50,12 @@ class AppServiceProvider extends ServiceProvider
 
         if (is_string($smsGateway) && is_subclass_of($smsGateway, SmsGateway::class)) {
             $this->app->bind(SmsGateway::class, $smsGateway);
+        }
+
+        $listeningProvider = config('fynnhub.listening.providers.'.config('fynnhub.listening.provider'));
+
+        if (is_string($listeningProvider) && is_subclass_of($listeningProvider, ListeningProvider::class)) {
+            $this->app->bind(ListeningProvider::class, $listeningProvider);
         }
     }
 

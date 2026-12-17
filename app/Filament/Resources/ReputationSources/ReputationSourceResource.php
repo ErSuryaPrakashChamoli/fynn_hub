@@ -39,6 +39,8 @@ use UnitEnum;
 /**
  * Where each client is reviewed or mentioned. Reviews come in by hand or
  * from the platform's export; FynnHub does not read the platforms itself.
+ * A listening source takes a listening tool's export, and the mentions the
+ * listening provider finds once one is chosen.
  */
 class ReputationSourceResource extends Resource
 {
@@ -133,7 +135,7 @@ class ReputationSourceResource extends Resource
             ->icon(Heroicon::OutlinedArrowUpTray)
             ->authorize('update')
             ->visible(fn (ReputationSource $record): bool => $record->is_active)
-            ->modalDescription('A CSV or Excel export of reviews or mentions: a text column ("Review", "Comment") or a rating column ("Rating", "Stars"); the reviewer, date, link and review ID when present. Rows already imported are skipped.')
+            ->modalDescription('A CSV or Excel export of reviews or mentions: a text column ("Review", "Comment") or a rating column ("Rating", "Stars"); the reviewer, date, link and review ID when present, and, from a listening tool, where each mention was posted ("Source", "Platform"). Mentions are matched to the client\'s tracked hashtags, handles and competitors. Rows already imported are skipped.')
             ->schema([
                 FileUpload::make('file')
                     ->label('Export file')

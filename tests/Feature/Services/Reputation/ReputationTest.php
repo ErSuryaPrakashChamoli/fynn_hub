@@ -266,5 +266,7 @@ it('sums up ratings, open and overdue items, and how fast they were answered', f
         'responded' => 2,
         'response_rate' => 66.7,
         'median_response_hours' => 3.0,
+        'competitor_mentions' => 0,
+        'share_of_voice' => null,
     ]);
 });

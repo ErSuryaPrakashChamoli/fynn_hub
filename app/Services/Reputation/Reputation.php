@@ -28,18 +28,19 @@ use Illuminate\Validation\ValidationException;
  * response is due within the configured hours (sooner for negative ones);
  * positive and neutral mentions need none. Replies are drafted, approved by
  * a member who may approve content, then posted on the platform by hand
- * and recorded here.
+ * and recorded here. Items are matched to the client's tracked terms as
+ * they arrive; a mention naming only competitors' terms needs no response.
  */
 class Reputation
 {
-    public function __construct(private SentimentEstimator $estimator, private AuditLogger $audit, private AiAssistant $ai, private WorkflowSubjects $workflows) {}
+    public function __construct(private SentimentEstimator $estimator, private AuditLogger $audit, private AiAssistant $ai, private WorkflowSubjects $workflows, private Listening $listening) {}
 
     /**
      * Record a review or mention. Returns null when the same item was
      * already recorded from this source (same ID, or the same author, day
-     * and text).
+     * and text). `channel` is where a listening tool found a mention.
      *
-     * @param  array{kind?: ReputationKind|string|null, external_id?: ?string, author_name?: ?string, rating?: mixed, title?: ?string, body?: ?string, url?: ?string, published_at?: mixed}  $data
+     * @param  array{kind?: ReputationKind|string|null, external_id?: ?string, author_name?: ?string, rating?: mixed, title?: ?string, body?: ?string, url?: ?string, channel?: ?string, published_at?: mixed}  $data
      */
     public function record(ReputationSource $source, array $data, ?User $actor = null): ?ReputationItem
     {
@@ -71,6 +72,9 @@ class Reputation
             : [$this->estimator->estimate(trim(($data['title'] ?? '').' '.$body))['sentiment'], ReputationItem::SentimentFromWords];
         $externalId = filled($data['external_id'] ?? null) ? mb_substr(trim((string) $data['external_id']), 0, 191) : null;
         $author = filled($data['author_name'] ?? null) ? mb_substr(trim((string) $data['author_name']), 0, 150) : null;
+        $title = filled($data['title'] ?? null) ? mb_substr(trim((string) $data['title']), 0, 200) : null;
+        $terms = $this->listening->matching($source->workspace_id, trim($title.' '.$body));
+        $competitor = $kind === ReputationKind::Mention ? Listening::competitorOf($terms) : null;
         $fingerprint = hash('sha256', $externalId !== null
             ? 'id|'.$externalId
             : 'text|'.mb_strtolower((string) $author).'|'.$publishedAt->toDateString().'|'.mb_strtolower((string) preg_replace('/\s+/', ' ', $body)));
@@ -80,7 +84,7 @@ class Reputation
         }
 
         try {
-            $item = DB::transaction(fn (): ReputationItem => $source->items()->create([
+            $item = DB::transaction(fn (): ReputationItem => tap($source->items()->create([
                 'organization_id' => $source->organization_id,
                 'workspace_id' => $source->workspace_id,
                 'kind' => $kind,
@@ -88,20 +92,22 @@ class Reputation
                 'fingerprint' => $fingerprint,
                 'author_name' => $author,
                 'rating' => $rating,
-                'title' => filled($data['title'] ?? null) ? mb_substr(trim((string) $data['title']), 0, 200) : null,
+                'title' => $title,
                 'body' => $body,
                 'url' => $url,
+                'channel' => filled($data['channel'] ?? null) ? mb_substr(trim((string) $data['channel']), 0, 100) : null,
+                'competitor' => $competitor,
                 'published_at' => $publishedAt,
                 'sentiment' => $sentiment,
                 'sentiment_source' => $sentimentSource,
-                ...$this->responseNeeded($kind, $sentiment),
+                ...$this->responseNeeded($kind, $sentiment, competitor: $competitor),
                 'created_by_user_id' => $actor?->getKey(),
-            ]));
+            ]), fn (ReputationItem $item) => $this->listening->attach($item, $terms)));
         } catch (UniqueConstraintViolationException) {
             return null;
         }
 
-        $this->audit->log('reputation.recorded', "Recorded a {$sentiment->value} {$kind->value} from {$source->name}", $item, ['rating' => $rating], $actor);
+        $this->audit->log('reputation.recorded', "Recorded a {$sentiment->value} {$kind->value} from {$source->name}".($competitor === null ? '' : " about {$competitor}"), $item, ['rating' => $rating], $actor);
 
         if ($kind === ReputationKind::Review) {
             $this->workflows->fire($item, WorkflowTrigger::ReviewReceived, $sentiment->value);
@@ -290,13 +296,17 @@ class Reputation
     }
 
     /**
-     * Status and due time for a new item: mentions that are not negative
-     * need no response.
+     * Status and due time for a new item: mentions of a competitor, and
+     * mentions that are not negative, need no response.
      *
      * @return array{status: ReputationStatus, response_due_at: ?CarbonImmutable, closed_reason: ?string}
      */
-    private function responseNeeded(ReputationKind $kind, Sentiment $sentiment, ?CarbonImmutable $from = null): array
+    private function responseNeeded(ReputationKind $kind, Sentiment $sentiment, ?CarbonImmutable $from = null, ?string $competitor = null): array
     {
+        if ($competitor !== null) {
+            return ['status' => ReputationStatus::NotNeeded, 'response_due_at' => null, 'closed_reason' => mb_substr("A mention of a competitor ({$competitor}).", 0, 500)];
+        }
+
         if ($kind === ReputationKind::Mention && $sentiment !== Sentiment::Negative) {
             return ['status' => ReputationStatus::NotNeeded, 'response_due_at' => null, 'closed_reason' => 'A mention that is not negative.'];
         }

@@ -29,6 +29,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | PageSpeed Insights (Core Web Vitals) | Yes | Yes (documented result shape; a recorded refusal without a key) | No sandbox exists | No | O-12 |
 | Google Business Profile | No | — | — | No | O-13 |
 | SEO data provider | No (imports work) | — | — | No | O-11 |
+| Social listening provider (hashtags, handles, competitors) | Tracked terms, matching, imports of any listening tool's export, the `ListeningProvider` contract and hourly fetching; no provider adapter yet | Yes (a test provider) | — | No | O-11 |
 | Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
 | Email bounces and complaints | Imports of any provider's export; no provider webhook yet | Yes (imports) | — | No | O-05 (webhook) |
 | WhatsApp Business | Templates only | — | — | No | O-09; M3-11 |
@@ -96,6 +97,13 @@ confirmed when the account is opened. Owner items (O-xx) are in
 - **Missing in code:** the chosen SMS provider's `SmsGateway` adapter and its delivery reports (O-10); the WhatsApp driver and webhook (M3-11).
 - **Live verification (SMS):** send one promotional and one service SMS to a test number through the provider with a registered template, and record the date, provider and delivery report here.
 - **Needed:** O-09, O-10.
+
+### Social listening
+
+- **In FLI since 2026-12-17 (M3-15):** tracked hashtags, handles and words per client, its own and competitors' (`Listening`); every review and mention matched to them as it arrives; exports from any listening tool imported into a client's listening source; `ListeningSync` and `fynnhub:listening-sync` (hourly) asking a `ListeningProvider` for each client's active terms, selected by `FLI_LISTENING_PROVIDER` from `fynnhub.listening.providers`. Nothing is fetched while no provider is configured.
+- **Missing in code:** the chosen provider's `ListeningProvider` adapter (O-11).
+- **Live verification:** with the adapter configured, track one term for a test client with an active listening source, run `php artisan fynnhub:listening-sync`, and record the date, provider and the mentions that arrived here.
+- **Needed:** O-11.
 
 ### Payment provider
 

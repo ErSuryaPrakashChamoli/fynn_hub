@@ -305,6 +305,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Listening: hashtags, handles and competitors
+    |--------------------------------------------------------------------------
+    |
+    | Terms each client tracks, and the provider that finds mentions of them.
+    | Name a class implementing App\Services\Reputation\ListeningProvider
+    | under `providers` and choose it with FLI_LISTENING_PROVIDER; until then
+    | mentions come in from listening tools' exports only. A first fetch for
+    | a client goes back `first_sync_days`.
+    |
+    */
+
+    'listening' => [
+        'provider' => env('FLI_LISTENING_PROVIDER'),
+        'providers' => [],
+        'max_terms_per_client' => 50,
+        'first_sync_days' => 7,
+        'max_mentions_per_run' => 1000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Creators
     |--------------------------------------------------------------------------
     |

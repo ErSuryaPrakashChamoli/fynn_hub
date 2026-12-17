@@ -18,7 +18,9 @@ use Throwable;
  * Imports reviews or mentions into a source from a CSV or Excel export
  * (Google Business Profile, app store consoles, review and listening
  * tools). Rows already recorded (same ID, or the same author, day and
- * text) are skipped, so an export can be imported again as it grows.
+ * text) are skipped, so an export can be imported again as it grows. A
+ * listening tool's column saying where a mention was posted is kept as its
+ * channel.
  */
 class ReputationImporter
 {
@@ -28,13 +30,14 @@ class ReputationImporter
      * @var array<string, list<string>>
      */
     public const array Columns = [
-        'body' => ['review', 'review text', 'text', 'comment', 'comments', 'content', 'body', 'message', 'mention', 'post', 'feedback'],
+        'body' => ['review', 'review text', 'text', 'comment', 'comments', 'content', 'body', 'message', 'mention', 'post', 'feedback', 'snippet'],
         'rating' => ['rating', 'stars', 'star rating', 'score', 'star'],
         'author_name' => ['author', 'reviewer', 'reviewer name', 'name', 'user', 'user name', 'username', 'customer'],
         'published_at' => ['date', 'review date', 'published', 'published at', 'created', 'created at', 'create time', 'time', 'timestamp', 'posted', 'posted at', 'review submit date and time'],
         'url' => ['url', 'link', 'review link', 'permalink', 'review url'],
         'external_id' => ['id', 'review id', 'external id', 'mention id', 'post id'],
         'title' => ['title', 'headline', 'subject', 'review title'],
+        'channel' => ['channel', 'source', 'source type', 'platform', 'network', 'social network', 'site', 'domain'],
     ];
 
     /**
@@ -94,6 +97,7 @@ class ReputationImporter
                             'url' => $value('url'),
                             'external_id' => $value('external_id'),
                             'title' => $value('title'),
+                            'channel' => $value('channel'),
                         ], $actor);
                     } catch (ValidationException $exception) {
                         $problem = (string) (collect($exception->errors())->flatten()->first() ?? $exception->getMessage());

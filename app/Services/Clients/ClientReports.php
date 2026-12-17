@@ -218,6 +218,10 @@ class ClientReports
             $lines[] = ['label' => 'Average rating', 'current' => self::decimal($current['average_rating'] ?? null), 'previous' => self::decimal($previous['average_rating'] ?? null)];
             $lines[] = $line('Negative reviews and mentions', 'negative_items');
             $lines[] = ['label' => 'Reviews and mentions answered', 'current' => self::percent($current['response_rate'] ?? null), 'previous' => self::percent($previous['response_rate'] ?? null)];
+
+            if (($current['share_of_voice'] ?? null) !== null || ($previous['share_of_voice'] ?? null) !== null) {
+                $lines[] = ['label' => 'Share of voice against tracked competitors', 'current' => self::percent($current['share_of_voice'] ?? null), 'previous' => self::percent($previous['share_of_voice'] ?? null)];
+            }
         }
 
         if ($modules['creators'] ?? false) {

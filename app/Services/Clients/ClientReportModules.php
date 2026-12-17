@@ -125,6 +125,7 @@ class ClientReportModules
                 'average_rating' => $summary['average_rating'],
                 'negative_items' => $summary['negative'],
                 'response_rate' => $summary['response_rate'],
+                'share_of_voice' => $summary['share_of_voice'],
             ];
         }
 

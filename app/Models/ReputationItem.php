@@ -14,13 +14,16 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A review or mention of a client. `sentiment_source` says where its
  * sentiment came from: the star rating, the words used (an estimate), or a
- * member. A response is due by `response_due_at` while it is open.
+ * member. A response is due by `response_due_at` while it is open. A
+ * mention that named only a competitor's tracked terms when it arrived
+ * keeps that competitor in `competitor` and needs no response.
  */
-#[Fillable(['organization_id', 'workspace_id', 'reputation_source_id', 'kind', 'external_id', 'fingerprint', 'author_name', 'rating', 'title', 'body', 'url', 'published_at', 'sentiment', 'sentiment_source', 'status', 'response_due_at', 'assigned_user_id', 'reply_draft', 'reply_draft_by_ai', 'drafted_by_user_id', 'approved_by_user_id', 'approved_at', 'reply', 'responded_at', 'responded_by_user_id', 'closed_reason', 'created_by_user_id'])]
+#[Fillable(['organization_id', 'workspace_id', 'reputation_source_id', 'kind', 'external_id', 'fingerprint', 'author_name', 'rating', 'title', 'body', 'url', 'channel', 'competitor', 'published_at', 'sentiment', 'sentiment_source', 'status', 'response_due_at', 'assigned_user_id', 'reply_draft', 'reply_draft_by_ai', 'drafted_by_user_id', 'approved_by_user_id', 'approved_at', 'reply', 'responded_at', 'responded_by_user_id', 'closed_reason', 'created_by_user_id'])]
 class ReputationItem extends Model
 {
     /** @use HasFactory<ReputationItemFactory> */
@@ -56,6 +59,16 @@ class ReputationItem extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(ReputationSource::class, 'reputation_source_id');
+    }
+
+    /**
+     * The tracked terms the item contains.
+     *
+     * @return BelongsToMany<ListeningTerm, $this>
+     */
+    public function terms(): BelongsToMany
+    {
+        return $this->belongsToMany(ListeningTerm::class, 'listening_matches')->withTimestamps();
     }
 
     /**
