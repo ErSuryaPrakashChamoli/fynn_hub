@@ -5,6 +5,7 @@ use App\Enums\ContentStage;
 use App\Enums\Plan;
 use App\Enums\ReviewDecision;
 use App\Enums\ReviewStage;
+use App\Enums\TaskStatus;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Filament\Pages\ContentCalendar;
@@ -12,14 +13,17 @@ use App\Filament\Resources\ContentItems\Pages\CreateContentItem;
 use App\Filament\Resources\ContentItems\Pages\ListContentItems;
 use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
 use App\Filament\Resources\ContentItems\RelationManagers\ReviewsRelationManager;
+use App\Filament\Resources\ContentItems\RelationManagers\TasksRelationManager;
 use App\Models\Asset;
 use App\Models\ContentItem;
+use App\Models\ContentTask;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Ai\AiReply;
 use App\Support\Tenancy\TenantContext;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -170,4 +174,28 @@ it('is hidden from organizations whose plan has no content studio', function () 
     $this->actingAs(User::factory()->role(UserRole::Owner)->create())
         ->get(route('filament.admin.resources.content-items.index'))
         ->assertForbidden();
+});
+
+it('splits production into tasks that their assignees move along, out of the client\'s sight', function () {
+    $analyst = User::factory()->role(UserRole::Analyst)->create();
+    $item = ContentItem::factory()->stage(ContentStage::InProduction)->create(['workspace_id' => $this->workspace->id]);
+    $this->actingAs($this->manager);
+
+    Livewire::test(TasksRelationManager::class, ['ownerRecord' => $item, 'pageClass' => ViewContentItem::class])
+        ->callAction(TestAction::make('create')->table(), ['kind' => 'design', 'assignee_user_id' => $analyst->id, 'due_on' => now()->addDays(2)->toDateString()])
+        ->assertHasNoFormErrors();
+    $mine = $item->tasks()->sole();
+    $someoneElses = ContentTask::factory()->create(['content_item_id' => $item->id, 'assignee_user_id' => $this->designer->id]);
+
+    $this->actingAs($analyst);
+    Livewire::test(TasksRelationManager::class, ['ownerRecord' => $item, 'pageClass' => ViewContentItem::class])
+        ->assertActionHidden(TestAction::make('create')->table())
+        ->assertActionHidden(TestAction::make('done')->table($someoneElses))
+        ->callAction(TestAction::make('done')->table($mine));
+
+    expect($mine->fresh()->status)->toBe(TaskStatus::Done)
+        ->and($someoneElses->fresh()->status)->toBe(TaskStatus::ToDo);
+
+    actingAsContentClient();
+    expect(TasksRelationManager::canViewForRecord($item, ViewContentItem::class))->toBeFalse();
 });

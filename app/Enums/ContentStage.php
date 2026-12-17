@@ -61,6 +61,15 @@ enum ContentStage: string implements HasColor, HasLabel
     }
 
     /**
+     * Stages in which production tasks can be added and moved: before the
+     * first submission, and when the content is back for changes.
+     */
+    public function acceptsProductionWork(): bool
+    {
+        return in_array($this, [self::Idea, self::Briefed, self::InProduction, self::ChangesRequested], true);
+    }
+
+    /**
      * Stages in which the draft can be submitted for review.
      */
     public function canSubmit(): bool

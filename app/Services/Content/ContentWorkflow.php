@@ -26,9 +26,10 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Moves content from idea to approval. Each submission for review is kept
- * as an unchanged version with the assets it used; internal review comes
- * first, then the client's (unless the item does not need it). Every
+ * Moves content from idea to approval. A draft goes to review only once
+ * every production task is done or cancelled. Each submission for review is
+ * kept as an unchanged version with the assets it used; internal review
+ * comes first, then the client's (unless the item does not need it). Every
  * decision is recorded with its comment, every move is audited, and the
  * linked deliverable follows: in progress when production starts,
  * delivered when the content is approved.
@@ -128,6 +129,8 @@ class ContentWorkflow
         }
 
         $version = DB::transaction(function () use ($item, $actor, $body, $assetIds, $notes): ContentVersion {
+            $this->assertProductionFinished($item);
+
             $locked = $this->transition($item, [ContentStage::InProduction, ContentStage::ChangesRequested], ContentStage::InternalReview, $actor, [
                 'body' => $body,
                 'asset_ids' => $assetIds,
@@ -280,6 +283,23 @@ class ContentWorkflow
             'comment' => filled($comment) ? mb_substr((string) $comment, 0, 5000) : null,
             'user_id' => $actor->getKey(),
         ]);
+    }
+
+    /**
+     * Lock the item, so no task can reopen meanwhile, and refuse while any
+     * of its production tasks is open.
+     */
+    private function assertProductionFinished(ContentItem $item): void
+    {
+        ContentItem::query()->lockForUpdate()->findOrFail($item->getKey());
+
+        $open = $item->tasks()->open()->get();
+
+        if ($open->isNotEmpty()) {
+            $count = $open->count();
+
+            throw ValidationException::withMessages(['body' => ($count === 1 ? '1 production task is' : "{$count} production tasks are").' still open ('.$open->map->label()->implode(', ').'). Finish or cancel '.($count === 1 ? 'it' : 'them').' before submitting.']);
+        }
     }
 
     private function requireCommentForChanges(ReviewDecision $decision, ?string $comment): void

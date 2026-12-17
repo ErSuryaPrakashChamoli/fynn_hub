@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A piece of content in production for a client: brief, format, target
  * platforms, planned publication date, people, the current draft and its
- * assets. Each submission for review is kept as a version.
+ * assets. Each submission for review is kept as a version; production
+ * tasks split the work between people.
  *
  * `platforms`: list of ContentPlatform values.
  * `asset_ids`: ids of the client's assets used by the current draft.
@@ -110,6 +111,14 @@ class ContentItem extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(ContentVersion::class);
+    }
+
+    /**
+     * @return HasMany<ContentTask, $this>
+     */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(ContentTask::class);
     }
 
     /**

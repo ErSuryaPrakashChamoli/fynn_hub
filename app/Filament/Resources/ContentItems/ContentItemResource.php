@@ -15,6 +15,7 @@ use App\Filament\Resources\ContentItems\Pages\ListContentItems;
 use App\Filament\Resources\ContentItems\Pages\ViewContentItem;
 use App\Filament\Resources\ContentItems\RelationManagers\PublicationsRelationManager;
 use App\Filament\Resources\ContentItems\RelationManagers\ReviewsRelationManager;
+use App\Filament\Resources\ContentItems\RelationManagers\TasksRelationManager;
 use App\Filament\Resources\ContentItems\RelationManagers\VersionsRelationManager;
 use App\Filament\Resources\ContentItems\Schemas\ContentItemInfolist;
 use App\Filament\Support\TeamMembers;
@@ -201,6 +202,7 @@ class ContentItemResource extends Resource
     public static function getRelations(): array
     {
         return [
+            'tasks' => TasksRelationManager::class,
             'versions' => VersionsRelationManager::class,
             'reviews' => ReviewsRelationManager::class,
             'publications' => PublicationsRelationManager::class,
