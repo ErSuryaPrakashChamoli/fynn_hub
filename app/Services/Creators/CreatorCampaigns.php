@@ -5,6 +5,7 @@ namespace App\Services\Creators;
 use App\Enums\CreatorCampaignStatus;
 use App\Enums\CreatorCollaborationStatus;
 use App\Enums\CreatorDeliverableStatus;
+use App\Enums\CreatorPlatform;
 use App\Models\Creator;
 use App\Models\CreatorCampaign;
 use App\Models\CreatorCollaboration;
@@ -232,10 +233,17 @@ class CreatorCampaigns
             throw ValidationException::withMessages(['creator_collaboration_id' => 'This creator is no longer in the campaign.']);
         }
 
+        $platform = $data['platform'] ?? $collaboration->creator->platform;
+        $platform = $platform instanceof CreatorPlatform ? $platform : CreatorPlatform::tryFrom((string) $platform);
+
+        if ($platform === null || ! in_array($platform, $collaboration->creator->platforms(), true)) {
+            throw ValidationException::withMessages(['platform' => "{$collaboration->creator->name} has no profile on ".($platform?->getLabel() ?? 'that platform').'. Add the profile to the creator first.']);
+        }
+
         $deliverable = $collaboration->deliverables()->create([
             'organization_id' => $collaboration->organization_id,
             'workspace_id' => $collaboration->workspace_id,
-            'platform' => $data['platform'] ?? $collaboration->creator->platform,
+            'platform' => $platform,
             'format' => $data['format'],
             'title' => trim((string) $data['title']),
             'due_on' => $data['due_on'] ?? null,
@@ -247,9 +255,20 @@ class CreatorCampaigns
         return $deliverable;
     }
 
+    /**
+     * Move content on by hand: back to planned, or missed. A draft is
+     * submitted and approved through `CreatorContentReviews`, so approval
+     * always rests on a reviewed, scanned file.
+     */
     public function changeDeliverableStatus(CreatorDeliverable $deliverable, CreatorDeliverableStatus $status, ?User $actor = null): CreatorDeliverable
     {
         $this->assertOpen($deliverable->collaboration->campaign);
+
+        if (in_array($status, [CreatorDeliverableStatus::Submitted, CreatorDeliverableStatus::Approved], true)) {
+            throw ValidationException::withMessages(['status' => $status === CreatorDeliverableStatus::Approved
+                ? 'Approve content by reviewing the draft the creator sent.'
+                : 'Content is submitted by uploading the creator\'s draft.']);
+        }
 
         if (! $deliverable->status->canMoveTo($status)) {
             throw ValidationException::withMessages(['status' => "{$deliverable->status->getLabel()} content cannot become {$status->getLabel()}."]);

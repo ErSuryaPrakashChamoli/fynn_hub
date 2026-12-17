@@ -7,12 +7,15 @@ use App\Concerns\BelongsToWorkspace;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\ContentFormat;
 use App\Enums\CreatorDeliverableStatus;
+use App\Enums\CreatorFileKind;
 use App\Enums\CreatorPlatform;
 use Database\Factories\CreatorDeliverableFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Content a creator owes in a campaign. Metrics (views, reach, engagements,
@@ -69,6 +72,24 @@ class CreatorDeliverable extends Model
     public function verifiedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by_user_id');
+    }
+
+    /**
+     * The drafts the creator sent for approval, numbered from 1.
+     *
+     * @return HasMany<CreatorFile, $this>
+     */
+    public function drafts(): HasMany
+    {
+        return $this->hasMany(CreatorFile::class)->where('kind', CreatorFileKind::Draft);
+    }
+
+    /**
+     * @return HasOne<CreatorFile, $this>
+     */
+    public function latestDraft(): HasOne
+    {
+        return $this->hasOne(CreatorFile::class)->where('kind', CreatorFileKind::Draft)->latestOfMany('version');
     }
 
     /**

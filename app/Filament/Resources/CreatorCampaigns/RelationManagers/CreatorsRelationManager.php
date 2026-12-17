@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CreatorCampaigns\RelationManagers;
 
+use App\Enums\CreatorBriefStatus;
 use App\Enums\CreatorCollaborationStatus;
 use App\Filament\Support\DomainRules;
 use App\Models\Creator;
@@ -10,6 +11,7 @@ use App\Models\CreatorCollaboration;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Models\UtmLink;
+use App\Services\Creators\CreatorBriefs;
 use App\Services\Creators\CreatorCampaignReport;
 use App\Services\Creators\CreatorCampaigns;
 use App\Support\Tenancy\TenantContext;
@@ -75,6 +77,12 @@ class CreatorsRelationManager extends RelationManager
                 TextColumn::make('fee')->label('Agreed fee')->money($campaign->currency, locale: 'en_IN')->placeholder('—')
                     ->description(fn (CreatorCollaboration $record): ?string => $record->signed_on === null ? null : 'Signed '.$record->signed_on->format('d M Y')),
                 TextColumn::make('amount_paid')->label('Paid')->money($campaign->currency, locale: 'en_IN'),
+                TextColumn::make('brief_sent_version')
+                    ->label('Brief')
+                    ->state(fn (CreatorCollaboration $record): string => $record->brief_sent_version === null ? 'Not sent' : "Version {$record->brief_sent_version} sent")
+                    ->description(fn (CreatorCollaboration $record): ?string => $record->brief_sent_at?->setTimezone(TenantContext::timezone())->format('d M Y'))
+                    ->color(fn (CreatorCollaboration $record): ?string => $record->brief_sent_version !== null && $record->brief_sent_version < $campaign->brief_version ? 'warning' : null)
+                    ->tooltip(fn (CreatorCollaboration $record): ?string => $record->brief_sent_version !== null && $record->brief_sent_version < $campaign->brief_version ? 'The brief has changed since.' : null),
                 TextColumn::make('content')->state(fn (CreatorCollaboration $record): string => $this->result($record, 'published').' of '.$this->result($record, 'content').' published'),
                 TextColumn::make('views')->state(fn (CreatorCollaboration $record): int => (int) $this->result($record, 'views'))->numeric(),
                 TextColumn::make('leads')->state(fn (CreatorCollaboration $record): int => (int) $this->result($record, 'leads'))->numeric()
@@ -115,6 +123,20 @@ class CreatorsRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                Action::make('sendBrief')
+                    ->label('Mark brief sent')
+                    ->icon(Heroicon::OutlinedPaperAirplane)
+                    ->visible(fn (CreatorCollaboration $record): bool => $campaign->status->isOpen()
+                        && $campaign->brief_status === CreatorBriefStatus::Approved
+                        && $record->brief_sent_version !== $campaign->brief_version
+                        && ! in_array($record->status, [CreatorCollaborationStatus::Declined, CreatorCollaborationStatus::Cancelled], true)
+                        && Gate::allows('update', $record))
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (CreatorCollaboration $record): string => "Records that {$record->creator->name} was sent version {$campaign->brief_version} of the approved brief, with its files.")
+                    ->action(function (CreatorCollaboration $record) use ($campaign): void {
+                        DomainRules::attempt(fn () => app(CreatorBriefs::class)->markSent($record, $this->user()));
+                        Notification::make()->title("Version {$campaign->brief_version} of the brief sent to {$record->creator->name}")->success()->send();
+                    }),
                 Action::make('changeStatus')
                     ->label('Change status')
                     ->icon(Heroicon::OutlinedArrowPath)

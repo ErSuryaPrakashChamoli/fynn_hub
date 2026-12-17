@@ -39,7 +39,8 @@ class CreatorDeliverablePolicy
         return $user->hasPermission(Permission::ManageMarketing)
             && $deliverable->status === CreatorDeliverableStatus::Planned
             && $deliverable->reported_at === null
-            && $deliverable->verified_at === null;
+            && $deliverable->verified_at === null
+            && ! $deliverable->drafts()->exists();
     }
 
     public function deleteAny(User $user): bool

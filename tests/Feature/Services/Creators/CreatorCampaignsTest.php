@@ -14,10 +14,13 @@ use App\Models\LeadSource;
 use App\Models\LeadSubmission;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Content\Scanning\ScanResult;
 use App\Services\Creators\CreatorCampaignReport;
 use App\Services\Creators\CreatorCampaigns;
+use App\Services\Creators\CreatorContentReviews;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 uses(LazilyRefreshDatabase::class);
@@ -153,9 +156,15 @@ it('moves content to published through approval, with a public link', function (
 
     expectRefused(fn () => $this->campaigns->publish($deliverable, 'https://www.instagram.com/reel/abc/', '2026-12-15'), 'published_url');
     expectRefused(fn () => $this->campaigns->changeDeliverableStatus($deliverable, CreatorDeliverableStatus::Approved), 'status');
+    expectRefused(fn () => $this->campaigns->changeDeliverableStatus($deliverable, CreatorDeliverableStatus::Submitted), 'status');
 
-    $this->campaigns->changeDeliverableStatus($deliverable, CreatorDeliverableStatus::Submitted);
-    $this->campaigns->changeDeliverableStatus($deliverable, CreatorDeliverableStatus::Approved);
+    Storage::fake('local');
+    scansAs(ScanResult::clean());
+    Storage::disk('local')->put('creator-files/drafts/reel.mp4', 'video');
+    $draft = app(CreatorContentReviews::class)->submit($deliverable, 'creator-files/drafts/reel.mp4', 'reel.mp4', null, $this->member);
+    app(CreatorContentReviews::class)->review($draft, approve: true, note: null, actor: $this->member);
+
+    expect($deliverable->refresh()->status)->toBe(CreatorDeliverableStatus::Approved);
 
     expectRefused(fn () => $this->campaigns->publish($deliverable, 'not a link', '2026-12-15'), 'published_url');
     expectRefused(fn () => $this->campaigns->publish($deliverable, 'https://www.instagram.com/reel/abc/', '2026-12-16'), 'published_on');

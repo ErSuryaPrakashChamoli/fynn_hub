@@ -9,6 +9,7 @@ use App\Filament\Resources\CreatorCampaigns\Pages\CreateCreatorCampaign;
 use App\Filament\Resources\CreatorCampaigns\Pages\EditCreatorCampaign;
 use App\Filament\Resources\CreatorCampaigns\Pages\ListCreatorCampaigns;
 use App\Filament\Resources\CreatorCampaigns\Pages\ViewCreatorCampaign;
+use App\Filament\Resources\CreatorCampaigns\RelationManagers\BriefFilesRelationManager;
 use App\Filament\Resources\CreatorCampaigns\RelationManagers\ContentRelationManager;
 use App\Filament\Resources\CreatorCampaigns\RelationManagers\CreatorsRelationManager;
 use App\Filament\Resources\Creators\CreatorResource;
@@ -113,6 +114,20 @@ class CreatorCampaignResource extends Resource
                         TextEntry::make('objective')->columnSpan(2)->placeholder('—'),
                     ])
                     ->columns(4),
+                Section::make('Brief')
+                    ->schema([
+                        TextEntry::make('brief_status')->label('Status')->badge()->placeholder('Not written'),
+                        TextEntry::make('brief_version')->label('Version')->formatStateUsing(fn (int $state): ?string => $state === 0 ? null : (string) $state)->placeholder('—'),
+                        TextEntry::make('brief_approved_at')
+                            ->label('Approved')
+                            ->dateTime('d M Y, H:i', timezone: fn (): string => TenantContext::timezone())
+                            ->helperText(fn (CreatorCampaign $record): ?string => $record->briefApprovedBy?->name)
+                            ->placeholder('—'),
+                        TextEntry::make('brief_disclosure')->label('Disclosure on every post')->placeholder('—'),
+                        TextEntry::make('brief')->hiddenLabel()->columnSpanFull()->prose()->formatStateUsing(fn (?string $state): string => nl2br(e((string) $state)))->html()->placeholder('No brief yet.'),
+                    ])
+                    ->columns(4)
+                    ->collapsible(),
                 Section::make('Results')
                     ->description('Cost is the agreed fee of signed creators. Leads count when the enquiry that created them came through a link with this campaign\'s tracking code; figures are the checked ones where a member verified them.')
                     ->schema([
@@ -176,6 +191,7 @@ class CreatorCampaignResource extends Resource
         return [
             'creators' => CreatorsRelationManager::class,
             'content' => ContentRelationManager::class,
+            'briefFiles' => BriefFilesRelationManager::class,
         ];
     }
 

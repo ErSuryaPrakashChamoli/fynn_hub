@@ -37,8 +37,8 @@ enum CreatorDeliverableStatus: string implements HasColor, HasLabel
     }
 
     /**
-     * Moves made with "Change status". Publishing has its own action, since
-     * it needs the link; a published piece stays published.
+     * Where content can go next. Publishing has its own action, since it
+     * needs the link; a published piece stays published.
      *
      * @return list<self>
      */
@@ -51,6 +51,17 @@ enum CreatorDeliverableStatus: string implements HasColor, HasLabel
             self::Published => [],
             self::Missed => [self::Planned],
         };
+    }
+
+    /**
+     * Moves a member makes by hand: a draft submitted and approved come
+     * from the creator's drafts and their review.
+     *
+     * @return list<self>
+     */
+    public function manualNextStatuses(): array
+    {
+        return array_values(array_filter($this->nextStatuses(), fn (self $status): bool => ! in_array($status, [self::Submitted, self::Approved], true)));
     }
 
     public function canMoveTo(self $status): bool

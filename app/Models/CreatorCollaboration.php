@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A creator in a campaign: the agreed fee and terms (the contract), when
  * it was signed, what has been paid, and `tracking_code`, the UTM content
  * of the creator's link. Takes the campaign's workspace.
+ * `brief_sent_version` is the approved brief version the creator was
+ * sent.
  */
 #[Fillable(['organization_id', 'workspace_id', 'creator_campaign_id', 'creator_id', 'status', 'fee', 'terms', 'signed_on', 'tracking_code', 'amount_paid', 'paid_on', 'notes', 'created_by_user_id'])]
 class CreatorCollaboration extends Model
@@ -35,6 +37,8 @@ class CreatorCollaboration extends Model
             'signed_on' => 'date',
             'amount_paid' => 'decimal:2',
             'paid_on' => 'date',
+            'brief_sent_version' => 'integer',
+            'brief_sent_at' => 'datetime',
         ];
     }
 

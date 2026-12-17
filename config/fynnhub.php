@@ -283,6 +283,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Creators
+    |--------------------------------------------------------------------------
+    |
+    | Brief attachments, drafts creators send for approval and evidence of
+    | audience figures live on a private disk and are held back until their
+    | malware scan passes, as client documents are. Drafts can be videos, so
+    | clamd's StreamMaxLength must be at least max_file_kilobytes.
+    |
+    */
+
+    'creators' => [
+        'files_disk' => env('FLI_CREATOR_FILES_DISK', 'local'),
+        'files_directory' => 'creator-files',
+        'max_file_kilobytes' => (int) env('FLI_CREATOR_FILE_MAX_KB', 102_400),
+        'max_profiles' => 10,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | AI drafting
     |--------------------------------------------------------------------------
     |

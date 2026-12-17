@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\AssetScanStatus;
+use App\Enums\CreatorAudienceSource;
+use App\Enums\CreatorBriefStatus;
 use App\Enums\CreatorCampaignStatus;
 use App\Enums\CreatorCollaborationStatus;
 use App\Enums\CreatorDeliverableStatus;
@@ -11,23 +14,31 @@ use App\Enums\WorkspaceAccess;
 use App\Filament\Resources\CreatorCampaigns\Pages\CreateCreatorCampaign;
 use App\Filament\Resources\CreatorCampaigns\Pages\ListCreatorCampaigns;
 use App\Filament\Resources\CreatorCampaigns\Pages\ViewCreatorCampaign;
+use App\Filament\Resources\CreatorCampaigns\RelationManagers\BriefFilesRelationManager;
 use App\Filament\Resources\CreatorCampaigns\RelationManagers\ContentRelationManager;
 use App\Filament\Resources\CreatorCampaigns\RelationManagers\CreatorsRelationManager;
 use App\Filament\Resources\Creators\Pages\CreateCreator;
 use App\Filament\Resources\Creators\Pages\EditCreator;
+use App\Filament\Resources\Creators\RelationManagers\AudienceRelationManager;
+use App\Filament\Resources\Creators\RelationManagers\ProfilesRelationManager;
 use App\Models\Creator;
 use App\Models\CreatorCampaign;
 use App\Models\CreatorCollaboration;
 use App\Models\CreatorDeliverable;
+use App\Models\CreatorFile;
+use App\Models\CreatorProfile;
 use App\Models\Lead;
 use App\Models\LeadSubmission;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Content\Scanning\ScanResult;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
@@ -144,6 +155,8 @@ it('adds, signs and pays a creator, giving them their own tracking link', functi
 });
 
 it('follows content from plan to published, with reported and verified figures', function () {
+    Storage::fake('local');
+    scansAs(ScanResult::clean());
     $collaboration = CreatorCollaboration::factory()->contracted()->create(['creator_campaign_id' => $this->campaign->id]);
     $content = fn () => Livewire::actingAs($this->manager)->test(ContentRelationManager::class, ['ownerRecord' => $this->campaign, 'pageClass' => ViewCreatorCampaign::class]);
 
@@ -156,8 +169,11 @@ it('follows content from plan to published, with reported and verified figures',
     $content()
         ->assertActionHidden(TestAction::make('publish')->table($deliverable))
         ->assertActionHidden(TestAction::make('verifyFigures')->table($deliverable))
-        ->callAction(TestAction::make('changeStatus')->table($deliverable), ['status' => CreatorDeliverableStatus::Submitted->value]);
-    $content()->callAction(TestAction::make('changeStatus')->table($deliverable), ['status' => CreatorDeliverableStatus::Approved->value]);
+        ->assertActionHidden(TestAction::make('reviewDraft')->table($deliverable))
+        ->callAction(TestAction::make('submitDraft')->table($deliverable), ['file' => UploadedFile::fake()->create('reel.mp4', 200, 'video/mp4'), 'note' => 'First cut'])
+        ->assertHasNoActionErrors();
+    $content()->callAction(TestAction::make('reviewDraft')->table($deliverable), ['decision' => 'approve'])
+        ->assertHasNoActionErrors();
     $content()->callAction(TestAction::make('publish')->table($deliverable), ['published_url' => 'https://www.instagram.com/reel/abc/', 'published_on' => '2026-12-15'])
         ->assertHasNoActionErrors();
 
@@ -175,6 +191,134 @@ it('follows content from plan to published, with reported and verified figures',
         ->assertTableColumnStateSet('views', 40000, $deliverable)
         ->assertSee('verified · reported +25%')
         ->assertActionHidden(TestAction::make('delete')->table($deliverable));
+});
+
+it('writes, approves and sends the brief, holding back files that fail the malware check', function () {
+    Storage::fake('local');
+    $collaboration = CreatorCollaboration::factory()->contracted()->create(['creator_campaign_id' => $this->campaign->id]);
+    $page = fn () => Livewire::actingAs($this->manager)->test(ViewCreatorCampaign::class, ['record' => $this->campaign->getRouteKey()]);
+    $files = fn () => Livewire::actingAs($this->manager)->test(BriefFilesRelationManager::class, ['ownerRecord' => $this->campaign->fresh(), 'pageClass' => ViewCreatorCampaign::class]);
+    $creators = fn () => Livewire::actingAs($this->manager)->test(CreatorsRelationManager::class, ['ownerRecord' => $this->campaign->fresh(), 'pageClass' => ViewCreatorCampaign::class]);
+
+    $page()
+        ->assertActionHidden('approveBrief')
+        ->callAction('brief', ['brief' => 'Explain gold loans in 60 seconds.', 'brief_disclosure' => '#ad'])
+        ->assertNotified('Brief saved as version 1');
+
+    scansAs(ScanResult::infected('Eicar-Test-Signature'));
+    $files()
+        ->callAction(TestAction::make('attach')->table(), ['file' => UploadedFile::fake()->create('rates.pdf', 50, 'application/pdf')])
+        ->assertHasNoActionErrors();
+
+    $infected = CreatorFile::query()->sole();
+
+    expect($infected->scanStatus())->toBe(AssetScanStatus::Infected)
+        ->and($this->campaign->fresh()->brief_version)->toBe(2);
+
+    $files()->assertActionHidden(TestAction::make('download')->table($infected));
+    $page()->callAction('approveBrief')->assertNotified('Not approved');
+    $creators()->assertActionHidden(TestAction::make('sendBrief')->table($collaboration));
+
+    scansAs(ScanResult::clean());
+    $files()->callAction(TestAction::make('remove')->table($infected))->assertNotified('"rates.pdf" removed');
+    $files()->callAction(TestAction::make('attach')->table(), ['file' => UploadedFile::fake()->create('guide.pdf', 50, 'application/pdf')]);
+    $page()->callAction('approveBrief')->assertNotified('Version 4 of the brief approved');
+
+    expect($this->campaign->fresh()->brief_status)->toBe(CreatorBriefStatus::Approved);
+
+    $files()->callAction(TestAction::make('download')->table(CreatorFile::query()->sole()))->assertFileDownloaded('guide.pdf');
+    $creators()
+        ->assertTableColumnStateSet('brief_sent_version', 'Not sent', $collaboration)
+        ->callAction(TestAction::make('sendBrief')->table($collaboration))
+        ->assertNotified('Version 4 of the brief sent to '.$collaboration->creator->name);
+    $creators()->assertActionHidden(TestAction::make('sendBrief')->table($collaboration));
+
+    expect($collaboration->fresh()->brief_sent_version)->toBe(4);
+});
+
+it('sends a draft back for changes, and will not approve one with malware', function () {
+    Storage::fake('local');
+    $collaboration = CreatorCollaboration::factory()->contracted()->create(['creator_campaign_id' => $this->campaign->id]);
+    $deliverable = CreatorDeliverable::factory()->create(['creator_collaboration_id' => $collaboration->id, 'title' => 'Gold loan reel']);
+    $content = fn () => Livewire::actingAs($this->manager)->test(ContentRelationManager::class, ['ownerRecord' => $this->campaign, 'pageClass' => ViewCreatorCampaign::class]);
+
+    scansAs(ScanResult::infected('Eicar-Test-Signature'));
+    $content()
+        ->callAction(TestAction::make('submitDraft')->table($deliverable), ['file' => UploadedFile::fake()->create('cut-1.mp4', 200, 'video/mp4')])
+        ->assertNotified('Draft 1 of "Gold loan reel" uploaded');
+    $content()
+        ->assertActionHidden(TestAction::make('downloadDraft')->table($deliverable))
+        ->callAction(TestAction::make('reviewDraft')->table($deliverable), ['decision' => 'approve'])
+        ->assertNotified('Not approved');
+
+    expect($deliverable->fresh()->status)->toBe(CreatorDeliverableStatus::Submitted);
+
+    scansAs(ScanResult::clean());
+    $content()->callAction(TestAction::make('submitDraft')->table($deliverable), ['file' => UploadedFile::fake()->create('cut-2.mp4', 200, 'video/mp4'), 'note' => 'Shorter intro']);
+    $content()
+        ->callAction(TestAction::make('reviewDraft')->table($deliverable), ['decision' => 'changes'])
+        ->assertHasActionErrors(['review_note']);
+    $content()
+        ->callAction(TestAction::make('reviewDraft')->table($deliverable), ['decision' => 'changes', 'review_note' => 'Show the rate on screen'])
+        ->assertHasNoActionErrors();
+
+    expect($deliverable->fresh()->status)->toBe(CreatorDeliverableStatus::Planned);
+
+    $content()
+        ->assertActionHidden(TestAction::make('reviewDraft')->table($deliverable))
+        ->assertActionHidden(TestAction::make('delete')->table($deliverable))
+        ->callAction(TestAction::make('downloadDraft')->table($deliverable))
+        ->assertFileDownloaded('cut-2.mp4');
+    $content()
+        ->mountAction(TestAction::make('drafts')->table($deliverable))
+        ->assertMountedActionModalSee(['1 · cut-1.mp4', 'Infected', '2 · cut-2.mp4', 'Shorter intro', 'Changes requested', 'Show the rate on screen']);
+});
+
+it('adds a creator\'s other profiles and records their audience with the insights screenshot', function () {
+    Storage::fake('local');
+    scansAs(ScanResult::clean());
+    $creator = Creator::factory()->create(['name' => 'Priya Sharma', 'handle' => 'priya.saves']);
+    $rahul = Creator::factory()->create(['name' => 'Rahul Verma', 'handle' => 'rahul.saves']);
+    $profiles = fn () => Livewire::actingAs($this->manager)->test(ProfilesRelationManager::class, ['ownerRecord' => $creator, 'pageClass' => EditCreator::class]);
+    $audience = fn () => Livewire::actingAs($this->manager)->test(AudienceRelationManager::class, ['ownerRecord' => $creator, 'pageClass' => EditCreator::class]);
+
+    $profiles()
+        ->callAction(TestAction::make('addProfile')->table(), ['platform' => CreatorPlatform::YouTube->value, 'handle' => '@Priya.Saves', 'followers' => 9100])
+        ->assertNotified('YouTube @priya.saves saved');
+    $profiles()
+        ->callAction(TestAction::make('addProfile')->table(), ['platform' => CreatorPlatform::Instagram->value, 'handle' => 'rahul.saves'])
+        ->assertNotified('Not saved');
+
+    $profile = CreatorProfile::query()->sole();
+
+    expect($profile)->creator_id->toBe($creator->id)->followers->toBe(9100);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditCreator::class, ['record' => $rahul->getRouteKey()])
+        ->fillForm(['platform' => CreatorPlatform::YouTube->value, 'handle' => 'priya.saves'])
+        ->call('save')
+        ->assertHasFormErrors(['handle']);
+
+    $data = ['profile' => 'youtube|priya.saves', 'as_of' => '2026-12-14', 'source' => CreatorAudienceSource::InsightsScreenshot->value, 'followers' => 9400, 'female_percent' => 58, 'male_percent' => 41, 'age_bands' => ['18-24' => 35, '25-34' => 50]];
+
+    $audience()
+        ->callAction(TestAction::make('recordAudience')->table(), $data)
+        ->assertHasActionErrors(['evidence']);
+    $audience()
+        ->callAction(TestAction::make('recordAudience')->table(), [...$data, 'evidence' => UploadedFile::fake()->image('insights.png')])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Audience recorded');
+
+    $report = $creator->audienceReports()->sole();
+
+    expect($report)->source->toBe(CreatorAudienceSource::InsightsScreenshot)->followers->toBe(9400)
+        ->and($report->evidence->file_name)->toBe('insights.png')
+        ->and($profile->fresh()->followers)->toBe(9400);
+
+    $audience()
+        ->assertSee(['YouTube @priya.saves', '58% women', '25-34: 50%'])
+        ->callAction(TestAction::make('downloadEvidence')->table($report))
+        ->assertFileDownloaded('insights.png');
 });
 
 it('shows what the campaign cost against the leads it brought', function () {
@@ -216,7 +360,17 @@ it('lets analysts see creators and campaigns but not change them', function () {
 
     Livewire::actingAs($analyst)->test(ViewCreatorCampaign::class, ['record' => $this->campaign->getRouteKey()])
         ->assertActionHidden('status')
+        ->assertActionHidden('brief')
         ->assertActionHidden('edit');
+
+    Livewire::actingAs($analyst)->test(BriefFilesRelationManager::class, ['ownerRecord' => $this->campaign, 'pageClass' => ViewCreatorCampaign::class])
+        ->assertActionHidden(TestAction::make('attach')->table());
+
+    Livewire::actingAs($analyst)->test(ProfilesRelationManager::class, ['ownerRecord' => $collaboration->creator, 'pageClass' => EditCreator::class])
+        ->assertActionHidden(TestAction::make('addProfile')->table());
+
+    Livewire::actingAs($analyst)->test(AudienceRelationManager::class, ['ownerRecord' => $collaboration->creator, 'pageClass' => EditCreator::class])
+        ->assertActionHidden(TestAction::make('recordAudience')->table());
 
     Livewire::actingAs($analyst)->test(CreatorsRelationManager::class, ['ownerRecord' => $this->campaign, 'pageClass' => ViewCreatorCampaign::class])
         ->assertCanSeeTableRecords([$collaboration])
@@ -226,6 +380,7 @@ it('lets analysts see creators and campaigns but not change them', function () {
     Livewire::actingAs($analyst)->test(ContentRelationManager::class, ['ownerRecord' => $this->campaign, 'pageClass' => ViewCreatorCampaign::class])
         ->assertCanSeeTableRecords([$deliverable])
         ->assertActionHidden(TestAction::make('plan')->table())
+        ->assertActionHidden(TestAction::make('submitDraft')->table($deliverable))
         ->assertActionHidden(TestAction::make('verifyFigures')->table($deliverable));
 
     $this->actingAs($analyst)->get(route('filament.admin.resources.creators.create'))->assertForbidden();

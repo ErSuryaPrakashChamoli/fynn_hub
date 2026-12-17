@@ -8,8 +8,11 @@ use App\Filament\Resources\Creators\Pages\CreateCreator;
 use App\Filament\Resources\Creators\Pages\EditCreator;
 use App\Filament\Resources\Creators\Pages\ListCreators;
 use App\Filament\Resources\Creators\Pages\ViewCreator;
+use App\Filament\Resources\Creators\RelationManagers\AudienceRelationManager;
 use App\Filament\Resources\Creators\RelationManagers\CampaignsRelationManager;
+use App\Filament\Resources\Creators\RelationManagers\ProfilesRelationManager;
 use App\Models\Creator;
+use App\Services\Creators\CreatorProfiles;
 use App\Services\Finance\BillingProfile;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
@@ -80,14 +83,10 @@ class CreatorResource extends Resource
                     ->rules([
                         fn (Get $get, ?Creator $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
                             $platform = $get('platform') instanceof CreatorPlatform ? $get('platform')->value : (string) $get('platform');
-                            $isTaken = Creator::query()
-                                ->where('platform', $platform)
-                                ->where('handle', Creator::normaliseHandle((string) $value))
-                                ->when($record !== null, fn (Builder $query): Builder => $query->whereKeyNot($record?->getKey()))
-                                ->exists();
+                            $holder = CreatorProfiles::holder($platform, (string) $value, exceptCreatorId: $record?->getKey());
 
-                            if ($isTaken) {
-                                $fail('This creator is already in the database.');
+                            if ($holder !== null) {
+                                $fail($record !== null && $holder->is($record) ? 'This is already one of the creator\'s other profiles.' : "This profile is already {$holder->name}'s.");
                             }
                         },
                     ]),
@@ -162,6 +161,8 @@ class CreatorResource extends Resource
     {
         return [
             'campaigns' => CampaignsRelationManager::class,
+            'profiles' => ProfilesRelationManager::class,
+            'audience' => AudienceRelationManager::class,
         ];
     }
 

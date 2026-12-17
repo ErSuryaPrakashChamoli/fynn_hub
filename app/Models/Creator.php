@@ -50,6 +50,38 @@ class Creator extends Model
     }
 
     /**
+     * Profiles beyond the main one.
+     *
+     * @return HasMany<CreatorProfile, $this>
+     */
+    public function profiles(): HasMany
+    {
+        return $this->hasMany(CreatorProfile::class);
+    }
+
+    /**
+     * @return HasMany<CreatorAudienceReport, $this>
+     */
+    public function audienceReports(): HasMany
+    {
+        return $this->hasMany(CreatorAudienceReport::class);
+    }
+
+    /**
+     * The platforms the creator publishes on: the main one first.
+     *
+     * @return list<CreatorPlatform>
+     */
+    public function platforms(): array
+    {
+        return collect([$this->platform])
+            ->merge($this->profiles()->pluck('platform'))
+            ->unique(fn (CreatorPlatform $platform): string => $platform->value)
+            ->values()
+            ->all();
+    }
+
+    /**
      * A handle as typed, without spaces, a leading "@" or a profile URL's
      * address, lower-cased.
      */

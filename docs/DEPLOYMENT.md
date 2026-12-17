@@ -17,7 +17,7 @@ and credentials are still to come (H1 in
 | Scheduler | Relays, pools, campaigns, workflows, reports, monitoring, syncs, pruning (`routes/console.php`) | Cron every minute; runs on one server only |
 | S3-compatible storage | Client documents, expense receipts, the asset library | Private buckets; files are served through the app |
 | SMTP | Invitations, campaigns, workflow and report emails, invoices, proposals | The sending domain needs SPF and DKIM |
-| ClamAV (`clamd`) | Malware scanning of assets, client documents and expense receipts | Without it, uploads stay quarantined |
+| ClamAV (`clamd`) | Malware scanning of assets, client documents, expense receipts and creator files (briefs, drafts, audience screenshots) | Without it, uploads stay quarantined |
 | FFmpeg (`ffmpeg`, `ffprobe`) | Reads video length and codec for platform limits; makes each clean video's thumbnail, preview and 9:16, 1:1 and 16:9 versions | Optional: without it videos are stored and scanned but not processed. The distribution's package (with libx264) is enough |
 
 PHP extensions: ctype, curl, dom, fileinfo, filter, iconv, intl, mbstring,

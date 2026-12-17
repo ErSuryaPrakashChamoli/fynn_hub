@@ -6,6 +6,7 @@ use App\Enums\AssetScanStatus;
 use App\Jobs\ScanAssetVersion;
 use App\Models\AssetVersion;
 use App\Models\ClientDocument;
+use App\Models\CreatorFile;
 use App\Models\Expense;
 use App\Services\Content\Scanning\ScannedUpload;
 use App\Services\Content\Scanning\UploadScans;
@@ -51,6 +52,12 @@ class RescanAssets extends Command
             ->withoutGlobalScopes()
             ->whereNotNull('receipt_path')
             ->whereIn('receipt_scan_status', self::Rescanned)
+            ->orderBy('id')
+            ->each($requeue);
+
+        CreatorFile::query()
+            ->withoutGlobalScopes()
+            ->whereIn('scan_status', self::Rescanned)
             ->orderBy('id')
             ->each($requeue);
 

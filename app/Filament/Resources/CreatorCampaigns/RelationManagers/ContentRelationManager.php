@@ -5,23 +5,33 @@ namespace App\Filament\Resources\CreatorCampaigns\RelationManagers;
 use App\Enums\ContentFormat;
 use App\Enums\CreatorCollaborationStatus;
 use App\Enums\CreatorDeliverableStatus;
+use App\Enums\CreatorDraftReview;
+use App\Enums\CreatorFileKind;
 use App\Enums\CreatorPlatform;
+use App\Filament\Support\CreatorFileUploads;
 use App\Filament\Support\DomainRules;
 use App\Models\CreatorCampaign;
 use App\Models\CreatorCollaboration;
 use App\Models\CreatorDeliverable;
+use App\Models\CreatorFile;
 use App\Models\User;
 use App\Services\Creators\CreatorCampaigns;
+use App\Services\Creators\CreatorContentReviews;
+use App\Services\Creators\CreatorFiles;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -29,8 +39,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The content creators owe in a campaign, from plan to published, with
- * their figures as reported by the creator and as checked by a member.
+ * The content creators owe in a campaign, from plan to published: drafts
+ * the creator sends are reviewed (approved only once their malware scan
+ * passes), then the published link and the figures as reported by the
+ * creator and as checked by a member.
  */
 class ContentRelationManager extends RelationManager
 {
@@ -53,7 +65,7 @@ class ContentRelationManager extends RelationManager
         $campaign = $this->campaign();
 
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('collaboration.creator'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['collaboration.creator', 'latestDraft']))
             ->defaultSort('due_on')
             ->columns([
                 TextColumn::make('title')
@@ -62,6 +74,12 @@ class ContentRelationManager extends RelationManager
                 TextColumn::make('due_on')->label('Due')->date('d M Y')->placeholder('—')
                     ->color(fn (CreatorDeliverable $record): ?string => $record->due_on !== null && $record->status !== CreatorDeliverableStatus::Published && $record->due_on->toDateString() < CarbonImmutable::today(TenantContext::timezone())->toDateString() ? 'danger' : null),
                 TextColumn::make('status')->badge(),
+                TextColumn::make('draft')
+                    ->label('Latest draft')
+                    ->state(fn (CreatorDeliverable $record): ?string => $record->latestDraft === null ? null : "Draft {$record->latestDraft->version} · ".($record->latestDraft->review_status?->getLabel() ?? '—'))
+                    ->description(fn (CreatorDeliverable $record): ?string => $record->latestDraft === null ? null : 'Malware scan: '.$record->latestDraft->scanStatus()->getLabel())
+                    ->color(fn (CreatorDeliverable $record): ?string => $record->latestDraft?->review_status?->getColor())
+                    ->placeholder('No draft'),
                 TextColumn::make('published_url')->label('Link')->limit(30)->url(fn (CreatorDeliverable $record): ?string => $record->published_url, shouldOpenInNewTab: true)->placeholder('—')
                     ->description(fn (CreatorDeliverable $record): ?string => $record->published_on?->format('d M Y')),
                 ...array_map(fn (string $metric): TextColumn => TextColumn::make($metric)
@@ -97,13 +115,17 @@ class ContentRelationManager extends RelationManager
                     }),
             ])
             ->recordActions([
+                $this->submitDraftAction(),
+                $this->reviewDraftAction(),
+                CreatorFileUploads::downloadAction('downloadDraft', 'Download draft', fn (CreatorDeliverable $record): ?CreatorFile => $record->latestDraft),
+                $this->draftHistoryAction(),
                 Action::make('changeStatus')
                     ->label('Change status')
                     ->icon(Heroicon::OutlinedArrowPath)
-                    ->visible(fn (CreatorDeliverable $record): bool => $campaign->status->isOpen() && $record->status->nextStatuses() !== [] && Gate::allows('update', $record))
+                    ->visible(fn (CreatorDeliverable $record): bool => $campaign->status->isOpen() && $record->status->manualNextStatuses() !== [] && Gate::allows('update', $record))
                     ->schema(fn (CreatorDeliverable $record): array => [
                         Select::make('status')
-                            ->options(collect($record->status->nextStatuses())->mapWithKeys(fn (CreatorDeliverableStatus $status): array => [$status->value => $status->getLabel()])->all())
+                            ->options(collect($record->status->manualNextStatuses())->mapWithKeys(fn (CreatorDeliverableStatus $status): array => [$status->value => $status->getLabel()])->all())
                             ->required(),
                     ])
                     ->action(function (CreatorDeliverable $record, array $data): void {
@@ -128,6 +150,68 @@ class ContentRelationManager extends RelationManager
             ])
             ->emptyStateHeading('No content planned')
             ->emptyStateDescription('Plan what each creator delivers, then follow it to published.');
+    }
+
+    private function submitDraftAction(): Action
+    {
+        return Action::make('submitDraft')
+            ->label('Upload draft')
+            ->icon(Heroicon::OutlinedArrowUpTray)
+            ->visible(fn (CreatorDeliverable $record): bool => $this->campaign()->status->isOpen()
+                && in_array($record->status, [CreatorDeliverableStatus::Planned, CreatorDeliverableStatus::Submitted, CreatorDeliverableStatus::Approved], true)
+                && Gate::allows('update', $record))
+            ->modalDescription('The draft the creator sent for approval: the video, image, script or caption. It is checked for malware before anyone can open or approve it.')
+            ->schema([
+                CreatorFileUploads::field('file', CreatorFileKind::Draft, CreatorFiles::DraftTypes)->label('Draft')->required(),
+                Textarea::make('note')->label('Creator\'s message')->maxLength(1000)->rows(3),
+            ])
+            ->action(function (CreatorDeliverable $record, array $data): void {
+                $draft = DomainRules::attempt(fn (): CreatorFile => app(CreatorContentReviews::class)->submit($record, (string) $data['file'], (string) ($data['file_name'] ?? basename((string) $data['file'])), $data['note'] ?? null, $this->user()));
+                Notification::make()->title("Draft {$draft->version} of \"{$record->title}\" uploaded")->body('Review it once its malware check passes.')->success()->send();
+            });
+    }
+
+    private function reviewDraftAction(): Action
+    {
+        return Action::make('reviewDraft')
+            ->label('Review draft')
+            ->icon(Heroicon::OutlinedCheckBadge)
+            ->visible(fn (CreatorDeliverable $record): bool => $this->campaign()->status->isOpen()
+                && $record->status === CreatorDeliverableStatus::Submitted
+                && $record->latestDraft?->review_status === CreatorDraftReview::Pending
+                && Gate::allows('update', $record))
+            ->schema(fn (CreatorDeliverable $record): array => [
+                Text::make(fn (): string => "Draft {$record->latestDraft?->version}: \"{$record->latestDraft?->file_name}\" · malware scan: {$record->latestDraft?->scanStatus()->getLabel()}"
+                    .(filled($record->latestDraft?->note) ? " · creator's message: {$record->latestDraft->note}" : '')),
+                Radio::make('decision')
+                    ->options(['approve' => 'Approve the draft', 'changes' => 'Ask for changes'])
+                    ->default('approve')
+                    ->required()
+                    ->live(),
+                Textarea::make('review_note')
+                    ->label(fn (Get $get): string => $get('decision') === 'changes' ? 'What to change' : 'Note for the creator')
+                    ->required(fn (Get $get): bool => $get('decision') === 'changes')
+                    ->maxLength(1000)
+                    ->rows(3),
+            ])
+            ->action(function (CreatorDeliverable $record, array $data): void {
+                $approve = ($data['decision'] ?? null) === 'approve';
+                DomainRules::attempt(fn (): CreatorFile => app(CreatorContentReviews::class)->review($record->latestDraft, $approve, $data['review_note'] ?? null, $this->user()), $approve ? 'Not approved' : 'Not saved');
+                Notification::make()->title($approve ? "\"{$record->title}\" approved" : "Changes asked for \"{$record->title}\"")->success()->send();
+            });
+    }
+
+    private function draftHistoryAction(): Action
+    {
+        return Action::make('drafts')
+            ->label('Drafts')
+            ->icon(Heroicon::OutlinedRectangleStack)
+            ->color('gray')
+            ->visible(fn (CreatorDeliverable $record): bool => $record->latestDraft !== null && $record->latestDraft->version > 1)
+            ->modalHeading(fn (CreatorDeliverable $record): string => "Drafts of \"{$record->title}\"")
+            ->modalContent(fn (CreatorDeliverable $record) => view('filament.marketing.creator-draft-history', ['drafts' => $record->drafts()->with('reviewedBy')->orderByDesc('version')->get()]))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
     }
 
     private function figuresAction(bool $verified): Action
