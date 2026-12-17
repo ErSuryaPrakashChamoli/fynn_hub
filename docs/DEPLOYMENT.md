@@ -148,6 +148,18 @@ run `optimize` (step 5) or the listener will not run.
    `php artisan fynnhub:meta-subscribe <page id>`.
 4. Tokens are checked daily; the organisation is alerted
    `META_TOKEN_WARNING_DAYS` days before one expires.
+5. WhatsApp (Cloud API): add the WhatsApp product to the same Meta app.
+   Under WhatsApp → Configuration set the callback URL
+   `https://<host>/api/webhooks/whatsapp` with the same verify token, and
+   subscribe to the `messages` and `user_preferences` fields; deliveries
+   are checked against `META_APP_SECRET`. Each client's number is
+   connected under **Marketing → WhatsApp numbers** with its phone number
+   ID, WhatsApp Business Account ID and the token of a system user that
+   has `whatsapp_business_messaging` for that account (the business
+   account must have subscribed the app). Numbers are checked every day
+   at 08:10 IST (`php artisan fynnhub:whatsapp-check` runs it by hand).
+   Templates are created and approved in WhatsApp Manager first, then
+   entered in FLI with the same name, language and category.
 
 ## 8. Workers and scheduler
 

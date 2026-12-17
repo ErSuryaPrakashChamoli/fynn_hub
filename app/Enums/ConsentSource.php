@@ -14,6 +14,7 @@ enum ConsentSource: string implements HasLabel
     case Import = 'import';
     case Operator = 'operator';
     case Unsubscribe = 'unsubscribe';
+    case ChannelOptOut = 'channel_opt_out';
 
     public function getLabel(): string
     {
@@ -23,6 +24,7 @@ enum ConsentSource: string implements HasLabel
             self::Import => 'Spreadsheet import',
             self::Operator => 'Recorded by a team member',
             self::Unsubscribe => 'Unsubscribe link',
+            self::ChannelOptOut => 'Opted out on the channel (such as replying STOP)',
         };
     }
 }

@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * The Meta Graph API calls FynnHub needs for Lead Ads. Every call with a
- * user, system-user or Page token also sends `appsecret_proof`.
+ * The Meta Graph API calls FynnHub needs for Lead Ads, publishing,
+ * insights and WhatsApp. Every call with a user, system-user or Page token
+ * also sends `appsecret_proof`.
  *
  * Real use requires a Meta app with the leads_retrieval,
  * pages_manage_metadata, pages_show_list, pages_read_engagement and
@@ -81,6 +82,45 @@ class MetaGraphClient
     public function node(string $id, string $fields, string $token, string $operation = 'node'): RemoteResponse
     {
         return $this->request('GET', $id, ['fields' => $fields], $token, $operation);
+    }
+
+    /**
+     * A WhatsApp message from a Cloud API phone number (needs
+     * whatsapp_business_messaging). The body is JSON and the token goes in
+     * the Authorization header, as the Cloud API expects.
+     *
+     * @param  array<string, mixed>  $message
+     */
+    public function sendWhatsAppMessage(string $phoneNumberId, array $message, string $token): RemoteResponse
+    {
+        if (! $this->isConfigured()) {
+            return new RemoteResponse(null, error: 'Meta is not configured (META_APP_ID, META_APP_SECRET).');
+        }
+
+        $url = rtrim((string) config('fynnhub.meta.graph_url'), '/').'/'.config('fynnhub.meta.graph_version').'/'.$phoneNumberId.'/messages';
+        $query = ['appsecret_proof' => self::appSecretProof($token)];
+        $started = hrtime(true);
+
+        try {
+            $response = Http::timeout((int) config('fynnhub.meta.timeout'))->connectTimeout(5)->acceptJson()->withUserAgent('FynnHub/1.0')
+                ->withToken($token)
+                ->withQueryParameters($query)
+                ->post($url, $message);
+            $json = $response->json();
+
+            $result = new RemoteResponse(
+                $response->status(),
+                is_array($json) ? $json : null,
+                $this->elapsed($started),
+                $response->successful() ? null : 'Meta answered '.$response->status().': '.Str::limit((string) data_get($json, 'error.message', 'no message'), 300),
+            );
+        } catch (ConnectionException $exception) {
+            $result = new RemoteResponse(null, null, $this->elapsed($started), 'Could not reach Meta: '.Str::limit($exception->getMessage(), 300));
+        }
+
+        $this->logger->record(Integration::Meta, 'whatsapp_send', 'POST', $url.'?'.http_build_query($query), $result->status, $result->durationMs, $result->successful(), $result->error);
+
+        return $result;
     }
 
     /**

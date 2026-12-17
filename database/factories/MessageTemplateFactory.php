@@ -4,6 +4,8 @@ namespace Database\Factories;
 
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
+use App\Enums\WhatsAppCategory;
+use App\Enums\WhatsAppParameters;
 use App\Models\MessageTemplate;
 use App\Models\SmsHeader;
 use App\Services\Platform\WorkspaceManager;
@@ -45,6 +47,23 @@ class MessageTemplateFactory extends Factory
             'provider_template' => fake()->unique()->numerify('1107#############'),
             'sms_header_id' => $header?->getKey() ?? SmsHeader::factory(),
             'dlt_text' => 'Hi {#alphanumeric#}, home loans from {#numeric#}.4% this month. Apply: {#url#} -ACME',
+        ]);
+    }
+
+    /**
+     * A marketing WhatsApp template approved in English with named
+     * variables.
+     */
+    public function whatsApp(): static
+    {
+        return $this->state(fn (): array => [
+            'channel' => MessageChannel::WhatsApp,
+            'subject' => null,
+            'body' => 'Hi {{first_name}}, home loans in {{city}} from 8.4% this month.',
+            'provider_template' => 'home_loan_offer',
+            'whatsapp_language' => 'en',
+            'whatsapp_category' => WhatsAppCategory::Marketing,
+            'whatsapp_parameters' => WhatsAppParameters::Named,
         ]);
     }
 

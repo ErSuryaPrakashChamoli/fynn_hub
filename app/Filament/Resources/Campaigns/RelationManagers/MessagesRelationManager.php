@@ -4,9 +4,11 @@ namespace App\Filament\Resources\Campaigns\RelationManagers;
 
 use App\Enums\EmailFeedbackType;
 use App\Enums\MarketingMessageStatus;
+use App\Enums\MessageChannel;
 use App\Enums\SkipReason;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Publications\PublicationResource;
+use App\Models\Campaign;
 use App\Models\MarketingMessage;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
@@ -17,7 +19,8 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Who the campaign reached, who followed a link, which emails bounced or
- * were marked as spam, and why the others were skipped.
+ * were marked as spam, which WhatsApp messages were delivered, read and
+ * replied to, and why the others were skipped.
  */
 class MessagesRelationManager extends RelationManager
 {
@@ -38,14 +41,30 @@ class MessagesRelationManager extends RelationManager
                 TextColumn::make('skip_reason')->label('Why skipped')->placeholder('—'),
                 TextColumn::make('sent_at')->label('Sent')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—'),
                 TextColumn::make('feedback')->label('Mail server reported')->badge()->placeholder('—')
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::Email))
                     ->description(fn (MarketingMessage $record): ?string => $record->feedback_at?->setTimezone(PublicationResource::timezone())->format('d M Y, H:i')),
-                TextColumn::make('first_clicked_at')->label('First click')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—'),
+                TextColumn::make('first_clicked_at')->label('First click')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::Email)),
+                TextColumn::make('delivered_at')->label('Delivered')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::WhatsApp)),
+                TextColumn::make('read_at')->label('Read')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::WhatsApp)),
+                TextColumn::make('replied_at')->label('Replied')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::WhatsApp)),
                 TextColumn::make('error')->placeholder('—')->limit(60)->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')->options(MarketingMessageStatus::class),
                 SelectFilter::make('skip_reason')->label('Why skipped')->options(SkipReason::class),
-                SelectFilter::make('feedback')->label('Mail server reported')->options(EmailFeedbackType::class),
+                SelectFilter::make('feedback')->label('Mail server reported')->options(EmailFeedbackType::class)
+                    ->visible(fn (): bool => $this->isChannel(MessageChannel::Email)),
             ]);
+    }
+
+    private function isChannel(MessageChannel $channel): bool
+    {
+        $owner = $this->getOwnerRecord();
+
+        return $owner instanceof Campaign && $owner->channel === $channel;
     }
 }

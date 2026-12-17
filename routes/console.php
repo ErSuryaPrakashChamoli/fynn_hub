@@ -19,6 +19,7 @@ Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->on
 Schedule::command('fynnhub:reputation-overdue')->hourly()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:listening-sync')->hourly()->withoutOverlapping(30)->onOneServer();
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:whatsapp-check')->dailyAt('08:10')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:meta-sync-forms')->dailyAt('06:30')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:plan-deliverables')->monthlyOn(1, '06:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:prepare-retainers')->monthlyOn(1, '06:15')->timezone('Asia/Kolkata')->onOneServer();

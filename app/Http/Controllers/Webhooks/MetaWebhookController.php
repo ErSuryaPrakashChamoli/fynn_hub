@@ -37,12 +37,21 @@ class MetaWebhookController extends Controller
         return response('Forbidden', 403);
     }
 
-    public function receive(Request $request, InboundRecorder $inbox): Response|JsonResponse
+    /**
+     * Whether X-Hub-Signature-256 is the HMAC-SHA256 of the raw body with
+     * the Meta app secret (Lead Ads and WhatsApp sign the same way).
+     */
+    public static function hasValidSignature(Request $request): bool
     {
         $secret = (string) config('fynnhub.meta.app_secret');
         $signature = (string) $request->header('X-Hub-Signature-256', '');
 
-        if ($secret === '' || $signature === '' || ! hash_equals('sha256='.hash_hmac('sha256', $request->getContent(), $secret), $signature)) {
+        return $secret !== '' && $signature !== '' && hash_equals('sha256='.hash_hmac('sha256', $request->getContent(), $secret), $signature);
+    }
+
+    public function receive(Request $request, InboundRecorder $inbox): Response|JsonResponse
+    {
+        if (! self::hasValidSignature($request)) {
             Log::warning('FynnHub Meta webhook: invalid or missing X-Hub-Signature-256.', ['ip' => $request->ip()]);
 
             return response()->json(['message' => 'Invalid signature.'], 403);

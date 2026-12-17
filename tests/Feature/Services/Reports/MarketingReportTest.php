@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConsentChannel;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessagePurpose;
 use App\Enums\SkipReason;
@@ -65,6 +66,18 @@ it('counts the messages prepared in the period by where they stand, with clicks 
     ])
         ->and($report->skipReasons($filters))->toBe(['No marketing consent' => 1])
         ->and($report->campaigns($filters)->sole())->toMatchArray(['name' => 'Diwali offer', 'channel' => 'Email', 'prepared' => 6, 'sent' => 3, 'clicked' => 1, 'unsubscribes' => 1]);
+});
+
+it('counts a stop reply to a WhatsApp message as an unsubscribe from its campaign', function () {
+    $campaign = Campaign::factory()->create(['name' => 'June WhatsApp offer', 'channel' => 'whatsapp']);
+    $in = ['campaign_id' => $campaign->id, 'workspace_id' => $campaign->workspace_id, 'channel' => 'whatsapp'];
+    $stopped = reportMessage($in);
+    reportMessage($in);
+    app(ConsentLedger::class)->recordChannelOptOut($stopped->contact, $stopped->lead_id, ConsentChannel::WhatsApp, 'replied "STOP" on WhatsApp', ['marketing_message_id' => $stopped->id]);
+    $filters = ReportFilters::fromArray([]);
+
+    expect(app(MarketingReport::class)->totals($filters))->toMatchArray(['unsubscribes' => 1, 'unsubscribe_rate' => 50.0])
+        ->and(app(MarketingReport::class)->campaigns($filters)->sole())->toMatchArray(['name' => 'June WhatsApp offer', 'unsubscribes' => 1]);
 });
 
 it('shows each workflow\'s runs started in the period by where they stand, and its messages', function () {

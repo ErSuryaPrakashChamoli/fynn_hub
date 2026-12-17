@@ -16,6 +16,11 @@ use Illuminate\Support\Str;
 class TemplateRenderer
 {
     /**
+     * A merge field as the renderer fills it: {{first_name}}.
+     */
+    private const string FieldPattern = '/\{\{\s*([a-z_]+)\s*\}\}/';
+
+    /**
      * @var array<string, string>
      */
     public const array Fields = [
@@ -47,6 +52,7 @@ class TemplateRenderer
             subject: $template->subject === null ? null : Str::limit($this->fill($template->subject, $values), 200, ''),
             body: $this->fill($template->body, $values),
             unsubscribeUrl: $unsubscribeUrl,
+            values: $values,
         );
     }
 
@@ -67,7 +73,21 @@ class TemplateRenderer
         return new RenderedMessage(
             subject: $template->subject === null ? null : $this->fill($template->subject, $values),
             body: $this->fill($template->body, $values),
+            values: $values,
         );
+    }
+
+    /**
+     * The merge fields a text uses, each once, in the order they first
+     * appear.
+     *
+     * @return list<string>
+     */
+    public static function fieldsIn(string $text): array
+    {
+        preg_match_all(self::FieldPattern, $text, $matches);
+
+        return array_values(array_unique(array_filter($matches[1], fn (string $field): bool => array_key_exists($field, self::Fields))));
     }
 
     /**
@@ -93,7 +113,7 @@ class TemplateRenderer
     private function fill(string $text, array $values): string
     {
         return (string) preg_replace_callback(
-            '/\{\{\s*([a-z_]+)\s*\}\}/',
+            self::FieldPattern,
             fn (array $match): string => $values[$match[1]] ?? $match[0],
             $text,
         );

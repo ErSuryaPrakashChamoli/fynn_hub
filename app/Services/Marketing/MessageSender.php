@@ -9,13 +9,15 @@ use App\Models\MarketingMessage;
 use App\Models\MessageTemplate;
 use App\Services\Marketing\Drivers\DriverRegistry;
 use App\Services\Marketing\Sms\DltTemplates;
+use App\Services\Marketing\WhatsApp\WhatsAppTemplates;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
 
 /**
  * Sends one queued message: the rules are checked again (consent may have
  * changed since the campaign started), an SMS is checked against its DLT
- * registration (never sent when it does not fit), then the driver sends it. One
+ * registration (never sent when it does not fit) and a WhatsApp message
+ * matched to its approved template, then the driver sends it. One
  * person's messages are sent one at a time, so two campaigns cannot both
  * pass the weekly cap check.
  */
@@ -27,6 +29,7 @@ class MessageSender
         private DriverRegistry $drivers,
         private LinkTracker $links,
         private DltTemplates $dlt,
+        private WhatsAppTemplates $whatsApp,
     ) {}
 
     public function send(MarketingMessage $message, MessageTemplate $template): MarketingMessage
@@ -72,6 +75,18 @@ class MessageSender
                 }
 
                 $content = $content->withDlt($registration);
+            }
+
+            if ($message->channel === MessageChannel::WhatsApp) {
+                $approved = $this->whatsApp->prepare($template, $content, $message->workspace_id);
+
+                if (is_string($approved)) {
+                    $message->forceFill(['status' => MarketingMessageStatus::Failed, 'error' => $approved])->save();
+
+                    return $message;
+                }
+
+                $content = $content->withWhatsApp($approved);
             }
 
             $result = $driver->send($message, $address, $content);

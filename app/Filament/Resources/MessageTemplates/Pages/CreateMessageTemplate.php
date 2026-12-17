@@ -31,6 +31,7 @@ class CreateMessageTemplate extends CreateRecord
         $channel = $data['channel'] instanceof MessageChannel ? $data['channel'] : MessageChannel::from((string) $data['channel']);
         $email = $channel === MessageChannel::Email;
         $sms = $channel === MessageChannel::Sms;
+        $whatsApp = $channel === MessageChannel::WhatsApp;
 
         $attributes = [
             'workspace_id' => $data['workspace_id'],
@@ -42,6 +43,9 @@ class CreateMessageTemplate extends CreateRecord
             'provider_template' => $email ? null : trim((string) $data['provider_template']),
             'sms_header_id' => $sms ? $data['sms_header_id'] : null,
             'dlt_text' => $sms ? $data['dlt_text'] : null,
+            'whatsapp_language' => $whatsApp ? trim((string) $data['whatsapp_language']) : null,
+            'whatsapp_category' => $whatsApp ? $data['whatsapp_category'] : null,
+            'whatsapp_parameters' => $whatsApp ? $data['whatsapp_parameters'] : null,
             'is_active' => true,
             'created_by_user_id' => Filament::auth()->id(),
         ];

@@ -37,6 +37,7 @@ class EditMessageTemplate extends EditRecord
 
         $email = $this->record->channel === MessageChannel::Email;
         $sms = $this->record->channel === MessageChannel::Sms;
+        $whatsApp = $this->record->channel === MessageChannel::WhatsApp;
 
         $attributes = [
             'name' => $data['name'],
@@ -45,6 +46,9 @@ class EditMessageTemplate extends EditRecord
             'provider_template' => $email ? null : trim((string) $data['provider_template']),
             'sms_header_id' => $sms ? $data['sms_header_id'] : null,
             'dlt_text' => $sms ? $data['dlt_text'] : null,
+            'whatsapp_language' => $whatsApp ? trim((string) $data['whatsapp_language']) : null,
+            'whatsapp_category' => $whatsApp ? $data['whatsapp_category'] : null,
+            'whatsapp_parameters' => $whatsApp ? $data['whatsapp_parameters'] : null,
             'is_active' => (bool) ($data['is_active'] ?? $this->record->is_active),
         ];
 

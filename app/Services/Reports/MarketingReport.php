@@ -158,14 +158,15 @@ class MarketingReport
     }
 
     /**
-     * The messages whose unsubscribe link was used in the period.
+     * The messages whose unsubscribe link was used in the period, or that
+     * the person opted out from on the channel (a STOP reply on WhatsApp).
      *
      * @return Collection<int, MarketingMessage>
      */
     private function unsubscribedMessages(ReportFilters $filters, ?int $workspaceId): Collection
     {
         $ids = ConsentRecord::query()
-            ->where('source', ConsentSource::Unsubscribe)
+            ->whereIn('source', [ConsentSource::Unsubscribe, ConsentSource::ChannelOptOut])
             ->whereBetween('captured_at', $filters->between())
             ->get(['id', 'evidence'])
             ->map(fn (ConsentRecord $record): int => (int) ($record->evidence['marketing_message_id'] ?? 0))

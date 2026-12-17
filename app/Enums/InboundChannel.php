@@ -13,6 +13,8 @@ enum InboundChannel: string implements HasLabel
     case MetaLead = 'meta_lead';
     case CsvImport = 'csv_import';
     case GoogleAdsLead = 'google_ads_lead';
+    case WhatsAppWebhook = 'whatsapp_webhook';
+    case WhatsAppReply = 'whatsapp_reply';
 
     public function getLabel(): string
     {
@@ -22,6 +24,8 @@ enum InboundChannel: string implements HasLabel
             self::MetaLead => 'Meta lead',
             self::CsvImport => 'CSV import',
             self::GoogleAdsLead => 'Google Ads lead',
+            self::WhatsAppWebhook => 'WhatsApp webhook',
+            self::WhatsAppReply => 'WhatsApp reply or opt-out',
             default => str($this->name)->headline()->toString(),
         };
     }

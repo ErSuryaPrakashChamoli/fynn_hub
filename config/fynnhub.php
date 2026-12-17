@@ -1,5 +1,7 @@
 <?php
 
+use App\Services\Marketing\WhatsApp\CloudApiGateway;
+
 return [
 
     /*
@@ -265,6 +267,31 @@ return [
     'sms' => [
         'gateway' => env('FLI_SMS_GATEWAY'),
         'gateways' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | WhatsApp Business
+    |--------------------------------------------------------------------------
+    |
+    | `gateway` names one of `gateways`, each an adapter implementing
+    | App\Services\Marketing\WhatsApp\WhatsAppGateway: Meta's Cloud API, or
+    | a business solution provider's adapter if one is chosen instead (owner
+    | action O-09). The Cloud API uses the Meta app (META_APP_ID,
+    | META_APP_SECRET) and each client's number and access token. Its
+    | webhook is /api/webhooks/whatsapp, signed with the same app secret.
+    | A reply that is one of `stop_words` (any case) withdraws the person's
+    | WhatsApp marketing consent.
+    |
+    */
+
+    'whatsapp' => [
+        'gateway' => env('FLI_WHATSAPP_GATEWAY', 'cloud_api'),
+        'gateways' => [
+            'cloud_api' => CloudApiGateway::class,
+        ],
+        'stop_words' => ['stop', 'stop promotions', 'stop all', 'unsubscribe', 'opt out', 'optout'],
+        'webhook_rate_per_minute' => (int) env('FLI_WHATSAPP_WEBHOOK_RATE_PER_MINUTE', 3000),
     ],
 
     'seo' => [

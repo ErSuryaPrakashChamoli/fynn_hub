@@ -142,6 +142,23 @@ class CampaignResource extends Resource
                             ->numeric()
                             ->helperText(fn (Campaign $record, int $state): string => $record->sent === 0 ? 'Nothing sent yet.' : number_format($state / $record->sent * 100, 1).' per 100 sent. Link scanners in some mail systems also count.')
                             ->visible(fn (Campaign $record): bool => $record->purpose === MessagePurpose::Marketing && $record->channel === MessageChannel::Email),
+                        TextEntry::make('delivered')
+                            ->label('Delivered')
+                            ->state(fn (Campaign $record): int => $record->messages()->whereNotNull('delivered_at')->count())
+                            ->numeric()
+                            ->helperText('As WhatsApp reported. Read counts as delivered.')
+                            ->visible(fn (Campaign $record): bool => $record->channel === MessageChannel::WhatsApp),
+                        TextEntry::make('read')
+                            ->label('Read')
+                            ->state(fn (Campaign $record): int => $record->messages()->whereNotNull('read_at')->count())
+                            ->numeric()
+                            ->helperText('Only from people who share read receipts.')
+                            ->visible(fn (Campaign $record): bool => $record->channel === MessageChannel::WhatsApp),
+                        TextEntry::make('replied')
+                            ->label('Replied')
+                            ->state(fn (Campaign $record): int => $record->messages()->whereNotNull('replied_at')->count())
+                            ->numeric()
+                            ->visible(fn (Campaign $record): bool => $record->channel === MessageChannel::WhatsApp),
                     ])
                     ->columns(5)
                     ->visible(fn (Campaign $record): bool => $record->audience_built_at !== null),

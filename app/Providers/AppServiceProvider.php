@@ -16,6 +16,7 @@ use App\Services\Distribution\SecureRandomSource;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\TenantLmsClient;
 use App\Services\Marketing\Sms\SmsGateway;
+use App\Services\Marketing\WhatsApp\WhatsAppGateway;
 use App\Services\Reputation\ListeningProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -50,6 +51,12 @@ class AppServiceProvider extends ServiceProvider
 
         if (is_string($smsGateway) && is_subclass_of($smsGateway, SmsGateway::class)) {
             $this->app->bind(SmsGateway::class, $smsGateway);
+        }
+
+        $whatsAppGateway = config('fynnhub.whatsapp.gateways.'.config('fynnhub.whatsapp.gateway'));
+
+        if (is_string($whatsAppGateway) && is_subclass_of($whatsAppGateway, WhatsAppGateway::class)) {
+            $this->app->bind(WhatsAppGateway::class, $whatsAppGateway);
         }
 
         $listeningProvider = config('fynnhub.listening.providers.'.config('fynnhub.listening.provider'));
@@ -135,6 +142,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('meta-webhook', fn (Request $request): Limit => Limit::perMinute(600)->by($request->ip()));
+        RateLimiter::for('whatsapp-webhook', fn (Request $request): Limit => Limit::perMinute((int) config('fynnhub.whatsapp.webhook_rate_per_minute'))->by('whatsapp:'.$request->ip()));
         RateLimiter::for('google-ads-webhook', fn (Request $request): Limit => Limit::perMinute(600)->by('google-ads:'.$request->ip()));
         RateLimiter::for('website-collect', fn (Request $request): Limit => Limit::perMinute((int) config('fynnhub.website.collect_rate_per_minute'))->by('collect:'.$request->ip()));
     }

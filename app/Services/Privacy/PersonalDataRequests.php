@@ -126,6 +126,9 @@ class PersonalDataRequests
                     'status' => $message->status->value,
                     'sent_at' => $message->sent_at?->toIso8601String(),
                     'reported_by_mail_server' => $message->feedback?->value,
+                    'delivered_at' => $message->delivered_at?->toIso8601String(),
+                    'read_at' => $message->read_at?->toIso8601String(),
+                    'replied_at' => $message->replied_at?->toIso8601String(),
                     'links_followed' => $message->clicks->map(fn (MarketingClick $click): array => [
                         'link' => $click->url,
                         'at' => $click->clicked_at->toIso8601String(),

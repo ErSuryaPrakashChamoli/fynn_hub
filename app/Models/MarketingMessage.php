@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One message to one person: sent, skipped (with the reason) or failed.
  * The address it went to is kept encrypted, as it was at sending time.
  */
-#[Fillable(['organization_id', 'workspace_id', 'campaign_id', 'workflow_run_id', 'workflow_step', 'contact_id', 'lead_id', 'channel', 'purpose', 'recipient', 'status', 'skip_reason', 'provider', 'provider_message_id', 'error', 'attempts', 'not_before', 'sent_at'])]
+#[Fillable(['organization_id', 'workspace_id', 'campaign_id', 'workflow_run_id', 'workflow_step', 'contact_id', 'lead_id', 'channel', 'purpose', 'recipient', 'status', 'skip_reason', 'provider', 'provider_message_id', 'error', 'attempts', 'not_before', 'sent_at', 'delivered_at', 'read_at', 'replied_at'])]
 #[Hidden(['recipient'])]
 class MarketingMessage extends Model
 {
@@ -38,6 +38,9 @@ class MarketingMessage extends Model
             'recipient' => 'encrypted',
             'not_before' => 'datetime',
             'sent_at' => 'datetime',
+            'delivered_at' => 'datetime',
+            'read_at' => 'datetime',
+            'replied_at' => 'datetime',
             'first_clicked_at' => 'datetime',
             'feedback' => EmailFeedbackType::class,
             'feedback_at' => 'datetime',

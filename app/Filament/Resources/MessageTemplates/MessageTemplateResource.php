@@ -5,6 +5,8 @@ namespace App\Filament\Resources\MessageTemplates;
 use App\Enums\Feature;
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
+use App\Enums\WhatsAppCategory;
+use App\Enums\WhatsAppParameters;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Filament\Resources\MessageTemplates\Pages\CreateMessageTemplate;
 use App\Filament\Resources\MessageTemplates\Pages\EditMessageTemplate;
@@ -14,8 +16,9 @@ use App\Models\MessageTemplate;
 use App\Models\SmsHeader;
 use App\Models\User;
 use App\Services\Marketing\CampaignManager;
-use App\Services\Marketing\Sms\DltTemplates;
+use App\Services\Marketing\TemplateRegistrations;
 use App\Services\Marketing\TemplateRenderer;
+use App\Services\Marketing\WhatsApp\WhatsAppTemplates;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -70,7 +73,7 @@ class MessageTemplateResource extends Resource
     public const array BodyLimits = [
         'email' => 20000,
         'sms' => 1000,
-        'whatsapp' => 4096,
+        'whatsapp' => WhatsAppTemplates::MaxBodyLength,
     ];
 
     public static function canAccess(): bool
@@ -124,7 +127,28 @@ class MessageTemplateResource extends Resource
                     ->required(fn (Get $get): bool => self::channel($get) !== null && self::channel($get) !== MessageChannel::Email)
                     ->visible(fn (Get $get): bool => self::channel($get) !== null && self::channel($get) !== MessageChannel::Email)
                     ->maxLength(150)
-                    ->helperText('The text must match the template registered with the operator or approved by WhatsApp, or the message is refused.'),
+                    ->helperText(fn (Get $get): string => self::channel($get) === MessageChannel::WhatsApp
+                        ? 'As shown in WhatsApp Manager, such as loan_offer_june. Write the message above as approved, with a merge field where the approved template has a variable; WhatsApp shows the approved text with the person\'s values.'
+                        : 'The text must match the template registered with the operator, or the message is refused.'),
+                TextInput::make('whatsapp_language')
+                    ->label('Approved language')
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->maxLength(15)
+                    ->placeholder('en')
+                    ->helperText('The language code the template was approved in, such as en, en_US, hi or mr.'),
+                Select::make('whatsapp_category')
+                    ->label('Approved category')
+                    ->options(WhatsAppCategory::class)
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->helperText('Marketing messages need a Marketing template; messages about the person\'s own enquiry a Utility one.'),
+                Select::make('whatsapp_parameters')
+                    ->label('Variables in the approved template')
+                    ->options(WhatsAppParameters::class)
+                    ->required(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->visible(fn (Get $get): bool => self::channel($get) === MessageChannel::WhatsApp)
+                    ->helperText('Named variables must have the merge fields\' names. Numbered ones are filled in the order the merge fields first appear: {{1}} the first, {{2}} the next different one. Templates with variables in their header or buttons are not supported.'),
                 Select::make('sms_header_id')
                     ->label('DLT header')
                     ->options(fn (Get $get): array => self::headerOptions($get('workspace_id'), $get('purpose')))
@@ -204,13 +228,14 @@ class MessageTemplateResource extends Resource
     }
 
     /**
-     * An SMS template must carry a DLT registration its message fits.
+     * An SMS template must carry a DLT registration its message fits; a
+     * WhatsApp template the details it was approved with.
      *
      * @throws ValidationException
      */
     public static function ensureRegistered(MessageTemplate $template): void
     {
-        $problems = app(DltTemplates::class)->problems($template);
+        $problems = app(TemplateRegistrations::class)->problems($template);
 
         if ($problems !== []) {
             throw ValidationException::withMessages(collect($problems)->mapWithKeys(fn (string $problem, string $field): array => ["data.{$field}" => $problem])->all());

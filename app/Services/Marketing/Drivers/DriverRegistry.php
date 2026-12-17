@@ -6,19 +6,20 @@ use App\Enums\MessageChannel;
 
 /**
  * The driver for each channel. SMS works once a DLT provider adapter is
- * configured (O-10); WhatsApp has none until its account is connected
- * (O-09). Campaigns on a channel without a driver cannot be scheduled.
+ * configured (O-10); WhatsApp once the Meta app is configured and a client
+ * number is connected (O-09). Campaigns on a channel without a driver
+ * cannot be scheduled.
  */
 class DriverRegistry
 {
-    public function __construct(private EmailDriver $email, private SmsDriver $sms) {}
+    public function __construct(private EmailDriver $email, private SmsDriver $sms, private WhatsAppDriver $whatsApp) {}
 
     public function for(MessageChannel $channel): ?MessageDriver
     {
         $driver = match ($channel) {
             MessageChannel::Email => $this->email,
             MessageChannel::Sms => $this->sms,
-            default => null,
+            MessageChannel::WhatsApp => $this->whatsApp,
         };
 
         return $driver?->isAvailable() === true ? $driver : null;

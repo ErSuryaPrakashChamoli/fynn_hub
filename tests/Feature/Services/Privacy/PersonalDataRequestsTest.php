@@ -160,7 +160,7 @@ it('leaves exports to members who see every client', function () {
 });
 
 it('exports everything held about the person, and records the export', function () {
-    pendingWorkFor($this->lead);
+    pendingWorkFor($this->lead)['sent']->update(['delivered_at' => '2026-12-16 10:05:00', 'read_at' => '2026-12-16 10:20:00']);
 
     $export = $this->requests->export($this->contact, $this->owner);
 
@@ -173,6 +173,10 @@ it('exports everything held about the person, and records the export', function 
         ->and($export['enquiries'][0]['history'][0])->toMatchArray(['what' => 'Called', 'note' => 'Riya asked for a call after 6'])
         ->and($export['consents'][0])->toMatchArray(['purpose' => 'lead_contact', 'status' => 'granted', 'wording' => 'I agree to be contacted about my loan enquiry.'])
         ->and(collect($export['messages'])->pluck('to')->all())->toBe(['riya@example.com', 'riya@example.com'])
+        ->and(collect($export['messages'])->map(fn (array $message): array => [$message['delivered_at'], $message['read_at'], $message['replied_at']])->all())->toBe([
+            ['2026-12-16T10:05:00+00:00', '2026-12-16T10:20:00+00:00', null],
+            [null, null, null],
+        ])
         ->and($export['email_suppression'])->toBeNull()
         ->and(collect($export['messages'])->pluck('links_followed.*.link')->all())->toBe([['https://fynnedge.example/offer?name=riya'], []])
         ->and(AuditLog::query()->where('action', 'contact.data_exported')->sole())->user_id->toBe($this->owner->id);

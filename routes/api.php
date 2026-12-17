@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\PoolController;
 use App\Http\Controllers\Api\V1\WebsiteLeadController;
 use App\Http\Controllers\Webhooks\GoogleAdsLeadController;
 use App\Http\Controllers\Webhooks\MetaWebhookController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -61,6 +62,16 @@ Route::prefix('v1/collect')->name('api.v1.collect.')->middleware('throttle:websi
 Route::prefix('webhooks/meta')->name('webhooks.meta.')->middleware('throttle:meta-webhook')->group(function (): void {
     Route::get('/', [MetaWebhookController::class, 'verify'])->name('verify');
     Route::post('/', [MetaWebhookController::class, 'receive'])->name('receive');
+});
+
+/*
+| WhatsApp Cloud API: delivery reports, replies and marketing preferences,
+| signed with the Meta app secret; the subscription check uses the same
+| verify token as Lead Ads.
+*/
+Route::prefix('webhooks/whatsapp')->name('webhooks.whatsapp.')->middleware('throttle:whatsapp-webhook')->group(function (): void {
+    Route::get('/', [MetaWebhookController::class, 'verify'])->name('verify');
+    Route::post('/', [WhatsAppWebhookController::class, 'receive'])->name('receive');
 });
 
 /*

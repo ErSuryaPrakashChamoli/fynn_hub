@@ -13,6 +13,7 @@ use App\Models\LeadSubmission;
 use App\Models\MarketingMessage;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 /**
@@ -103,6 +104,37 @@ class ConsentLedger
         ]);
 
         $this->audit->log('consent.unsubscribed', 'Unsubscribed from '.$message->channel->getLabel().' marketing through a message link', $record, ['marketing_message_id' => $message->getKey()]);
+
+        return $record;
+    }
+
+    /**
+     * The person stopped marketing on the channel itself, for example by
+     * replying STOP on WhatsApp or using WhatsApp's own "stop promotions"
+     * button: their marketing consent on that channel is withdrawn. Nothing
+     * is added when it already is.
+     *
+     * @param  array<string, int|string>  $evidence  what showed it, such as the message replied to
+     */
+    public function recordChannelOptOut(Contact $contact, ?int $leadId, ConsentChannel $channel, string $how, array $evidence, ?CarbonInterface $at = null): ?ConsentRecord
+    {
+        if ($this->refuses($contact, ConsentPurpose::Marketing, $channel)) {
+            return null;
+        }
+
+        $record = ConsentRecord::query()->create([
+            'contact_id' => $contact->getKey(),
+            'lead_id' => $leadId,
+            'purpose' => ConsentPurpose::Marketing,
+            'channel' => $channel,
+            'status' => ConsentStatus::Withdrawn,
+            'source' => ConsentSource::ChannelOptOut,
+            'wording' => Str::limit($how, 500, ''),
+            'evidence' => $evidence === [] ? null : $evidence,
+            'captured_at' => $at ?? now(),
+        ]);
+
+        $this->audit->log('consent.opted_out', 'Opted out of '.$channel->getLabel().' marketing: '.$how, $record, $evidence);
 
         return $record;
     }

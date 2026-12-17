@@ -1,0 +1,13 @@
+{
+    "error": {
+        "message": "MESSAGE",
+        "type": "OAuthException",
+        "code": CODE,
+        "error_data": {
+            "messaging_product": "whatsapp",
+            "details": "DETAILS"
+        },
+        "fbtrace_id": "AazLm8Gq3pX0Z5dPpQ4bH7s",
+        "is_transient": TRANSIENT
+    }
+}
