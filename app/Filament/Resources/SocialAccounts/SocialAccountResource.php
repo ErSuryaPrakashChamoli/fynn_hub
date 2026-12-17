@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\SocialAccounts;
 
 use App\Enums\Feature;
+use App\Enums\Permission;
 use App\Enums\PublisherKind;
 use App\Enums\SocialAccountStatus;
 use App\Enums\SocialPlatform;
@@ -11,9 +12,11 @@ use App\Filament\Resources\SocialAccounts\Pages\CreateSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\EditSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
 use App\Filament\Support\DomainRules;
+use App\Models\GoogleConnection;
 use App\Models\MetaPage;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Google\GoogleBusinessProfile;
 use App\Services\Platform\Entitlements;
 use App\Services\Social\SocialAccountManager;
 use App\Services\Social\SocialInsights;
@@ -39,7 +42,8 @@ use UnitEnum;
 
 /**
  * The places each client's content is posted: posted by hand, or
- * automatically through a connected Meta Page (Facebook and Instagram).
+ * automatically through a connected Meta Page (Facebook and Instagram) or,
+ * for a Google Business Profile location, a connected Google account.
  * Automatic accounts are checked daily; one that cannot post needs
  * attention and raises an alert.
  */
@@ -85,19 +89,35 @@ class SocialAccountResource extends Resource
                     ->required()
                     ->live()
                     ->disabledOn('edit')
-                    ->helperText('Automatic posting needs a Meta Page connected to this client.'),
+                    ->helperText('Automatic posting needs a Meta Page connected to this client or, for a Google Business Profile location, a connected Google account.'),
                 Select::make('meta_page_id')
                     ->label('Meta Page')
                     ->options(fn (Get $get): array => self::pageOptions($get('workspace_id'), $get('platform')))
-                    ->visible(fn (Get $get): bool => self::isAutomatic($get('publisher')))
-                    ->required(fn (Get $get): bool => self::isAutomatic($get('publisher')))
+                    ->visible(fn (Get $get): bool => self::publishesThrough($get('publisher'), PublisherKind::MetaGraph))
+                    ->required(fn (Get $get): bool => self::publishesThrough($get('publisher'), PublisherKind::MetaGraph))
                     ->disabledOn('edit'),
+                Select::make('google_connection_id')
+                    ->label('Google account')
+                    ->options(fn (): array => GoogleConnection::optionsFor(GoogleConnection::BusinessProfileScope))
+                    ->helperText('Connected under Integrations → Google accounts; it must be an owner or manager of the profile.')
+                    ->visible(fn (Get $get): bool => self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile))
+                    ->required(fn (Get $get): bool => self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile))
+                    ->live()
+                    ->disabledOn('edit'),
+                Select::make('google_location')
+                    ->label('Location')
+                    ->options(fn (Get $get): array => GoogleBusinessProfile::forForm($get('google_connection_id'))['locations'])
+                    ->searchable()
+                    ->helperText(fn (Get $get): ?string => GoogleBusinessProfile::forForm($get('google_connection_id'))['error'])
+                    ->visible(fn (Get $get, string $operation): bool => $operation === 'create' && self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile))
+                    ->required(fn (Get $get): bool => self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile)),
                 TextInput::make('name')->required()->maxLength(150)->helperText('How the team recognises it, e.g. "Acme Instagram".'),
                 TextInput::make('handle')->maxLength(150)->prefix('@'),
                 TextInput::make('external_id')
-                    ->label('Profile link or id')
+                    ->label(fn (Get $get): string => self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile) ? 'Location' : 'Profile link or id')
                     ->maxLength(255)
-                    ->visible(fn (Get $get): bool => ! self::isAutomatic($get('publisher')))
+                    ->visible(fn (Get $get, string $operation): bool => self::publishesThrough($get('publisher'), PublisherKind::Manual)
+                        || ($operation === 'edit' && self::publishesThrough($get('publisher'), PublisherKind::GoogleBusinessProfile)))
                     ->disabledOn('edit'),
                 TextInput::make('daily_limit')
                     ->label('Posts per day at most')
@@ -242,7 +262,11 @@ class SocialAccountResource extends Resource
     public static function publisherOptions(mixed $platform): array
     {
         $platform = $platform instanceof SocialPlatform ? $platform : SocialPlatform::tryFrom((string) $platform);
-        $kinds = $platform?->isMeta() === true ? PublisherKind::cases() : [PublisherKind::Manual];
+        $kinds = match (true) {
+            $platform?->isMeta() === true => [PublisherKind::Manual, PublisherKind::MetaGraph],
+            $platform === SocialPlatform::GoogleBusiness && Auth::user() instanceof User && Auth::user()->hasPermission(Permission::ManageIntegrations) => [PublisherKind::Manual, PublisherKind::GoogleBusinessProfile],
+            default => [PublisherKind::Manual],
+        };
 
         return collect($kinds)->mapWithKeys(fn (PublisherKind $kind): array => [$kind->value => $kind->getLabel()])->all();
     }
@@ -271,9 +295,9 @@ class SocialAccountResource extends Resource
             ->all();
     }
 
-    private static function isAutomatic(mixed $publisher): bool
+    private static function publishesThrough(mixed $publisher, PublisherKind $kind): bool
     {
-        return ($publisher instanceof PublisherKind ? $publisher : PublisherKind::tryFrom((string) $publisher)) === PublisherKind::MetaGraph;
+        return ($publisher instanceof PublisherKind ? $publisher : PublisherKind::tryFrom((string) $publisher)) === $kind;
     }
 
     private static function user(): User

@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * Calls Google's reporting APIs (Analytics Data, Analytics Admin, Search
- * Console) as a connected Google account. Each call is logged without its
- * token; a refused token (401) is renewed on the next call.
+ * Calls Google's APIs (Analytics Data, Analytics Admin, Search Console,
+ * Business Profile) as a connected Google account. Each call is logged
+ * without its token; a refused token (401) is renewed on the next call.
  */
 class GoogleApi
 {
@@ -30,6 +30,16 @@ class GoogleApi
     public function post(GoogleConnection $connection, string $scope, string $operation, string $url, array $body): RemoteResponse
     {
         return $this->call($connection, $scope, $operation, 'POST', $url, $body);
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     *
+     * @throws GoogleOAuthException when the account cannot be used for the scope
+     */
+    public function put(GoogleConnection $connection, string $scope, string $operation, string $url, array $body): RemoteResponse
+    {
+        return $this->call($connection, $scope, $operation, 'PUT', $url, $body);
     }
 
     /**
@@ -73,7 +83,11 @@ class GoogleApi
 
         try {
             $request = Http::withToken($token)->acceptJson()->timeout((int) config('fynnhub.google.timeout'))->connectTimeout(5)->withUserAgent('FynnHub/1.0');
-            $response = $method === 'GET' ? $request->get($url, $data) : $request->post($url, $data);
+            $response = match ($method) {
+                'GET' => $request->get($url, $data),
+                'PUT' => $request->put($url, $data),
+                default => $request->post($url, $data),
+            };
             $json = $response->json();
 
             $result = new RemoteResponse(

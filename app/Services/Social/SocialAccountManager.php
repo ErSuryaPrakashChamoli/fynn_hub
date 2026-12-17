@@ -3,13 +3,16 @@
 namespace App\Services\Social;
 
 use App\Enums\AlertSeverity;
+use App\Enums\Permission;
 use App\Enums\PublisherKind;
 use App\Enums\SocialAccountStatus;
 use App\Enums\SocialPlatform;
+use App\Models\GoogleConnection;
 use App\Models\MetaPage;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Google\GoogleBusinessProfile;
 use App\Services\Meta\MetaGraphClient;
 use App\Services\Monitoring\AlertManager;
 use Carbon\CarbonInterface;
@@ -19,8 +22,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Registers social accounts and checks that automatic ones can still post:
  * the Page or Instagram account answers, the token is valid and carries
- * the publishing permissions. An account that cannot post needs attention
- * and raises an alert until it is fixed.
+ * the publishing permissions; for a Google Business Profile location, the
+ * Google account can still use it. An account that cannot post needs
+ * attention and raises an alert until it is fixed.
  */
 class SocialAccountManager
 {
@@ -39,6 +43,7 @@ class SocialAccountManager
         private SocialCapabilities $capabilities,
         private AuditLogger $audit,
         private AlertManager $alerts,
+        private GoogleBusinessProfile $google,
     ) {}
 
     /**
@@ -49,10 +54,15 @@ class SocialAccountManager
         $platform = $data['platform'] instanceof SocialPlatform ? $data['platform'] : SocialPlatform::from((string) $data['platform']);
         $publisher = ($data['publisher'] ?? null) instanceof PublisherKind ? $data['publisher'] : PublisherKind::from((string) ($data['publisher'] ?? PublisherKind::Manual->value));
         $page = null;
+        $connection = null;
+
+        if ($publisher === PublisherKind::GoogleBusinessProfile) {
+            $connection = $this->googleLocation($platform, $data, $actor);
+        }
 
         if ($publisher === PublisherKind::MetaGraph) {
             if (! $platform->isMeta()) {
-                throw ValidationException::withMessages(['publisher' => 'Only Facebook and Instagram can be posted to automatically for now.']);
+                throw ValidationException::withMessages(['publisher' => 'Only Facebook and Instagram are posted to through Meta.']);
             }
 
             $page = MetaPage::query()->whereKey($data['meta_page_id'] ?? null)->where('workspace_id', $data['workspace_id'] ?? null)->first();
@@ -71,9 +81,11 @@ class SocialAccountManager
             'platform' => $platform,
             'publisher' => $publisher,
             'meta_page_id' => $page?->getKey(),
+            'google_connection_id' => $connection?->getKey(),
             'external_id' => match (true) {
                 $page !== null && $platform === SocialPlatform::Instagram => $page->instagram_account_id,
                 $page !== null => $page->page_id,
+                $connection !== null => trim((string) $data['google_location']),
                 default => $data['external_id'] ?? null,
             },
             'status' => SocialAccountStatus::Active,
@@ -95,9 +107,11 @@ class SocialAccountManager
             return $account->status;
         }
 
-        [$status, $error, $scopes, $expiresAt] = $account->publisher === PublisherKind::MetaGraph
-            ? $this->checkMeta($account)
-            : [SocialAccountStatus::Active, null, null, null];
+        [$status, $error, $scopes, $expiresAt] = match ($account->publisher) {
+            PublisherKind::MetaGraph => $this->checkMeta($account),
+            PublisherKind::GoogleBusinessProfile => $this->checkGoogle($account),
+            default => [SocialAccountStatus::Active, null, null, null],
+        };
 
         $account->forceFill([
             'status' => $status,
@@ -181,5 +195,66 @@ class SocialAccountManager
         }
 
         return [SocialAccountStatus::Active, null, $scopes, $expiresAt];
+    }
+
+    /**
+     * The Google account a Google Business Profile location is posted to
+     * as, once it is checked that the account can use the location.
+     * Choosing them needs permission to manage integrations: the account
+     * sees every client's locations.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function googleLocation(SocialPlatform $platform, array $data, User $actor): GoogleConnection
+    {
+        if ($platform !== SocialPlatform::GoogleBusiness) {
+            throw ValidationException::withMessages(['publisher' => 'Only a Google Business Profile location is posted to through Google.']);
+        }
+
+        if (! $actor->hasPermission(Permission::ManageIntegrations)) {
+            throw ValidationException::withMessages(['publisher' => 'Ask a member who manages integrations to connect this location: it needs a Google account.']);
+        }
+
+        $connection = GoogleConnection::query()->find($data['google_connection_id'] ?? null);
+        $location = trim((string) ($data['google_location'] ?? ''));
+
+        $problems = array_filter([
+            'google_connection_id' => match (true) {
+                $connection === null => 'Choose a Google account connected under Integrations → Google accounts.',
+                ! $connection->isUsable(GoogleConnection::BusinessProfileScope) => $connection->label().' cannot be used for Google Business Profile: connect it again under Integrations → Google accounts with that box ticked, or choose another.',
+                default => null,
+            },
+            'google_location' => GoogleBusinessProfile::isLocation($location) ? null : 'Choose the location from the list, or enter it as accounts/…/locations/… .',
+        ]);
+
+        if ($problems !== []) {
+            throw ValidationException::withMessages($problems);
+        }
+
+        $problem = $this->google->check($connection, $location);
+
+        if ($problem !== null) {
+            throw ValidationException::withMessages(['google_location' => $problem]);
+        }
+
+        return $connection;
+    }
+
+    /**
+     * @return array{0: SocialAccountStatus, 1: ?string, 2: null, 3: null}
+     */
+    private function checkGoogle(SocialAccount $account): array
+    {
+        $connection = $account->googleConnection;
+
+        if (! $connection instanceof GoogleConnection || ! $connection->isUsable(GoogleConnection::BusinessProfileScope)) {
+            return [SocialAccountStatus::NeedsAttention, 'The Google account of this location is not connected for Google Business Profile any more: connect it again under Integrations → Google accounts.', null, null];
+        }
+
+        $problem = $this->google->check($connection, (string) $account->external_id);
+
+        return [$problem === null ? SocialAccountStatus::Active : SocialAccountStatus::NeedsAttention, $problem, null, null];
     }
 }

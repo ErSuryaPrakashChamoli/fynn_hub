@@ -1,0 +1,14 @@
+{
+    "name": "accounts/111111111111111111111/locations/2222222222222222222/localPosts/7777777777777777777",
+    "languageCode": "en",
+    "summary": "Home loans from 8.4% this month.",
+    "callToAction": {
+        "actionType": "LEARN_MORE",
+        "url": "https://acme-lending.example/home-loans"
+    },
+    "createTime": "2026-12-17T10:00:00Z",
+    "updateTime": "2026-12-17T10:00:00Z",
+    "state": "LIVE",
+    "searchUrl": "https://local.google.com/place?id=1234567890&use=posts&lpsid=7777777777777777777",
+    "topicType": "STANDARD"
+}

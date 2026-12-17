@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Notifications\ContentNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Monitoring\AlertManager;
+use App\Services\Social\Publishers\GoogleBusinessPublisher;
 use App\Services\Social\Publishers\MetaGraphPublisher;
 use App\Services\Social\Publishers\PublishResult;
 use App\Services\Social\Publishers\SocialPublisher;
@@ -329,6 +330,7 @@ class PublishingEngine
     {
         return match ($kind) {
             PublisherKind::MetaGraph => app(MetaGraphPublisher::class),
+            PublisherKind::GoogleBusinessProfile => app(GoogleBusinessPublisher::class),
             PublisherKind::Manual => throw new LogicException('Posts made by hand have no publisher.'),
         };
     }

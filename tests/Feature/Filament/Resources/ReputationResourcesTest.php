@@ -12,6 +12,8 @@ use App\Filament\Resources\ReputationItems\Pages\ViewReputationItem;
 use App\Filament\Resources\ReputationItems\ReputationItemResource;
 use App\Filament\Resources\ReputationItems\Widgets\ReputationOverview;
 use App\Filament\Resources\ReputationSources\Pages\ManageReputationSources;
+use App\Jobs\ImportGoogleReviews;
+use App\Models\GoogleConnection;
 use App\Models\Membership;
 use App\Models\ReputationItem;
 use App\Models\ReputationSource;
@@ -21,8 +23,12 @@ use App\Services\Ai\AiReply;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -206,4 +212,139 @@ it('is open to staff on plans with reviews and mentions, never to client users',
     $this->organization->update(['plan' => Plan::Trial]);
     $this->actingAs($this->manager)->get(ReputationItemResource::getUrl('index'))->assertForbidden();
     $this->actingAs($this->manager)->get(route('filament.admin.resources.reputation-sources.index'))->assertForbidden();
+});
+
+it('reads a Google source\'s reviews from a location its Google account manages, chosen by members who manage integrations', function () {
+    Bus::fake([ImportGoogleReviews::class]);
+    Http::preventStrayRequests();
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $connection = GoogleConnection::factory()->create(['google_email' => 'reviews@agency.example', 'access_token' => 'ya29.current', 'access_token_expires_at' => now()->addHour()]);
+    GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create(['google_email' => 'ga-only@agency.example']);
+    Http::fake([
+        'mybusinessaccountmanagement.googleapis.com/*' => Http::response(['accounts' => [['name' => 'accounts/111111111111111111111', 'accountName' => 'Anil Kumar']]]),
+        'mybusinessbusinessinformation.googleapis.com/*' => Http::response(jsonFixture('google/gbp_locations')),
+        'mybusiness.googleapis.com/*' => Http::response(['reviews' => []]),
+    ]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ManageReputationSources::class)
+        ->assertActionHidden(TestAction::make('connectGoogle')->table($this->source));
+
+    Livewire::actingAs($admin)
+        ->test(ManageReputationSources::class)
+        ->mountAction(TestAction::make('connectGoogle')->table($this->source))
+        ->assertMountedActionModalSee('reviews@agency.example')
+        ->assertMountedActionModalDontSee('ga-only@agency.example')
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertFormFieldExists('gbp_location', fn ($field): bool => $field->getOptions() === [
+            'accounts/111111111111111111111/locations/4444444444444444444' => 'Acme Lending, Nashik',
+            'accounts/111111111111111111111/locations/2222222222222222222' => 'Acme Lending, Pune',
+        ])
+        ->fillForm(['gbp_location' => 'accounts/111111111111111111111/locations/2222222222222222222'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Reading reviews from Google')
+        ->assertSee(['Acme Lending, Pune', 'Not read yet']);
+
+    expect($this->source->fresh())
+        ->google_connection_id->toBe($connection->id)
+        ->gbp_location->toBe('accounts/111111111111111111111/locations/2222222222222222222')
+        ->gbp_location_title->toBe('Acme Lending, Pune');
+    Bus::assertDispatched(ImportGoogleReviews::class, fn (ImportGoogleReviews $job): bool => $job->sourceId === $this->source->id);
+});
+
+it('says why the Google locations could not be listed', function () {
+    Http::preventStrayRequests();
+    $connection = GoogleConnection::factory()->create(['access_token' => 'ya29.current', 'access_token_expires_at' => now()->addHour()]);
+    Http::fake(['mybusinessaccountmanagement.googleapis.com/*' => Http::response(googleApiError(429, 'RESOURCE_EXHAUSTED', 'Quota exceeded with limit 0.'), 429)]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ManageReputationSources::class)
+        ->mountAction(TestAction::make('connectGoogle')->table($this->source))
+        ->fillForm(['google_connection_id' => $connection->id])
+        ->assertMountedActionModalSee('Google Business Profile did not list the accounts: Quota exceeded with limit 0.');
+});
+
+it('says why a Google location was not connected', function () {
+    Bus::fake([ImportGoogleReviews::class]);
+    Http::preventStrayRequests();
+    $connection = GoogleConnection::factory()->create(['google_email' => 'reviews@agency.example', 'access_token' => 'ya29.current', 'access_token_expires_at' => now()->addHour()]);
+    Http::fake([
+        'mybusinessaccountmanagement.googleapis.com/*' => Http::response(['accounts' => [['name' => 'accounts/111111111111111111111']]]),
+        'mybusinessbusinessinformation.googleapis.com/*' => Http::response(jsonFixture('google/gbp_locations')),
+        'mybusiness.googleapis.com/*' => Http::response(googleApiError(403, 'PERMISSION_DENIED', 'The caller does not have permission'), 403),
+    ]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ManageReputationSources::class)
+        ->mountAction(TestAction::make('connectGoogle')->table($this->source))
+        ->fillForm(['google_connection_id' => $connection->id, 'gbp_location' => 'accounts/111111111111111111111/locations/2222222222222222222'])
+        ->callMountedAction()
+        ->assertNotified(Notification::make()->title('Not saved')->body('The Google account reviews@agency.example cannot manage the Business Profile location accounts/111111111111111111111/locations/2222222222222222222 (The caller does not have permission). Make it a manager of the profile in Google Business Profile; Google must also have approved FLI\'s access to the Business Profile APIs.')->danger());
+
+    expect($this->source->fresh()->importsGoogleReviews())->toBeFalse();
+    Bus::assertNotDispatched(ImportGoogleReviews::class);
+});
+
+it('reads a connected source\'s reviews again on request and stops reading them, only for Google sources', function () {
+    Bus::fake([ImportGoogleReviews::class]);
+    $this->source->forceFill(['google_connection_id' => GoogleConnection::factory()->create()->id, 'gbp_location' => 'accounts/1/locations/2', 'gbp_location_title' => 'Acme Lending, Pune', 'gbp_last_error' => 'Google Business Profile could not answer now.'])->save();
+    $facebook = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Facebook, 'name' => 'Acme Facebook']);
+    $switchedOff = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Google, 'name' => 'Old branch', 'is_active' => false, 'google_connection_id' => GoogleConnection::factory()->create()->id, 'gbp_location' => 'accounts/1/locations/3', 'gbp_imported_at' => '2026-12-16 03:30:00']);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ManageReputationSources::class)
+        ->assertSee('Google Business Profile could not answer now.')
+        ->assertActionHidden(TestAction::make('connectGoogle')->table($facebook))
+        ->assertActionHidden(TestAction::make('readGoogle')->table($facebook))
+        ->assertActionHidden(TestAction::make('disconnectGoogle')->table($facebook))
+        ->assertActionHidden(TestAction::make('connectGoogle')->table($switchedOff))
+        ->assertActionHidden(TestAction::make('readGoogle')->table($switchedOff))
+        ->assertSee(['accounts/1/locations/3', 'Last read 16 Dec 2026, 09:00']);
+
+    Livewire::actingAs($this->manager)
+        ->test(ManageReputationSources::class)
+        ->callAction(TestAction::make('readGoogle')->table($this->source))
+        ->assertNotified('Reading reviews from Google')
+        ->callAction(TestAction::make('disconnectGoogle')->table($this->source))
+        ->assertNotified('Reviews are no longer read from Google')
+        ->assertActionHidden(TestAction::make('readGoogle')->table($this->source))
+        ->assertActionHidden(TestAction::make('disconnectGoogle')->table($this->source));
+
+    Bus::assertDispatched(ImportGoogleReviews::class, fn (ImportGoogleReviews $job): bool => $job->sourceId === $this->source->id);
+    expect($this->source->fresh()->importsGoogleReviews())->toBeFalse();
+});
+
+it('posts an approved reply to a review read from Google', function () {
+    Http::preventStrayRequests();
+    $connection = GoogleConnection::factory()->create(['google_email' => 'reviews@agency.example', 'access_token' => 'ya29.current', 'access_token_expires_at' => now()->addHour()]);
+    $this->source->forceFill(['google_connection_id' => $connection->id, 'gbp_location' => 'accounts/1/locations/2'])->save();
+    $item = ReputationItem::factory()->create(['reputation_source_id' => $this->source->id, 'external_id' => 'AbFvOqm2', 'status' => ReputationStatus::Approved, 'reply_draft' => 'Sorry, Ravi. We will call you today.']);
+    $byHand = ReputationItem::factory()->create(['reputation_source_id' => $this->source->id, 'external_id' => null, 'status' => ReputationStatus::Approved, 'reply_draft' => 'Thanks']);
+    Http::fake(['mybusiness.googleapis.com/*' => Http::response(['comment' => 'Sorry, Ravi. We will call you today.', 'reviewReplyState' => 'PENDING'])]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewReputationItem::class, ['record' => $byHand->getRouteKey()])
+        ->assertActionHidden('postToGoogle')
+        ->assertActionVisible('responded');
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewReputationItem::class, ['record' => $item->getRouteKey()])
+        ->mountAction('postToGoogle')
+        ->assertMountedActionModalSee(['reviews@agency.example', 'Sorry, Ravi. We will call you today.'])
+        ->callMountedAction()
+        ->assertNotified('Reply posted on Google');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->url() === 'https://mybusiness.googleapis.com/v4/accounts/1/locations/2/reviews/AbFvOqm2/reply');
+    expect($item->fresh())->status->toBe(ReputationStatus::Responded)->responded_by_user_id->toBe($this->manager->id);
+
+    $drafted = ReputationItem::factory()->create(['reputation_source_id' => $this->source->id, 'external_id' => 'R10', 'status' => ReputationStatus::Drafted, 'reply_draft' => 'Thanks']);
+    Livewire::actingAs($this->manager)->test(ViewReputationItem::class, ['record' => $drafted->getRouteKey()])->assertActionHidden('postToGoogle');
+
+    $notReadFromGoogle = ReputationItem::factory()->create(['reputation_source_id' => ReputationSource::factory()->create(['workspace_id' => $this->workspace->id])->id, 'external_id' => 'R11', 'status' => ReputationStatus::Approved, 'reply_draft' => 'Thanks']);
+    Livewire::actingAs($this->manager)->test(ViewReputationItem::class, ['record' => $notReadFromGoogle->getRouteKey()])->assertActionHidden('postToGoogle')->assertActionVisible('responded');
+
+    $analyst = User::factory()->role(UserRole::Analyst)->create();
+    $other = ReputationItem::factory()->create(['reputation_source_id' => $this->source->id, 'external_id' => 'R9', 'status' => ReputationStatus::Approved, 'reply_draft' => 'Thanks']);
+    Livewire::actingAs($analyst)->test(ViewReputationItem::class, ['record' => $other->getRouteKey()])->assertActionHidden('postToGoogle');
 });

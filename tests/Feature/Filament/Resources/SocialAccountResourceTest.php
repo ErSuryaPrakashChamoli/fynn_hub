@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Filament\Resources\SocialAccounts\Pages\CreateSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\EditSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
+use App\Models\GoogleConnection;
 use App\Models\MetaPage;
 use App\Models\Publication;
 use App\Models\PublicationInsight;
@@ -53,6 +54,7 @@ it('connects an Instagram account through the client\'s Meta Page and warns when
     Livewire::actingAs($this->manager)
         ->test(CreateSocialAccount::class)
         ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'instagram', 'publisher' => 'meta_graph'])
+        ->assertFormFieldExists('publisher', fn ($field): bool => array_keys($field->getOptions()) === ['manual', 'meta_graph'])
         ->assertFormFieldExists('meta_page_id', fn ($field): bool => array_keys($field->getOptions()) === [$page->id])
         ->fillForm(['meta_page_id' => $page->id, 'name' => 'Acme Instagram'])
         ->call('create')
@@ -135,4 +137,48 @@ it('records an account\'s followers and shows its last 30 days', function () {
         ->assertTableColumnStateSet('latestInsight.followers', 5450, $account)
         ->mountAction(TestAction::make('insights')->table($account))
         ->assertMountedActionModalSee(['5,450', '+250 in 30 days', 'Entered from LinkedIn insights, '.$today->format('d M Y'), '3,100', '160', $post->contentItem->title]);
+});
+
+it('posts to a Google Business Profile location through a Google account, set up by members who manage integrations', function () {
+    Http::preventStrayRequests();
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $connection = GoogleConnection::factory()->create(['google_email' => 'posts@agency.example', 'access_token' => 'ya29.current', 'access_token_expires_at' => now()->addHour()]);
+    GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create(['google_email' => 'ga-only@agency.example']);
+    Http::fake([
+        'mybusinessaccountmanagement.googleapis.com/*' => Http::response(['accounts' => [['name' => 'accounts/111111111111111111111', 'accountName' => 'Anil Kumar']]]),
+        'mybusinessbusinessinformation.googleapis.com/*' => Http::response(jsonFixture('google/gbp_locations')),
+        'mybusiness.googleapis.com/*' => Http::response(['reviews' => []]),
+    ]);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateSocialAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'google_business'])
+        ->assertFormFieldExists('publisher', fn ($field): bool => array_keys($field->getOptions()) === ['manual']);
+
+    Livewire::actingAs($admin)
+        ->test(CreateSocialAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'google_business'])
+        ->assertFormFieldExists('publisher', fn ($field): bool => array_keys($field->getOptions()) === ['manual', 'google_business_profile'])
+        ->fillForm(['publisher' => 'google_business_profile', 'google_connection_id' => $connection->id])
+        ->assertFormFieldExists('google_connection_id', fn ($field): bool => $field->getOptions() === [$connection->id => 'posts@agency.example'])
+        ->assertFormFieldExists('google_location', fn ($field): bool => $field->getOptions() === [
+            'accounts/111111111111111111111/locations/4444444444444444444' => 'Acme Lending, Nashik',
+            'accounts/111111111111111111111/locations/2222222222222222222' => 'Acme Lending, Pune',
+        ])
+        ->fillForm(['google_location' => 'accounts/111111111111111111111/locations/2222222222222222222', 'name' => 'Acme Pune'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(SocialAccount::query()->sole())
+        ->publisher->toBe(PublisherKind::GoogleBusinessProfile)
+        ->google_connection_id->toBe($connection->id)
+        ->external_id->toBe('accounts/111111111111111111111/locations/2222222222222222222')
+        ->status->toBe(SocialAccountStatus::Active);
+
+    Livewire::actingAs($admin)
+        ->test(EditSocialAccount::class, ['record' => SocialAccount::query()->sole()->getRouteKey()])
+        ->assertFormFieldVisible('external_id')
+        ->assertFormFieldDisabled('external_id')
+        ->assertFormFieldExists('external_id', fn ($field): bool => $field->getLabel() === 'Location')
+        ->assertFormSet(['external_id' => 'accounts/111111111111111111111/locations/2222222222222222222']);
 });

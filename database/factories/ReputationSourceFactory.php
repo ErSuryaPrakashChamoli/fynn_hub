@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\ReputationPlatform;
+use App\Models\GoogleConnection;
 use App\Models\ReputationSource;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
@@ -27,5 +28,19 @@ class ReputationSourceFactory extends Factory
             'url' => 'https://g.page/acme-pune',
             'is_active' => true,
         ];
+    }
+
+    /**
+     * Its reviews are read from a Google Business Profile location through
+     * a connected Google account.
+     */
+    public function googleBusiness(?GoogleConnection $connection = null, string $location = 'accounts/111111111111111111111/locations/2222222222222222222'): static
+    {
+        return $this->state(fn (): array => [
+            'platform' => ReputationPlatform::Google,
+            'google_connection_id' => $connection ?? GoogleConnection::factory(),
+            'gbp_location' => $location,
+            'gbp_location_title' => 'Acme Lending, Pune',
+        ]);
     }
 }

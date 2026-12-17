@@ -1,0 +1,27 @@
+{
+    "locations": [
+        {
+            "name": "locations/2222222222222222222",
+            "title": "Acme Lending",
+            "storefrontAddress": {
+                "regionCode": "IN",
+                "languageCode": "en",
+                "postalCode": "411001",
+                "administrativeArea": "Maharashtra",
+                "locality": "Pune",
+                "addressLines": ["12 MG Road"]
+            }
+        },
+        {
+            "name": "locations/4444444444444444444",
+            "title": "Acme Lending",
+            "storefrontAddress": {
+                "regionCode": "IN",
+                "postalCode": "422001",
+                "administrativeArea": "Maharashtra",
+                "locality": "Nashik",
+                "addressLines": ["3 College Road"]
+            }
+        }
+    ]
+}

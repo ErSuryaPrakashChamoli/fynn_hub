@@ -18,14 +18,15 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A client's social profile that content is published to. Automatic
- * publishing through Meta uses the connected Page's token; nothing secret
+ * publishing through Meta uses the connected Page's token, and to a Google
+ * Business Profile location the connected Google account; nothing secret
  * is stored here.
  *
  * `capabilities`: the latest capability profile (see SocialCapabilities).
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'platform', 'name', 'handle', 'external_id', 'publisher', 'meta_page_id', 'status',
-    'capabilities', 'scopes', 'token_expires_at', 'last_checked_at', 'last_error', 'daily_limit', 'created_by_user_id',
+    'organization_id', 'workspace_id', 'platform', 'name', 'handle', 'external_id', 'publisher', 'meta_page_id', 'google_connection_id',
+    'status', 'capabilities', 'scopes', 'token_expires_at', 'last_checked_at', 'last_error', 'daily_limit', 'created_by_user_id',
 ])]
 class SocialAccount extends Model
 {
@@ -55,6 +56,17 @@ class SocialAccount extends Model
     public function metaPage(): BelongsTo
     {
         return $this->belongsTo(MetaPage::class);
+    }
+
+    /**
+     * The Google account a Google Business Profile location is posted to
+     * as; the location is `external_id`.
+     *
+     * @return BelongsTo<GoogleConnection, $this>
+     */
+    public function googleConnection(): BelongsTo
+    {
+        return $this->belongsTo(GoogleConnection::class);
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Filament\Support\DomainRules;
 use App\Models\ReputationItem;
 use App\Models\User;
 use App\Services\Ai\AiAssistant;
+use App\Services\Google\GoogleBusinessReviews;
 use App\Services\Reputation\Reputation;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -69,6 +70,15 @@ class ViewReputationItem extends ViewRecord
                 ->requiresConfirmation()
                 ->modalDescription(fn (): string => ($this->record->reply_draft_by_ai ? "Suggested by AI and not edited since. Check it before approving.\n\n" : '').$this->record->reply_draft)
                 ->action(fn () => $this->run(fn (Reputation $reputation, User $user) => $reputation->approveReply($this->record, $user), 'Reply approved')),
+            Action::make('postToGoogle')
+                ->label('Post reply on Google')
+                ->icon(Heroicon::OutlinedPaperAirplane)
+                ->color('success')
+                ->visible(fn (): bool => $this->record->status === ReputationStatus::Approved && $this->canManage() && $this->record->source->importsGoogleReviews() && filled($this->record->external_id))
+                ->requiresConfirmation()
+                ->modalDescription(fn (): string => "The approved reply is posted on Google as {$this->record->source->googleConnection?->label()}. Google may check it before showing it.\n\n".$this->record->reply_draft)
+                ->modalSubmitActionLabel('Post')
+                ->action(fn () => $this->run(fn (Reputation $reputation, User $user) => app(GoogleBusinessReviews::class)->reply($this->record, $user), 'Reply posted on Google')),
             Action::make('responded')
                 ->label('Record as posted')
                 ->icon(Heroicon::OutlinedPaperAirplane)

@@ -1,0 +1,47 @@
+{
+    "reviews": [
+        {
+            "name": "accounts/111111111111111111111/locations/2222222222222222222/reviews/AbFvOqm1",
+            "reviewId": "AbFvOqm1",
+            "reviewer": {
+                "profilePhotoUrl": "https://lh3.googleusercontent.com/a/example1",
+                "displayName": "Priya Sharma",
+                "isAnonymous": false
+            },
+            "starRating": "FIVE",
+            "comment": "Quick loan approval and helpful staff.",
+            "createTime": "2026-12-15T09:30:00.123456Z",
+            "updateTime": "2026-12-15T09:30:00.123456Z"
+        },
+        {
+            "name": "accounts/111111111111111111111/locations/2222222222222222222/reviews/AbFvOqm2",
+            "reviewId": "AbFvOqm2",
+            "reviewer": {
+                "isAnonymous": true
+            },
+            "starRating": "ONE",
+            "comment": "Nobody called me back after I applied.",
+            "createTime": "2026-12-14T12:00:00Z",
+            "updateTime": "2026-12-14T12:00:00Z"
+        },
+        {
+            "name": "accounts/111111111111111111111/locations/2222222222222222222/reviews/AbFvOqm3",
+            "reviewId": "AbFvOqm3",
+            "reviewer": {
+                "profilePhotoUrl": "https://lh3.googleusercontent.com/a/example3",
+                "displayName": "Rahul Verma",
+                "isAnonymous": false
+            },
+            "starRating": "FOUR",
+            "createTime": "2026-12-10T08:00:00Z",
+            "updateTime": "2026-12-10T08:00:00Z",
+            "reviewReply": {
+                "comment": "Thank you, Rahul!",
+                "updateTime": "2026-12-11T10:00:00Z",
+                "reviewReplyState": "APPROVED"
+            }
+        }
+    ],
+    "averageRating": 3.3,
+    "totalReviewCount": 3
+}

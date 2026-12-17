@@ -75,9 +75,9 @@ class Reputation
         $title = filled($data['title'] ?? null) ? mb_substr(trim((string) $data['title']), 0, 200) : null;
         $terms = $this->listening->matching($source->workspace_id, trim($title.' '.$body));
         $competitor = $kind === ReputationKind::Mention ? Listening::competitorOf($terms) : null;
-        $fingerprint = hash('sha256', $externalId !== null
-            ? 'id|'.$externalId
-            : 'text|'.mb_strtolower((string) $author).'|'.$publishedAt->toDateString().'|'.mb_strtolower((string) preg_replace('/\s+/', ' ', $body)));
+        $fingerprint = $externalId !== null
+            ? self::fingerprintOfId($externalId)
+            : hash('sha256', 'text|'.mb_strtolower((string) $author).'|'.$publishedAt->toDateString().'|'.mb_strtolower((string) preg_replace('/\s+/', ' ', $body)));
 
         if ($source->items()->where('fingerprint', $fingerprint)->exists()) {
             return null;
@@ -122,19 +122,76 @@ class Reputation
      */
     public function setSentiment(ReputationItem $item, Sentiment $sentiment, User $actor): ReputationItem
     {
-        $changes = ['sentiment' => $sentiment, 'sentiment_source' => ReputationItem::SentimentFromMember];
-
-        if ($item->status === ReputationStatus::New) {
-            $changes += $this->responseNeeded($item->kind, $sentiment, CarbonImmutable::parse($item->created_at));
-        } elseif ($item->status->isOpen()) {
-            $changes['response_due_at'] = $this->dueAt($sentiment, CarbonImmutable::parse($item->created_at));
-        }
-
+        $changes = ['sentiment' => $sentiment, 'sentiment_source' => ReputationItem::SentimentFromMember, ...$this->dueChanges($item, $sentiment)];
         $from = $item->sentiment;
         $item->forceFill($changes)->save();
         $this->audit->log('reputation.sentiment_set', "Sentiment set to {$sentiment->value}", $item, ['from' => $from->value, 'to' => $sentiment->value], $actor);
 
         return $item;
+    }
+
+    /**
+     * A review changed on its platform: its rating and text are replaced
+     * and, unless a member set it, its sentiment follows them (and with it
+     * when an open item must be answered). Returns whether anything
+     * changed.
+     */
+    public function revise(ReputationItem $item, ?int $rating, string $body): bool
+    {
+        $body = trim($body);
+
+        if ($item->rating === $rating && (string) $item->body === $body) {
+            return false;
+        }
+
+        $changes = ['rating' => $rating, 'body' => $body];
+
+        if ($item->sentiment_source !== ReputationItem::SentimentFromMember) {
+            [$sentiment, $source] = $rating !== null
+                ? [SentimentEstimator::fromRating($rating), ReputationItem::SentimentFromRating]
+                : [$this->estimator->estimate(trim($item->title.' '.$body))['sentiment'], ReputationItem::SentimentFromWords];
+            $changes += ['sentiment' => $sentiment, 'sentiment_source' => $source];
+
+            if ($sentiment !== $item->sentiment) {
+                $changes += $this->dueChanges($item, $sentiment);
+            }
+        }
+
+        $from = $item->rating;
+        $item->forceFill($changes)->save();
+        $this->audit->log('reputation.revised', 'Changed on the platform', $item, ['rating_from' => $from, 'rating_to' => $rating]);
+
+        return true;
+    }
+
+    /**
+     * A reply found on the platform, posted there rather than through FLI:
+     * an item still waiting for a response counts as answered. Returns
+     * whether it did.
+     */
+    public function respondedOnPlatform(ReputationItem $item, string $reply, CarbonImmutable $respondedAt): bool
+    {
+        if (! $item->status->isOpen()) {
+            return false;
+        }
+
+        $item->forceFill([
+            'reply' => mb_substr(trim($reply), 0, 5000),
+            'responded_at' => $respondedAt->min(CarbonImmutable::now()),
+            'responded_by_user_id' => null,
+            'status' => ReputationStatus::Responded,
+        ])->save();
+        $this->audit->log('reputation.responded', 'Reply found on the platform', $item);
+
+        return true;
+    }
+
+    /**
+     * The fingerprint of an item recorded with the platform's own ID.
+     */
+    public static function fingerprintOfId(string $externalId): string
+    {
+        return hash('sha256', 'id|'.mb_substr(trim($externalId), 0, 191));
     }
 
     /**
@@ -312,6 +369,22 @@ class Reputation
         }
 
         return ['status' => ReputationStatus::New, 'response_due_at' => $this->dueAt($sentiment, $from ?? CarbonImmutable::now()), 'closed_reason' => null];
+    }
+
+    /**
+     * How an item's response changes with a new sentiment: a new item may
+     * stop needing one (a mention no longer negative), and an open one is
+     * due sooner or later.
+     *
+     * @return array<string, mixed>
+     */
+    private function dueChanges(ReputationItem $item, Sentiment $sentiment): array
+    {
+        return match (true) {
+            $item->status === ReputationStatus::New => $this->responseNeeded($item->kind, $sentiment, CarbonImmutable::parse($item->created_at)),
+            $item->status->isOpen() => ['response_due_at' => $this->dueAt($sentiment, CarbonImmutable::parse($item->created_at))],
+            default => [],
+        };
     }
 
     private function dueAt(Sentiment $sentiment, CarbonImmutable $from): CarbonImmutable

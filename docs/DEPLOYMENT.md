@@ -47,7 +47,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
-| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent and Google Analytics and Search Console figures are not imported |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -194,6 +194,17 @@ run `optimize` (step 5) or the listener will not run.
    must be connected again to grant reading. The endpoints can be changed
    with `FLI_GA4_DATA_URL`, `FLI_GA4_ADMIN_URL` and
    `FLI_SEARCH_CONSOLE_URL`; leave them at their defaults in production.
+   Google Business Profile needs Google's approval of the same project for
+   the Business Profile APIs (owner item O-13; the quota is 0 until then)
+   and the Google My Business API, My Business Account Management API and
+   My Business Business Information API enabled. Google review sources
+   connected to a location are read every hour at 20 past
+   (`php artisan fynnhub:google-reviews` runs it by hand); the first 90
+   days are read on the `sync` queue when a location is connected
+   (`FLI_GBP_REVIEW_DAYS`). Google accounts connected before this release
+   must be connected again to grant Business Profile access. The endpoints
+   can be changed with `FLI_GBP_ACCOUNTS_URL`, `FLI_GBP_INFORMATION_URL`
+   and `FLI_GBP_URL`; leave them at their defaults in production.
 
 ## 8. Workers and scheduler
 

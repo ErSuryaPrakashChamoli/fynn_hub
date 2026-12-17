@@ -23,6 +23,7 @@ class SocialCapabilities
         $automatic = match (true) {
             $account->publisher === PublisherKind::MetaGraph && $account->platform === SocialPlatform::Facebook => ['text', 'link', 'single_image'],
             $account->publisher === PublisherKind::MetaGraph && $account->platform === SocialPlatform::Instagram => ['single_image'],
+            $account->publisher === PublisherKind::GoogleBusinessProfile && $account->platform === SocialPlatform::GoogleBusiness => ['text', 'link', 'single_image'],
             default => [],
         };
 
@@ -30,7 +31,11 @@ class SocialCapabilities
             ...$limits,
             'daily_limit' => $account->daily_limit ?? $limits['daily_limit'],
             'automatic' => $automatic,
-            'unsupported' => $account->publisher === PublisherKind::MetaGraph ? ['video', 'multiple_images', 'stories'] : [],
+            'unsupported' => match ($account->publisher) {
+                PublisherKind::MetaGraph => ['video', 'multiple_images', 'stories'],
+                PublisherKind::GoogleBusinessProfile => ['video', 'multiple_images'],
+                default => [],
+            },
         ];
     }
 

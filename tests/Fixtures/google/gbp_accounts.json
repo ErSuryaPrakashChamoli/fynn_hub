@@ -1,0 +1,18 @@
+{
+    "accounts": [
+        {
+            "name": "accounts/111111111111111111111",
+            "accountName": "Anil Kumar",
+            "type": "PERSONAL",
+            "role": "PRIMARY_OWNER",
+            "verificationState": "UNVERIFIED"
+        },
+        {
+            "name": "accounts/333333333333333333333",
+            "accountName": "Acme Lending branches",
+            "type": "LOCATION_GROUP",
+            "role": "MANAGER",
+            "verificationState": "VERIFIED"
+        }
+    ]
+}
