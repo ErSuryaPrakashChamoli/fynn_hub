@@ -59,19 +59,19 @@ the adapter, its contract tests, the settings and the documentation.
 
 ### M2 — Core commercial features
 
-| ID | Task | Rows | Depends on | Acceptance |
-|---|---|---|---|---|
-| M2-01 | Projects for one-off client work: milestones with due dates and amounts, tasks with assignees, deadlines and status, project progress; client users see their projects | P3-05 | — | A project can be planned, worked and closed; overdue tasks and milestones are visible; client users see only their own workspace's projects |
-| M2-02 | Milestone billing: a completed milestone can be invoiced once, as a draft invoice line | P3-05 | M2-01 | Invoicing a milestone twice is impossible, also when two people try at once |
-| M2-03 | Custom roles: an organisation defines roles from the permission list, including production roles (content writer, designer, video editor, social manager, SEO specialist, ads specialist); members can hold a custom role | P1-07, P1-23 | — | Permissions of a custom role are enforced on the server like built-in roles; owner-only powers cannot be granted |
-| M2-04 | Agreement terms acted upon: turnaround sets deliverable due dates; additional charges become billable lines; reporting frequency schedules the client report | P3-06 | M2-07 | Each term changes behaviour, with a test per term |
-| M2-05 | Monthly client report adds SEO, website, social engagement, reviews and creator figures, each only for modules in the plan | P2-10 | — | Figures are frozen like the existing ones and match the module reports |
-| M2-06 | Content production sub-tasks (caption, script, design, video edit) with assignee, due date and status per content item | P4-05 | — | Sub-tasks block internal review until done; assignees are notified |
-| M2-07 | Scheduled retainers: recurring draft invoices from active agreements; client statements; overdue reminders | P16-03 | — | One invoice per agreement and period, also on re-runs; statement balances match invoices, payments and credit notes |
-| M2-08 | Service and campaign profitability | P16-03 | M2-07 | Revenue, time cost and expenses per service and per campaign |
-| M2-09 | Workload against capacity: weekly capacity per member, planned work from deliverables, tasks and sub-tasks, looking ahead | P16-04 | M2-01, M2-06 | Over-allocated members are flagged |
-| M2-10 | Departments: members belong to a department; utilisation and capacity per department | P16-05 | M2-09 | Department totals equal the sum of their members |
-| M2-11 | Agency overview: client retention, outstanding balances with ageing, lead ageing, delivery health | P15-06 | M2-07 | Ageing buckets match the statements |
+| ID | Task | Rows | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|
+| M2-01 | Projects for one-off client work: milestones with due dates and amounts, tasks with assignees, deadlines and status, project progress; client users see their projects | P3-05 | — | A project can be planned, worked and closed; overdue tasks and milestones are visible; client users see only their own workspace's projects | Done 2026-12-17 (`b24b44d`) |
+| M2-02 | Milestone billing: a completed milestone can be invoiced once, as a draft invoice line | P3-05 | M2-01 | Invoicing a milestone twice is impossible, also when two people try at once | Done 2026-12-17 (`b24b44d`) |
+| M2-03 | Custom roles: an organisation defines roles from the permission list, including production roles (content writer, designer, video editor, social manager, SEO specialist, ads specialist); members can hold a custom role | P1-07, P1-23 | — | Permissions of a custom role are enforced on the server like built-in roles; owner-only powers cannot be granted | Done 2026-12-17 (`62d702a`) |
+| M2-04 | Agreement terms acted upon: turnaround sets deliverable due dates; additional charges become billable lines; reporting frequency schedules the client report | P3-06 | M2-07 | Each term changes behaviour, with a test per term | Done 2026-12-17 (`8865dd0`) |
+| M2-05 | Monthly client report adds SEO, website, social engagement, reviews and creator figures, each only for modules in the plan | P2-10 | — | Figures are frozen like the existing ones and match the module reports | Done 2026-12-17 (`48d3762`) |
+| M2-06 | Content production sub-tasks (caption, script, design, video edit) with assignee, due date and status per content item | P4-05 | — | Sub-tasks block internal review until done; assignees are notified | Done 2026-12-17 (`fab2f45`) |
+| M2-07 | Scheduled retainers: recurring draft invoices from active agreements; client statements; overdue reminders | P16-03 | — | One invoice per agreement and period, also on re-runs; statement balances match invoices, payments and credit notes | Done 2026-12-17 (`c24a6ee`) |
+| M2-08 | Service and campaign profitability | P16-03 | M2-07 | Revenue, time cost and expenses per service and per campaign | Done 2026-12-17 (`4188689`): per service and per project; paid-ad campaign returns stay in Ad performance |
+| M2-09 | Workload against capacity: weekly capacity per member, planned work from deliverables, tasks and sub-tasks, looking ahead | P16-04 | M2-01, M2-06 | Over-allocated members are flagged | Done 2026-12-17 (`eb7cd0a`) |
+| M2-10 | Departments: members belong to a department; utilisation and capacity per department | P16-05 | M2-09 | Department totals equal the sum of their members | Done 2026-12-17 (`89cdcbd`) |
+| M2-11 | Agency overview: client retention, outstanding balances with ageing, lead ageing, delivery health | P15-06 | M2-07 | Ageing buckets match the statements | Done 2026-12-17 (`124cdd2`), with time agreed against time logged and department figures |
 
 ### M3 — Marketing features
 
