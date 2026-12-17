@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Department;
 use App\Models\Membership;
 use App\Models\TimeEntry;
 use App\Models\User;
@@ -32,6 +33,7 @@ it('sets each member\'s billable client time against their capacity over the mon
     expect($rows->keyBy('member')->get('Riya Sen'))->toBe([
         'user_id' => $riya->id,
         'member' => 'Riya Sen',
+        'department' => null,
         'capacity_minutes' => 11_040,
         'logged_minutes' => 7800,
         'client_minutes' => 7500,
@@ -64,4 +66,35 @@ it('counts only time on their clients for a member limited to some', function ()
 
     expect(app(UtilisationReport::class)->forMonth(CarbonImmutable::parse('2026-12-01', 'Asia/Kolkata'))->keyBy('member')->get('Riya Sen'))
         ->toMatchArray(['logged_minutes' => 60, 'billable_minutes' => 60]);
+});
+
+it('totals each department as the sum of its members\' rows, with members without one last', function () {
+    $content = Department::factory()->create(['name' => 'Content']);
+    $writer = User::factory()->role(UserRole::Operations)->create(['name' => 'Writer']);
+    $editor = User::factory()->role(UserRole::Operations)->create(['name' => 'Editor']);
+    User::factory()->role(UserRole::Operations)->create(['name' => 'Floater']);
+    Membership::query()->whereIn('user_id', [$writer->id, $editor->id])->update(['department_id' => $content->id]);
+    Membership::query()->where('user_id', $editor->id)->update(['weekly_capacity_hours' => 20]);
+    TimeEntry::factory()->forClient($this->client->id)->create(['user_id' => $writer->id, 'worked_on' => '2026-12-01', 'minutes' => 900]);
+    TimeEntry::factory()->forClient($this->client->id)->create(['user_id' => $editor->id, 'worked_on' => '2026-12-02', 'minutes' => 300, 'billable' => false]);
+    TimeEntry::factory()->create(['user_id' => $editor->id, 'worked_on' => '2026-12-03', 'minutes' => 120]);
+
+    $report = app(UtilisationReport::class);
+    $rows = $report->forMonth(CarbonImmutable::parse('2026-12-01', 'Asia/Kolkata'));
+    $departments = $report->byDepartment($rows);
+    $members = $rows->where('department', 'Content');
+
+    expect($rows->firstWhere('member', 'Writer')['department'])->toBe('Content')
+        ->and($departments->pluck('department')->all())->toBe(['Content', null])
+        ->and($departments->first())->toBe([
+            'department' => 'Content',
+            'members' => 2,
+            'capacity_minutes' => $members->sum('capacity_minutes'),
+            'logged_minutes' => 1320,
+            'client_minutes' => 1200,
+            'billable_minutes' => 900,
+            'utilisation' => round(900 / $members->sum('capacity_minutes') * 100, 1),
+        ])
+        ->and($departments->first()['capacity_minutes'])->toBe(11_040 + 5_520)
+        ->and($departments->last()['members'])->toBe($rows->whereNull('department')->count());
 });

@@ -36,6 +36,7 @@ class UsersTable
                         : (UserRole::tryFrom((string) $state)?->getLabel() ?? '-'))
                     ->badge()
                     ->sortable(),
+                TextColumn::make('membership_department')->label('Department')->placeholder('—')->toggleable(),
                 IconColumn::make('membership_active')->label('Active')->boolean(),
                 IconColumn::make('multi_factor')
                     ->label('2FA')

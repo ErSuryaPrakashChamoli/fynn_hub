@@ -9,6 +9,7 @@ use App\Enums\UserRole;
 use App\Models\ContentItem;
 use App\Models\ContentTask;
 use App\Models\Deliverable;
+use App\Models\Department;
 use App\Models\Membership;
 use App\Models\ProjectTask;
 use App\Models\User;
@@ -62,4 +63,32 @@ it('weighs each member\'s open work by the week it is due against their weekly c
     expect($editor)->capacity->toBe(20.0)->weeks->toBe([24.0, 2.0, 0.0, 0.0])->unscheduled->toBe(3.0)->not_estimated->toBe(1)->over_allocated->toBeTrue()
         ->and($designer)->capacity->toBe(40.0)->weeks->toBe([0.0, 0.0, 5.0, 0.0])->over_allocated->toBeFalse()
         ->and($plan['rows']->first()['user_id'])->toBe($this->editor->id);
+});
+
+it('totals each department\'s capacity and planned hours from its members, week by week', function () {
+    $production = Department::factory()->create(['name' => 'Production']);
+    Membership::query()->whereIn('user_id', [$this->editor->id, $this->designer->id])->update(['department_id' => $production->id]);
+    $floater = User::factory()->role(UserRole::Operations)->create(['name' => 'Floater']);
+    plannedDeliverable($this->editor, ['kind' => DeliverableKind::Video, 'estimated_hours' => 30, 'due_on' => '2026-12-18']);
+    plannedDeliverable($this->designer, ['kind' => DeliverableKind::Video, 'estimated_hours' => 25, 'due_on' => '2026-12-18']);
+    plannedDeliverable($this->designer, ['kind' => DeliverableKind::Video, 'estimated_hours' => 4, 'due_on' => null]);
+    ProjectTask::factory()->create(['assignee_user_id' => $this->designer->id, 'estimated_hours' => null, 'due_on' => '2026-12-23']);
+    plannedDeliverable($floater, ['kind' => DeliverableKind::Video, 'estimated_hours' => 6, 'due_on' => '2026-12-22']);
+
+    $plan = app(CapacityPlanner::class)->ahead(4);
+    $production = $plan['departments']->firstWhere('department', 'Production');
+
+    expect($plan['rows']->firstWhere('user_id', $this->editor->id)['department'])->toBe('Production')
+        ->and($plan['departments']->pluck('department')->all())->toBe(['Production', null])
+        ->and($production)->toBe([
+            'department' => 'Production',
+            'members' => 2,
+            'capacity' => 60.0,
+            'weeks' => [55.0, 0.0, 0.0, 0.0],
+            'unscheduled' => 4.0,
+            'not_estimated' => 1,
+            'over_allocated' => false,
+        ])
+        ->and($plan['rows']->firstWhere('user_id', $this->editor->id)['over_allocated'])->toBeTrue()
+        ->and($plan['departments']->last())->toMatchArray(['members' => $plan['rows']->whereNull('department')->count(), 'weeks' => [0.0, 6.0, 0.0, 0.0]]);
 });

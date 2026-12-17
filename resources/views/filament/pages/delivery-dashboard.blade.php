@@ -116,4 +116,40 @@
             </div>
         @endif
     </x-filament::section>
+    @if ($capacity['departments']->contains(fn (array $department): bool => $department['department'] !== null))
+        <x-filament::section heading="Workload by department" description="Each department's capacity and planned hours are the sum of its members' above. A department is over capacity when a week holds more than its members can give together.">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Department</th>
+                            <th class="py-2 pe-3 text-end font-medium">Capacity a week</th>
+                            @foreach ($capacity['weeks'] as $index => $week)
+                                <th class="py-2 pe-3 text-end font-medium">{{ $index === 0 ? 'This week' : 'Week of '.$week->format('d M') }}</th>
+                            @endforeach
+                            <th class="py-2 pe-3 text-end font-medium">No due date</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($capacity['departments'] as $department)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">
+                                    {{ $department['department'] ?? 'No department' }}
+                                    <span class="ms-1 text-xs text-gray-500 dark:text-gray-400">({{ $department['members'] }} {{ \Illuminate\Support\Str::plural('member', $department['members']) }})</span>
+                                    @if ($department['over_allocated'])
+                                        <x-filament::badge color="danger" class="ms-1 inline-flex">Over capacity</x-filament::badge>
+                                    @endif
+                                </td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($department['capacity'], 1) }} h</td>
+                                @foreach ($department['weeks'] as $hours)
+                                    <td class="py-2 pe-3 text-end tabular-nums {{ $hours > $department['capacity'] ? 'text-danger-600 font-medium' : '' }}">{{ number_format($hours, 1) }} h</td>
+                                @endforeach
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($department['unscheduled'], 1) }} h</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-filament::section>
+    @endif
 </x-filament-panels::page>

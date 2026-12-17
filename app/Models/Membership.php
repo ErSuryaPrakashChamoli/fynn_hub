@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
  * must be readable to list the organizations they can switch to. Every
  * query that serves a tenant screen filters by organization explicitly.
  */
-#[Fillable(['organization_id', 'user_id', 'role', 'custom_role_id', 'workspace_access', 'is_active', 'invited_by', 'joined_at', 'hourly_cost', 'weekly_capacity_hours'])]
+#[Fillable(['organization_id', 'user_id', 'role', 'custom_role_id', 'department_id', 'workspace_access', 'is_active', 'invited_by', 'joined_at', 'hourly_cost', 'weekly_capacity_hours'])]
 class Membership extends Pivot
 {
     use RecordsAuditTrail;
@@ -91,6 +91,14 @@ class Membership extends Pivot
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * @return BelongsTo<Department, $this>
+     */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class)->withoutGlobalScope(OrganizationScope::class);
     }
 
     /**

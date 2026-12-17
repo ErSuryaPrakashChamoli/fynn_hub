@@ -23,7 +23,8 @@ use UnitEnum;
 
 /**
  * How each member's month went against their capacity: time logged, on
- * clients, billable, and the share of capacity that was billable work.
+ * clients, billable, and the share of capacity that was billable work;
+ * then the same per department once the organization has departments.
  *
  * @property-read Schema $form
  */
@@ -84,8 +85,12 @@ class Utilisation extends Page
     {
         $month = Months::parse(is_string($this->filters['month'] ?? null) ? $this->filters['month'] : null, TenantContext::timezone());
 
+        $report = app(UtilisationReport::class);
+        $rows = $report->forMonth($month);
+
         return [
-            'rows' => app(UtilisationReport::class)->forMonth($month),
+            'rows' => $rows,
+            'departments' => $report->byDepartment($rows),
             'month' => $month->format('F Y'),
             'provenance' => app(DataFreshness::class)->describe([DataSource::Timesheets]),
         ];

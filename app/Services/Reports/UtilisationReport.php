@@ -15,13 +15,14 @@ use Illuminate\Support\Collection;
  * give: capacity is their weekly hours spread over the month's weekdays
  * (public holidays and leave are not known to FynnHub), utilisation the
  * share of it logged as billable client work. A member limited to some
- * clients sees time on those clients only.
+ * clients sees time on those clients only. Each member's row names their
+ * department, and departments total the rows of their members.
  */
 class UtilisationReport
 {
     /**
      * @param  CarbonImmutable  $month  any day of the month, in the organization's timezone
-     * @return Collection<int, array{user_id: int, member: string, capacity_minutes: int, logged_minutes: int, client_minutes: int, billable_minutes: int, utilisation: ?float}>
+     * @return Collection<int, array{user_id: int, member: string, department: ?string, capacity_minutes: int, logged_minutes: int, client_minutes: int, billable_minutes: int, utilisation: ?float}>
      */
     public function forMonth(CarbonImmutable $month): Collection
     {
@@ -43,7 +44,7 @@ class UtilisationReport
             ->keyBy('user_id');
 
         $members = Membership::query()
-            ->with('user')
+            ->with(['user', 'department'])
             ->where('organization_id', TenantContext::id())
             ->where(fn ($query) => $query
                 ->where(fn ($query) => $query->where('is_active', true)->whereNotIn('role', [UserRole::Client->value, UserRole::Employee->value]))
@@ -60,6 +61,7 @@ class UtilisationReport
                 return [
                     'user_id' => (int) $membership->user_id,
                     'member' => (string) $membership->user?->name,
+                    'department' => $membership->department?->name,
                     'capacity_minutes' => $capacity,
                     'logged_minutes' => (int) ($time->logged ?? 0),
                     'client_minutes' => (int) ($time->client_time ?? 0),
@@ -68,6 +70,35 @@ class UtilisationReport
                 ];
             })
             ->sortBy('member', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
+
+    /**
+     * The month per department, each figure the sum of its members' rows.
+     * Members without a department are totalled last, under a null name.
+     *
+     * @param  Collection<int, array{department: ?string, capacity_minutes: int, logged_minutes: int, client_minutes: int, billable_minutes: int}>  $rows
+     * @return Collection<int, array{department: ?string, members: int, capacity_minutes: int, logged_minutes: int, client_minutes: int, billable_minutes: int, utilisation: ?float}>
+     */
+    public function byDepartment(Collection $rows): Collection
+    {
+        return $rows
+            ->groupBy(fn (array $row): string => (string) $row['department'])
+            ->map(function (Collection $members): array {
+                $capacity = (int) $members->sum('capacity_minutes');
+                $billable = (int) $members->sum('billable_minutes');
+
+                return [
+                    'department' => $members->first()['department'],
+                    'members' => $members->count(),
+                    'capacity_minutes' => $capacity,
+                    'logged_minutes' => (int) $members->sum('logged_minutes'),
+                    'client_minutes' => (int) $members->sum('client_minutes'),
+                    'billable_minutes' => $billable,
+                    'utilisation' => $capacity > 0 ? round($billable / $capacity * 100, 1) : null,
+                ];
+            })
+            ->sortBy(fn (array $row): array => [$row['department'] === null ? 1 : 0, mb_strtolower((string) $row['department'])])
             ->values();
     }
 

@@ -8,6 +8,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ### 2026-12-17 — Milestone M2, core commercial features
 
+- Departments: each team member can belong to one department with an optional head; Utilisation and the delivery dashboard total each department from its members; the users list shows each member's department (P16-05).
 - Workload against capacity for the next four weeks on the delivery dashboard, flagging members over capacity; deliverables take an estimate (P16-04).
 - Profitability by service for each month and by project to date; time and expenses can name the project, expenses the service (P16-03).
 - Agreement terms take effect: turnaround sets due times of change requests and revisions; reporting frequency plans client reports; agreed additional charges are added to drafts in one step (P3-06).

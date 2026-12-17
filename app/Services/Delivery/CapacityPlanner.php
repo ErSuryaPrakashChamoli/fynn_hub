@@ -24,12 +24,13 @@ use Illuminate\Support\Collection;
  * hours of its kind, a content task those of its kind; a project task
  * without an estimate counts as not estimated. A deliverable whose content
  * is split into production tasks is counted through those tasks. A member
- * is over-allocated when any week holds more than their capacity.
+ * is over-allocated when any week holds more than their capacity. Each row
+ * names the member's department, and departments total their members' rows.
  */
 class CapacityPlanner
 {
     /**
-     * @return array{weeks: list<CarbonImmutable>, rows: Collection<int, array{user_id: int, name: string, capacity: float, weeks: list<float>, unscheduled: float, not_estimated: int, over_allocated: bool}>}
+     * @return array{weeks: list<CarbonImmutable>, rows: Collection<int, array{user_id: int, name: string, department: ?string, capacity: float, weeks: list<float>, unscheduled: float, not_estimated: int, over_allocated: bool}>, departments: Collection<int, array{department: ?string, members: int, capacity: float, weeks: list<float>, unscheduled: float, not_estimated: int, over_allocated: bool}>}
      */
     public function ahead(int $weeks = 4): array
     {
@@ -41,7 +42,7 @@ class CapacityPlanner
             ->where('organization_id', TenantContext::id())
             ->where('is_active', true)
             ->where('role', '!=', UserRole::Client)
-            ->with(['user', 'customRole'])
+            ->with(['user', 'customRole', 'department'])
             ->get()
             ->filter(fn (Membership $membership): bool => $membership->user !== null && $membership->user->is_active !== false
                 && ($membership->grants(Permission::ViewDelivery) || $membership->grants(Permission::ViewContent)))
@@ -116,6 +117,7 @@ class CapacityPlanner
                 return [
                     'user_id' => (int) $membership->user_id,
                     'name' => (string) $membership->user?->name,
+                    'department' => $membership->department?->name,
                     'capacity' => $capacity,
                     'weeks' => $weeks,
                     'unscheduled' => round($mine['unscheduled'], 2),
@@ -126,6 +128,37 @@ class CapacityPlanner
             ->sortBy(fn (array $row): array => [$row['over_allocated'] ? 0 : 1, -array_sum($row['weeks']), $row['name']])
             ->values();
 
-        return ['weeks' => $starts, 'rows' => $rows];
+        return ['weeks' => $starts, 'rows' => $rows, 'departments' => $this->byDepartment($rows, count($starts))];
+    }
+
+    /**
+     * Each department's workload: the sum of its members' capacity and
+     * planned hours, week by week. A department is over-allocated when a
+     * week holds more than its members can give together. Members without
+     * a department are totalled last, under a null name.
+     *
+     * @param  Collection<int, array{department: ?string, capacity: float, weeks: list<float>, unscheduled: float, not_estimated: int}>  $rows
+     * @return Collection<int, array{department: ?string, members: int, capacity: float, weeks: list<float>, unscheduled: float, not_estimated: int, over_allocated: bool}>
+     */
+    private function byDepartment(Collection $rows, int $weeks): Collection
+    {
+        return $rows
+            ->groupBy(fn (array $row): string => (string) $row['department'])
+            ->map(function (Collection $members) use ($weeks): array {
+                $capacity = (float) $members->sum('capacity');
+                $load = array_map(fn (int $index): float => round((float) $members->sum(fn (array $row): float => $row['weeks'][$index]), 2), range(0, $weeks - 1));
+
+                return [
+                    'department' => $members->first()['department'],
+                    'members' => $members->count(),
+                    'capacity' => $capacity,
+                    'weeks' => $load,
+                    'unscheduled' => round((float) $members->sum('unscheduled'), 2),
+                    'not_estimated' => (int) $members->sum('not_estimated'),
+                    'over_allocated' => collect($load)->contains(fn (float $hours): bool => $hours > $capacity),
+                ];
+            })
+            ->sortBy(fn (array $row): array => [$row['department'] === null ? 1 : 0, mb_strtolower((string) $row['department'])])
+            ->values();
     }
 }

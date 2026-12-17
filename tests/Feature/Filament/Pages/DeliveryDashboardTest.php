@@ -6,6 +6,7 @@ use App\Enums\WorkspaceAccess;
 use App\Filament\Pages\ClientPortal;
 use App\Filament\Pages\DeliveryDashboard;
 use App\Models\Deliverable;
+use App\Models\Department;
 use App\Models\Membership;
 use App\Models\ServiceAgreement;
 use App\Models\User;
@@ -27,6 +28,7 @@ it('shows each client\'s month and exports it', function () {
 
     Livewire::test(DeliveryDashboard::class)
         ->assertSee(['Acme Housing Finance', 'Workload against capacity'])
+        ->assertDontSee('Workload by department')
         ->callAction('export')
         ->assertFileDownloaded('fynnhub-delivery-'.now()->format('Y-m').'.csv');
 });
@@ -40,4 +42,14 @@ it('shows the client what awaits their approval this month', function () {
     Livewire::test(ClientPortal::class)
         ->assertSee('Awaiting your approval')
         ->assertSee('1, review now');
+});
+
+it('totals the workload by department once the organization has departments', function () {
+    $owner = User::factory()->role(UserRole::Owner)->create();
+    Membership::query()->where('user_id', $owner->id)->update(['department_id' => Department::factory()->create(['name' => 'Production'])->id]);
+    User::factory()->role(UserRole::Operations)->create();
+    $this->actingAs($owner);
+
+    Livewire::test(DeliveryDashboard::class)
+        ->assertSee(['Workload by department', 'Production', 'No department']);
 });

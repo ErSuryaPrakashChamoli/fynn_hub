@@ -8,6 +8,7 @@ use App\Filament\Pages\TeamCosts;
 use App\Filament\Pages\Utilisation;
 use App\Filament\Resources\TimeEntries\Pages\ManageTimeEntries;
 use App\Filament\Resources\TimeEntries\TimeEntryResource;
+use App\Models\Department;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\TimeEntry;
@@ -147,7 +148,14 @@ it('shows profitability and utilisation for the chosen month', function () {
 
     Livewire::test(Utilisation::class)
         ->fillForm(['month' => '2026-11'])
-        ->assertSee(['Ops Person', '168:00', '10:00', '6.0%']);
+        ->assertSee(['Ops Person', '168:00', '10:00', '6.0%'])
+        ->assertDontSee('By department');
+
+    Membership::query()->where('user_id', $this->operator->id)->update(['department_id' => Department::factory()->create(['name' => 'Operations team'])->id]);
+
+    Livewire::test(Utilisation::class)
+        ->fillForm(['month' => '2026-11'])
+        ->assertSee(['By department', 'Operations team', 'No department']);
 });
 
 it('opens the finance pages only on plans with finance', function () {

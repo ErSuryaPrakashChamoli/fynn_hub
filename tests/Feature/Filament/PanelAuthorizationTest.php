@@ -39,6 +39,7 @@ dataset('panel pages', [
     'loan products' => ['filament.admin.resources.loan-products.index', Permission::ManageProducts],
     'lms status mappings' => ['filament.admin.resources.lms-status-mappings.index', Permission::ManageStatusMappings],
     'users' => ['filament.admin.resources.users.index', Permission::ManageUsers],
+    'departments' => ['filament.admin.resources.departments.index', Permission::ManageUsers],
     'audit log' => ['filament.admin.resources.audit-logs.index', Permission::ViewAuditLog],
     'integration monitoring' => ['filament.admin.pages.integration-monitoring', Permission::ViewMonitoring],
     'reports' => ['filament.admin.pages.reports', Permission::ViewReports],
