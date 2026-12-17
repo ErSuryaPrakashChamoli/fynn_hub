@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DeliveryStatus;
+use App\Enums\EmailFeedbackType;
 use App\Enums\ImportRowStatus;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessagePurpose;
@@ -12,6 +13,8 @@ use App\Enums\WorkflowRunStatus;
 use App\Models\AuditLog;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
+use App\Models\EmailFeedbackEvent;
+use App\Models\EmailSuppression;
 use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadImport;
@@ -23,9 +26,12 @@ use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
+use App\Services\Marketing\EmailSuppressions;
 use App\Services\Marketing\LinkTracker;
 use App\Services\Privacy\PersonalDataRequests;
+use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Validation\ValidationException;
 
@@ -34,7 +40,7 @@ uses(LazilyRefreshDatabase::class);
 beforeEach(function () {
     $this->requests = app(PersonalDataRequests::class);
     $this->owner = User::factory()->role(UserRole::Owner)->create();
-    $this->contact = Contact::factory()->withMobile('9876543210')->create(['name' => 'Riya Sen', 'email' => 'riya@example.com']);
+    $this->contact = Contact::factory()->withMobile('9876543210')->withEmail('riya@example.com')->create(['name' => 'Riya Sen']);
     $this->lead = Lead::factory()->create([
         'contact_id' => $this->contact->id, 'customer_name' => 'Riya Sen', 'city' => 'Pune', 'pincode' => '411001',
         'monthly_income' => 85000, 'company_name' => 'Sen Traders', 'extra' => ['pan' => 'ABCDE1234F'],
@@ -113,6 +119,22 @@ it('erases everything that identifies the person, keeping their leads and stoppi
         ->and(json_encode([$audit->description, $audit->properties]))->not->toContain('Riya')->not->toContain('9876543210');
 });
 
+it('keeps an erased person\'s address off the email list, without the address', function () {
+    $sent = pendingWorkFor($this->lead)['sent'];
+    $suppressions = app(EmailSuppressions::class);
+    $suppressions->recordFeedback('riya@example.com', EmailFeedbackType::HardBounce, 'import', 'b-1', CarbonImmutable::now(), '550 <riya@example.com> unknown');
+
+    expect($this->requests->export($this->contact, $this->owner))
+        ->email_suppression->toMatchArray(['status' => 'not emailed', 'reason' => 'hard_bounce', 'lifted_at' => null])
+        ->messages->{0}->reported_by_mail_server->toBe('hard_bounce');
+
+    $this->requests->erase($this->contact, $this->owner, 'Asked by email on 12 Dec');
+
+    expect(EmailSuppression::query()->sole())->masked_email->toBeNull()->detail->toBeNull()->email_hash->toBe(app(BlindIndex::class)->email('riya@example.com'))
+        ->and(EmailFeedbackEvent::query()->sole())->detail->toBeNull()->marketing_message_id->toBe($sent->id)
+        ->and($suppressions->blocks('riya@example.com', MessagePurpose::Service))->toBeTrue();
+});
+
 it('refuses an erasure that cannot go ahead', function (Closure $arrange, string $reason, string $message) {
     $arrange($this);
 
@@ -151,6 +173,7 @@ it('exports everything held about the person, and records the export', function 
         ->and($export['enquiries'][0]['history'][0])->toMatchArray(['what' => 'Called', 'note' => 'Riya asked for a call after 6'])
         ->and($export['consents'][0])->toMatchArray(['purpose' => 'lead_contact', 'status' => 'granted', 'wording' => 'I agree to be contacted about my loan enquiry.'])
         ->and(collect($export['messages'])->pluck('to')->all())->toBe(['riya@example.com', 'riya@example.com'])
+        ->and($export['email_suppression'])->toBeNull()
         ->and(collect($export['messages'])->pluck('links_followed.*.link')->all())->toBe([['https://fynnedge.example/offer?name=riya'], []])
         ->and(AuditLog::query()->where('action', 'contact.data_exported')->sole())->user_id->toBe($this->owner->id);
 });

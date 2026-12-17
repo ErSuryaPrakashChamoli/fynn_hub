@@ -14,6 +14,7 @@ enum SkipReason: string implements HasLabel
     case NoAddress = 'no_address';
     case FrequencyCap = 'frequency_cap';
     case Cancelled = 'cancelled';
+    case Suppressed = 'suppressed';
 
     public function getLabel(): string
     {
@@ -23,6 +24,7 @@ enum SkipReason: string implements HasLabel
             self::NoAddress => 'No address for this channel',
             self::FrequencyCap => 'Already messaged enough this week',
             self::Cancelled => 'Campaign cancelled',
+            self::Suppressed => 'Address bounced, complained or was suppressed',
         };
     }
 }

@@ -17,6 +17,8 @@ use Carbon\CarbonImmutable;
  * each send (a person may unsubscribe while a campaign runs):
  *
  * - an address for the channel;
+ * - email: the address is not on the suppression list (bounced, marked
+ *   as spam, or added by a member; spam complaints stop marketing only);
  * - marketing: their latest marketing answer on that channel (or all
  *   channels) is a "yes"; no answer is not a yes;
  * - service: they have not refused contact about their enquiry;
@@ -26,7 +28,7 @@ use Carbon\CarbonImmutable;
  */
 class SendingRules
 {
-    public function __construct(private ConsentLedger $consents) {}
+    public function __construct(private ConsentLedger $consents, private EmailSuppressions $suppressions) {}
 
     public function address(Contact $contact, MessageChannel $channel): ?string
     {
@@ -39,6 +41,10 @@ class SendingRules
     {
         if ($this->address($contact, $channel) === null) {
             return SkipReason::NoAddress;
+        }
+
+        if ($channel === MessageChannel::Email && $this->suppressions->blocks($contact->email, $purpose)) {
+            return SkipReason::Suppressed;
         }
 
         $answer = $this->consents->current($contact, $purpose->consentPurpose(), $channel->consentChannel());

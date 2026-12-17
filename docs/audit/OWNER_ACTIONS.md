@@ -14,7 +14,7 @@ W1–W6, L1–L8, R1) are kept in brackets so older documents still match.
 |---|---|---|---|---|
 | O-17 | Push `fli/saas-foundation`, review and approve its pull request into `main` | Release discipline: no merge or deployment without the owner | Controlled launch | Now |
 | O-04 | Choose the payment provider (for example Razorpay, Stripe, Cashfree or PayU) and open its account in test mode first | Self-service plans need a provider; it is a commercial commitment | M5-02 | Before M5 (planned after M4) |
-| O-05 | Choose the email sending provider for production (for example Amazon SES, Postmark or Mailgun) | Bounce and complaint webhooks differ per provider; SMTP alone sends no bounce reports | M3-13, production email | Before M3-13 |
+| O-05 | Choose the email sending provider for production (for example Amazon SES, Postmark or Mailgun) | Bounce and complaint webhooks differ per provider; SMTP alone sends no bounce reports. The suppression list is built and takes the provider's exports meanwhile (M3-13) | Automatic bounce intake (provider webhook), production email | Before production email |
 | O-09 | WhatsApp: use Meta's Cloud API directly, or a business solution provider | Different accounts, prices and webhooks | M3-11 live | Before M3-11 goes live |
 | O-10 | SMS: choose a DLT-registered SMS provider | Indian commercial SMS must go through DLT | M3-12 live | Before M3-12 goes live |
 | O-11 | Choose an SEO and social-listening data provider (keywords, rankings, backlinks, hashtags, competitors), or decide to keep importing exports | These providers are paid | M3-05, M3-15 live | Before M3 goes live |

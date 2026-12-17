@@ -45,6 +45,17 @@ class ContactFactory extends Factory
     }
 
     /**
+     * A contact with this email address.
+     */
+    public function withEmail(string $email): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'email' => $email,
+            'email_hash' => app(BlindIndex::class)->email($email),
+        ]);
+    }
+
+    /**
      * A contact known only by email.
      */
     public function withoutMobile(): static

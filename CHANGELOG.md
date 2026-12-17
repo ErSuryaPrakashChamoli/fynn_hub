@@ -8,6 +8,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ### 2026-12-17 — Milestone M3, marketing features
 
+- Email suppression list (Marketing → Email suppressions): hard bounces and spam complaints suppress an address at once, soft bounces once they repeat (3 within 30 days); members can add an address by hand and email it again with a reason. Bounced and hand-added addresses get no email; spam complainers get no marketing. Checked when a campaign's audience is built and again before each send. Bounce and complaint exports from any mail provider can be imported; campaigns show which emails bounced or were marked as spam. Addresses are kept only as keyed hashes and shown masked (P9-04, M3-13).
 - Conversion rate for each landing page and traffic source on Website analytics: the sessions that sent a form, counted once per session (P8-04).
 - "Check installation" on a website: fetches a page of its domain through the outbound guard and records whether the FLI tag with this site's key is there, with the address and time of the check (P8-05).
 - Workflows started by the agency's work: content approved, a review received (optionally by sentiment), a client request or invoice past its due date. They wait and notify team members who may see that work, and end as soon as the reason has passed, such as the invoice being paid (P9-04).

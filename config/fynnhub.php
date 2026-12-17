@@ -243,6 +243,11 @@ return [
         'send_per_minute' => (int) env('FLI_MARKETING_SEND_PER_MINUTE', 300),
         'max_attempts' => 3,
         'test_sends_per_hour' => 20,
+        // A hard bounce or a spam complaint suppresses an address at once;
+        // soft bounces (full mailbox, server down) only once they repeat.
+        'soft_bounce_limit' => 3,
+        'soft_bounce_window_days' => 30,
+        'suppression_import_max_rows' => 20000,
     ],
 
     'seo' => [

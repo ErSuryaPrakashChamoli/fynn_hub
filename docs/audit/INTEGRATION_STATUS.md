@@ -30,7 +30,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Google Business Profile | No | — | — | No | O-13 |
 | SEO data provider | No (imports work) | — | — | No | O-11 |
 | Email sending | Yes (Laravel mail) | Yes | — | No | O-01 SMTP, O-05 |
-| Email bounces and complaints | No | — | — | No | O-05; M3-13 |
+| Email bounces and complaints | Imports of any provider's export; no provider webhook yet | Yes (imports) | — | No | O-05 (webhook) |
 | WhatsApp Business | Templates only | — | — | No | O-09; M3-11 |
 | SMS (DLT) | Templates with DLT ID only | — | — | No | O-10; M3-12 |
 | Payment provider | No | — | — | No | O-04; M5-02 |
@@ -86,7 +86,8 @@ confirmed when the account is opened. Owner items (O-xx) are in
 ### Email
 
 - **In FLI:** campaigns, templates, consent, unsubscribe (including one-click), link tracking, through Laravel's mailer.
-- **Missing in code:** bounce and complaint intake and the suppression list (M3-13).
+- **In FLI since 2026-12-17 (M3-13):** the suppression list and the rules that feed it (`EmailSuppressions`), checked before every email; bounce and complaint exports from any provider are imported on Marketing → Email suppressions.
+- **Missing in code:** the provider's bounce and complaint webhook, which depends on the provider (O-05). It will call the same `recordFeedback` with the provider's event id.
 - **Needed:** SMTP or provider credentials (O-01), the provider choice (O-05).
 
 ### WhatsApp and SMS

@@ -4,6 +4,7 @@ use App\Enums\CampaignStatus;
 use App\Enums\ConsentChannel;
 use App\Enums\ConsentPurpose;
 use App\Enums\ConsentStatus;
+use App\Enums\EmailFeedbackType;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
@@ -21,7 +22,9 @@ use App\Models\MessageTemplate;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Marketing\CampaignManager;
+use App\Services\Marketing\EmailSuppressions;
 use App\Services\Marketing\MessageSender;
+use App\Support\BlindIndex;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -191,6 +194,24 @@ it('sends at the configured pace and checks consent again before each message', 
         ->skip_reason->toBe(SkipReason::Refused)
         ->and(MarketingMessage::query()->where('contact_id', $first->contact_id)->sole()->status)->toBe(MarketingMessageStatus::Sent)
         ->and($campaign->fresh()->status)->toBe(CampaignStatus::Sent);
+    Mail::assertSent(MarketingEmail::class, 1);
+});
+
+it('skips an address suppressed while the campaign runs', function () {
+    config(['fynnhub.marketing.send_per_minute' => 1]);
+    consentingLead(['email' => 'first@example.com', 'email_hash' => app(BlindIndex::class)->email('first@example.com')]);
+    $second = consentingLead(['email' => 'second@example.com', 'email_hash' => app(BlindIndex::class)->email('second@example.com')]);
+    $campaign = dueCampaign();
+    $manager = app(CampaignManager::class);
+    $manager->process($campaign);
+
+    app(EmailSuppressions::class)->recordFeedback('second@example.com', EmailFeedbackType::HardBounce, 'import', 'b-1', CarbonImmutable::now());
+    $manager->process($campaign->fresh());
+
+    expect(MarketingMessage::query()->where('contact_id', $second->contact_id)->sole())
+        ->status->toBe(MarketingMessageStatus::Skipped)
+        ->skip_reason->toBe(SkipReason::Suppressed)
+        ->and($campaign->fresh())->sent->toBe(1)->skipped->toBe(1);
     Mail::assertSent(MarketingEmail::class, 1);
 });
 

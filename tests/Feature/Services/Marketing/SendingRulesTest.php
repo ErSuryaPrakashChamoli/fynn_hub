@@ -7,9 +7,11 @@ use App\Enums\MarketingMessageStatus;
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
 use App\Enums\SkipReason;
+use App\Enums\SuppressionReason;
 use App\Models\Campaign;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
+use App\Models\EmailSuppression;
 use App\Models\MarketingMessage;
 use App\Services\Marketing\SendingRules;
 use Carbon\CarbonImmutable;
@@ -92,6 +94,26 @@ it('skips people without an address for the channel', function () {
     expect($rules->skipReason($contact, MessageChannel::Sms, MessagePurpose::Marketing))->toBe(SkipReason::NoAddress)
         ->and($rules->skipReason($contact, MessageChannel::WhatsApp, MessagePurpose::Service))->toBe(SkipReason::NoAddress)
         ->and($rules->address($contact, MessageChannel::Email))->toBe($contact->email);
+});
+
+it('never emails a suppressed address: one that bounced gets nothing, a spam complaint stops marketing', function () {
+    $rules = app(SendingRules::class);
+    $contact = Contact::factory()->withEmail('Asha@Example.com')->create();
+    answerFrom($contact, ConsentStatus::Granted, ConsentChannel::Any);
+    $suppression = EmailSuppression::factory()->forEmail('asha@example.com')->create(['reason' => SuppressionReason::HardBounce]);
+
+    expect($rules->skipReason($contact, MessageChannel::Email, MessagePurpose::Marketing))->toBe(SkipReason::Suppressed)
+        ->and($rules->skipReason($contact, MessageChannel::Email, MessagePurpose::Service))->toBe(SkipReason::Suppressed)
+        ->and($rules->skipReason($contact, MessageChannel::Sms, MessagePurpose::Marketing))->toBeNull();
+
+    $suppression->update(['reason' => SuppressionReason::Complaint]);
+
+    expect($rules->skipReason($contact, MessageChannel::Email, MessagePurpose::Marketing))->toBe(SkipReason::Suppressed)
+        ->and($rules->skipReason($contact, MessageChannel::Email, MessagePurpose::Service))->toBeNull();
+
+    $suppression->update(['lifted_at' => now()]);
+
+    expect($rules->skipReason($contact, MessageChannel::Email, MessagePurpose::Marketing))->toBeNull();
 });
 
 it('stops marketing on a channel after the weekly limit', function () {

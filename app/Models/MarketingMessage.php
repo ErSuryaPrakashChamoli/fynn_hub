@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Concerns\BelongsToOrganization;
 use App\Concerns\BelongsToWorkspace;
+use App\Enums\EmailFeedbackType;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessageChannel;
 use App\Enums\MessagePurpose;
@@ -38,6 +39,8 @@ class MarketingMessage extends Model
             'not_before' => 'datetime',
             'sent_at' => 'datetime',
             'first_clicked_at' => 'datetime',
+            'feedback' => EmailFeedbackType::class,
+            'feedback_at' => 'datetime',
         ];
     }
 

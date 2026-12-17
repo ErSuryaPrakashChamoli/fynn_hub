@@ -10,6 +10,8 @@ use App\Enums\StatusHistoryKind;
 use App\Enums\WorkflowRunStatus;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
+use App\Models\EmailFeedbackEvent;
+use App\Models\EmailSuppression;
 use App\Models\InboundMessage;
 use App\Models\Lead;
 use App\Models\LeadAttribution;
@@ -36,7 +38,9 @@ use Illuminate\Validation\ValidationException;
  * that they or their forms sent, and stops anything still pending for
  * them. A person's leads can sit under several clients, so only members
  * who see every client handle these requests. Copies held by the LMS, the
- * website and ad platforms must be erased there.
+ * website and ad platforms must be erased there. A suppressed email
+ * address keeps only its keyed hash, so it is still never emailed; the
+ * masked address and the mail servers' messages about it go.
  */
 class PersonalDataRequests
 {
@@ -45,7 +49,7 @@ class PersonalDataRequests
     /**
      * Everything held about the person, readable by them.
      *
-     * @return array{exported_at: string, organization: ?string, person: array<string, mixed>, enquiries: list<array<string, mixed>>, consents: list<array<string, mixed>>, messages: list<array<string, mixed>>}
+     * @return array{exported_at: string, organization: ?string, person: array<string, mixed>, enquiries: list<array<string, mixed>>, consents: list<array<string, mixed>>, messages: list<array<string, mixed>>, email_suppression: ?array<string, mixed>}
      */
     public function export(Contact $contact, User $actor): array
     {
@@ -121,11 +125,13 @@ class PersonalDataRequests
                     'to' => $message->recipient,
                     'status' => $message->status->value,
                     'sent_at' => $message->sent_at?->toIso8601String(),
+                    'reported_by_mail_server' => $message->feedback?->value,
                     'links_followed' => $message->clicks->map(fn (MarketingClick $click): array => [
                         'link' => $click->url,
                         'at' => $click->clicked_at->toIso8601String(),
                     ])->values()->all(),
                 ])->values()->all(),
+            'email_suppression' => $this->suppression($contact),
         ];
 
         $this->audit->log('contact.data_exported', 'Personal data exported for '.$this->references($leads), $contact, ['leads' => $leads->count()], $actor);
@@ -163,6 +169,11 @@ class PersonalDataRequests
                 ->filter()
                 ->values()
                 ->all();
+
+            if ($locked->email_hash !== null) {
+                EmailSuppression::query()->where('email_hash', $locked->email_hash)->update(['masked_email' => null, 'detail' => null]);
+                EmailFeedbackEvent::query()->where('email_hash', $locked->email_hash)->update(['detail' => null]);
+            }
 
             $locked->forceFill([
                 'name' => null, 'mobile' => null, 'mobile_hash' => null, 'mobile_last4' => null,
@@ -232,6 +243,23 @@ class PersonalDataRequests
 
             return $summary;
         });
+    }
+
+    /**
+     * Whether the person's email address is suppressed, and why.
+     *
+     * @return array{status: string, reason: string, since: ?string, lifted_at: ?string}|null
+     */
+    private function suppression(Contact $contact): ?array
+    {
+        $suppression = $contact->email_hash === null ? null : EmailSuppression::query()->where('email_hash', $contact->email_hash)->first();
+
+        return $suppression === null ? null : [
+            'status' => $suppression->isActive() ? 'not emailed' : 'emailed again',
+            'reason' => $suppression->reason->value,
+            'since' => $suppression->suppressed_at?->toIso8601String(),
+            'lifted_at' => $suppression->lifted_at?->toIso8601String(),
+        ];
     }
 
     /**
