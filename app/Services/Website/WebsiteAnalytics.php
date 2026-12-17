@@ -43,13 +43,14 @@ class WebsiteAnalytics
 
     /**
      * Sessions by where they came from: the campaign of their first page
-     * view, else the referring site, else direct.
+     * view, else the referring site, else direct; with the sessions that
+     * sent a form in the period (conversions) and their share in percent.
      *
-     * @return Collection<int, array{source: string, medium: ?string, campaign: ?string, sessions: int}>
+     * @return Collection<int, array{source: string, medium: ?string, campaign: ?string, sessions: int, conversions: int, conversion_rate: ?float}>
      */
     public function sources(Website $website, CarbonImmutable $from, CarbonImmutable $until, int $limit = 20): Collection
     {
-        return $this->ofFirstPageViews($website, $from, $until)
+        return $this->withConversions($this->ofFirstPageViews($website, $from, $until), $website, $from, $until)
             ->selectRaw('utm_source, utm_medium, utm_campaign, case when utm_source is null then referrer_host end as referrer, count(*) as sessions')
             ->groupBy('utm_source', 'utm_medium', 'utm_campaign', 'referrer')
             ->orderByDesc('sessions')->orderBy('utm_source')->orderBy('referrer')->orderBy('utm_campaign')
@@ -60,25 +61,26 @@ class WebsiteAnalytics
                 'source' => $row->utm_source ?? $row->referrer ?? '(direct)',
                 'medium' => $row->utm_source === null ? ($row->referrer === null ? null : 'referral') : $row->utm_medium,
                 'campaign' => $row->utm_campaign,
-                'sessions' => (int) $row->sessions,
+                ...$this->conversionFigures($row),
             ]);
     }
 
     /**
-     * Pages where sessions started.
+     * Pages where sessions started, with the sessions that sent a form in
+     * the period (conversions) and their share in percent.
      *
-     * @return Collection<int, array{path: string, sessions: int}>
+     * @return Collection<int, array{path: string, sessions: int, conversions: int, conversion_rate: ?float}>
      */
     public function landingPages(Website $website, CarbonImmutable $from, CarbonImmutable $until, int $limit = 20): Collection
     {
-        return $this->ofFirstPageViews($website, $from, $until)
+        return $this->withConversions($this->ofFirstPageViews($website, $from, $until), $website, $from, $until)
             ->selectRaw('path, count(*) as sessions')
             ->groupBy('path')
             ->orderByDesc('sessions')->orderBy('path')
             ->limit($limit)
             ->toBase()
             ->get()
-            ->map(fn (object $row): array => ['path' => (string) $row->path, 'sessions' => (int) $row->sessions]);
+            ->map(fn (object $row): array => ['path' => (string) $row->path, ...$this->conversionFigures($row)]);
     }
 
     /**
@@ -331,6 +333,40 @@ class WebsiteAnalytics
             ->where('website_id', $website->getKey())
             ->where('occurred_at', '>=', $from->utc())
             ->where('occurred_at', '<', $until->utc());
+    }
+
+    /**
+     * Join the sessions that sent a form in the period, so a grouped query
+     * can count them as conversions.
+     *
+     * @param  Builder<WebsiteEvent>  $query
+     * @return Builder<WebsiteEvent>
+     */
+    private function withConversions(Builder $query, Website $website, CarbonImmutable $from, CarbonImmutable $until): Builder
+    {
+        $converted = $this->events($website, $from, $until)
+            ->where('event', WebsiteEventType::FormSubmit)
+            ->select('session_id')
+            ->distinct();
+
+        return $query
+            ->leftJoinSub($converted->toBase(), 'converted', 'converted.session_id', '=', 'website_events.session_id')
+            ->selectRaw('count(converted.session_id) as conversions');
+    }
+
+    /**
+     * @return array{sessions: int, conversions: int, conversion_rate: ?float}
+     */
+    private function conversionFigures(object $row): array
+    {
+        $sessions = (int) $row->sessions;
+        $conversions = (int) $row->conversions;
+
+        return [
+            'sessions' => $sessions,
+            'conversions' => $conversions,
+            'conversion_rate' => $sessions > 0 ? round($conversions / $sessions * 100, 1) : null,
+        ];
     }
 
     /**

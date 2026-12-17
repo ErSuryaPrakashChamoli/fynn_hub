@@ -192,6 +192,7 @@ it('reports what visitors did on the chosen website in the organization\'s days'
         ->assertSee('pan (1)')
         ->assertSee('Funnel: Apply journey')
         ->assertSee('Mobile: 1')
+        ->assertSee(['Conversion rate', '0.0%'])
         ->assertDontSee('/yesterday-in-india')
         ->fillForm(['website_id' => $other->id])
         ->assertSee('No visits in');

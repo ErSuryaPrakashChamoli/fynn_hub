@@ -6,6 +6,10 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ## Unreleased — commercial release (`fli/commercial-release`)
 
+### 2026-12-17 — Milestone M3, marketing features
+
+- Conversion rate for each landing page and traffic source on Website analytics: the sessions that sent a form, counted once per session (P8-04).
+
 ### 2026-12-17 — Milestone M2, core commercial features
 
 - Monthly client reports add cost per qualified lead, SEO rankings, website traffic and form submissions, engagement on posts, reviews and creator campaign results, each from that module's own report and only for modules in the plan (P2-10).

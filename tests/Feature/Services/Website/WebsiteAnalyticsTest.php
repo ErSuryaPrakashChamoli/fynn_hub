@@ -61,10 +61,35 @@ it('credits each session to where its first page view came from', function () {
     siteVisit('v4', 'page_view', ['path' => '/']);
 
     expect($this->analytics->sources($this->website, $this->from, $this->until)->all())->toBe([
-        ['source' => 'google', 'medium' => 'cpc', 'campaign' => 'loans', 'sessions' => 2],
-        ['source' => '(direct)', 'medium' => null, 'campaign' => null, 'sessions' => 1],
-        ['source' => 'facebook.com', 'medium' => 'referral', 'campaign' => null, 'sessions' => 1],
-    ])->and($this->analytics->landingPages($this->website, $this->from, $this->until)->first())->toBe(['path' => '/loans', 'sessions' => 2]);
+        ['source' => 'google', 'medium' => 'cpc', 'campaign' => 'loans', 'sessions' => 2, 'conversions' => 0, 'conversion_rate' => 0.0],
+        ['source' => '(direct)', 'medium' => null, 'campaign' => null, 'sessions' => 1, 'conversions' => 0, 'conversion_rate' => 0.0],
+        ['source' => 'facebook.com', 'medium' => 'referral', 'campaign' => null, 'sessions' => 1, 'conversions' => 0, 'conversion_rate' => 0.0],
+    ])->and($this->analytics->landingPages($this->website, $this->from, $this->until)->first())->toBe(['path' => '/loans', 'sessions' => 2, 'conversions' => 0, 'conversion_rate' => 0.0]);
+});
+
+it('gives each landing page and source the sessions that sent a form, matching a funnel from page to form', function () {
+    siteVisit('v1', 'page_view', ['path' => '/loans', 'utm_source' => 'google', 'utm_medium' => 'cpc']);
+    siteVisit('v1', 'form_start', ['form_key' => 'apply'], at: '2026-12-03 10:01:00');
+    siteVisit('v1', 'form_submit', ['form_key' => 'apply'], at: '2026-12-03 10:02:00');
+    siteVisit('v1', 'form_submit', ['form_key' => 'callback'], at: '2026-12-03 10:03:00');
+    siteVisit('v2', 'page_view', ['path' => '/loans', 'utm_source' => 'google', 'utm_medium' => 'cpc']);
+    siteVisit('v3', 'page_view', ['path' => '/loans', 'referrer_host' => 'facebook.com']);
+    siteVisit('v3', 'form_submit', ['form_key' => 'apply'], at: '2026-12-03 10:04:00');
+    siteVisit('v4', 'page_view', ['path' => '/blog']);
+    siteVisit('v4', 'page_view', ['path' => '/loans', 'session' => 'v4-s2'], at: '2026-12-04 09:00:00');
+    siteVisit('v4', 'form_submit', ['form_key' => 'apply', 'session' => 'v4-s2'], at: '2026-12-04 09:05:00');
+    siteVisit('v5', 'page_view', ['path' => '/blog']);
+    siteVisit('v5', 'form_submit', ['form_key' => 'apply'], at: '2026-12-08 00:00:01');
+    $funnel = WebsiteFunnel::query()->create(['website_id' => $this->website->id, 'name' => 'Loans to form', 'steps' => [['event' => 'page_view', 'value' => '/loans'], ['event' => 'form_submit']]]);
+
+    $pages = $this->analytics->landingPages($this->website, $this->from, $this->until)->keyBy('path');
+    $sources = $this->analytics->sources($this->website, $this->from, $this->until)->keyBy('source');
+
+    expect($pages['/loans'])->toBe(['path' => '/loans', 'sessions' => 4, 'conversions' => 3, 'conversion_rate' => 75.0])
+        ->and($pages['/blog'])->toBe(['path' => '/blog', 'sessions' => 2, 'conversions' => 0, 'conversion_rate' => 0.0])
+        ->and($sources['google'])->toMatchArray(['sessions' => 2, 'conversions' => 1, 'conversion_rate' => 50.0])
+        ->and($pages->sum('conversions'))->toBe($sources->sum('conversions'))
+        ->and($pages['/loans']['conversions'])->toBe($this->analytics->funnel($funnel, $this->from, $this->until)[1]['visitors']);
 });
 
 it('lists pages and calls to action by use', function () {

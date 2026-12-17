@@ -21,8 +21,8 @@
             </x-filament::section>
         @else
             <div class="grid gap-4 xl:grid-cols-2">
-                @include('filament.website.table', ['heading' => 'Sources', 'description' => 'Where sessions came from: campaign tags of their first page, else the referring site', 'rows' => $sources, 'columns' => ['source' => 'Source', 'medium' => 'Medium', 'campaign' => 'Campaign', 'sessions' => 'Sessions']])
-                @include('filament.website.table', ['heading' => 'Landing pages', 'description' => 'Where sessions started', 'rows' => $landingPages, 'columns' => ['path' => 'Page', 'sessions' => 'Sessions']])
+                @include('filament.website.table', ['heading' => 'Sources', 'description' => 'Where sessions came from: campaign tags of their first page, else the referring site', 'rows' => $sources, 'columns' => ['source' => 'Source', 'medium' => 'Medium', 'campaign' => 'Campaign', 'sessions' => 'Sessions', 'conversions' => 'Sent a form', 'conversion_rate' => 'Conversion rate']])
+                @include('filament.website.table', ['heading' => 'Landing pages', 'description' => 'Where sessions started, and how many of them sent a form', 'rows' => $landingPages, 'columns' => ['path' => 'Page', 'sessions' => 'Sessions', 'conversions' => 'Sent a form', 'conversion_rate' => 'Conversion rate']])
                 @include('filament.website.table', ['heading' => 'Pages', 'description' => $period, 'rows' => $pages, 'columns' => ['path' => 'Page', 'views' => 'Views', 'visitors' => 'Visitors']])
                 @include('filament.website.table', ['heading' => 'Calls to action', 'description' => 'Clicks on elements marked data-fli-cta', 'rows' => $callsToAction, 'columns' => ['label' => 'Call to action', 'clicks' => 'Clicks', 'visitors' => 'Visitors']])
             </div>
