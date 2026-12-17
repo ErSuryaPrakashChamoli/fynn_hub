@@ -99,6 +99,39 @@ class Invoicing
     }
 
     /**
+     * A draft invoice for the client with the given lines, priced with the
+     * organization's default tax rate and SAC code unless a line sets them.
+     *
+     * @param  list<array{description: string, quantity?: int|float|string, unit_price: int|float|string, sac_code?: ?string, tax_rate?: int|float|string|null}>  $lines
+     */
+    public function draft(Workspace $workspace, array $lines, ?User $actor = null, ?string $currency = null): Invoice
+    {
+        $profile = $this->profile();
+
+        $invoice = Invoice::query()->create([
+            'workspace_id' => $workspace->getKey(),
+            'status' => InvoiceStatus::Draft,
+            'currency' => $currency ?: $profile->currency,
+            'tax_mode' => $profile->taxMode,
+            'place_of_supply' => $this->defaultPlaceOfSupply($workspace, $profile),
+            'created_by_user_id' => $actor?->getKey(),
+        ]);
+
+        foreach (array_values($lines) as $index => $line) {
+            $invoice->lines()->create([
+                'position' => $index + 1,
+                'description' => mb_substr($line['description'], 0, 500),
+                'sac_code' => $line['sac_code'] ?? $profile->defaultSacCode,
+                'quantity' => $line['quantity'] ?? 1,
+                'unit_price' => $line['unit_price'],
+                'tax_rate' => $line['tax_rate'] ?? $profile->defaultTaxRate,
+            ]);
+        }
+
+        return $this->recalculate($invoice);
+    }
+
+    /**
      * Where a new invoice for the client is supplied: the state of the
      * client's GSTIN, else the seller's own state.
      */

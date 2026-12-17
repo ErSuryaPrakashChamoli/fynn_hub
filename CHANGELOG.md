@@ -8,6 +8,7 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ### 2026-12-17 — Milestone M2, core commercial features
 
+- Projects for one-off client work: milestones, tasks with assignees and due dates, progress, overdue flags and notifications; a reached milestone is invoiced once as a draft; client users see their projects and milestones (P3-05).
 - Custom roles: organisations define their own roles from the permission list, with seven production roles ready to install (content writer, graphic designer, video editor, social media executive, reviewer, marketing manager, marketing head). Owner and member-management powers cannot be granted (P1-07, P1-23).
 
 ### 2026-12-17 — Milestone M1, baseline audit
