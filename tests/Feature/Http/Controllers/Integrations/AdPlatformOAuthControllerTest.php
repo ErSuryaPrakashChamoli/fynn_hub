@@ -34,6 +34,9 @@ beforeEach(function () {
         'app.url' => 'https://fli.example.com',
         'fynnhub.linkedin_ads.client_id' => '86fli0linkedin',
         'fynnhub.linkedin_ads.client_secret' => 'WPL_AP1.test-client-secret',
+        'fynnhub.microsoft_ads.client_id' => '00000000-0000-0000-0000-00000000f11a',
+        'fynnhub.microsoft_ads.client_secret' => 'fli~test~client~secret',
+        'fynnhub.microsoft_ads.developer_token' => 'FLI0DEV0TOKEN',
     ]);
     URL::forceRootUrl('https://fli.example.com');
     URL::forceScheme('https');
@@ -65,6 +68,43 @@ function startLinkedInSignIn(User $user, Organization $organization, string $nam
     parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
 
     return (string) $query['state'];
+}
+
+/**
+ * Microsoft answers the code and Microsoft Advertising the user lookup;
+ * either answer can be replaced.
+ *
+ * @param  array<string, mixed>  $token
+ */
+function answerMicrosoftSignIn(array $token = [], ?Closure $user = null): void
+{
+    Http::fake([
+        'login.microsoftonline.com/common/oauth2/v2.0/token' => Http::response([...jsonFixture('microsoft/token'), ...$token]),
+        'clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query' => $user ?? Http::response(jsonFixture('microsoft/user')),
+    ]);
+}
+
+/**
+ * Start connecting a Microsoft Advertising user as the member and return
+ * the state Microsoft is given.
+ */
+function startMicrosoftSignIn(User $user, Organization $organization, string $name = 'Priya (Microsoft)'): string
+{
+    $response = test()->actingAs($user)->get(route('ad-platforms.connect', ['platform' => 'microsoft', 'organization' => $organization->slug, 'name' => $name]));
+    $response->assertRedirect();
+    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    return (string) $query['state'];
+}
+
+/**
+ * A Microsoft Advertising refusal of the user lookup.
+ *
+ * @return array<string, mixed>
+ */
+function microsoftAdsSignInFault(int $code, string $errorCode, string $message): array
+{
+    return jsonFixture('microsoft/fault', ['CODE' => (string) $code, 'ERROR_CODE' => $errorCode, 'MESSAGE' => $message]);
 }
 
 it('sends a member who manages integrations to LinkedIn\'s consent screen for reading ad accounts and their figures', function () {
@@ -100,14 +140,14 @@ it('sends a visitor who is not signed in to the sign-in page', function () {
 it('connects only platforms whose users FLI connects this way', function (string $platform) {
     $this->actingAs($this->admin)->get('/oauth/'.$platform.'/connect/'.$this->organization->slug.'?name=Priya')->assertNotFound();
     $this->actingAs($this->admin)->get('/oauth/'.$platform.'/callback?state=x&code=y')->assertNotFound();
-})->with(['meta', 'microsoft', 'tiktok']);
+})->with(['meta', 'tiktok']);
 
 it('refuses a platform FLI does not connect this way even if an address reaches it', function (string $platform) {
     $controller = app(AdPlatformOAuthController::class);
 
     expect(fn () => $controller->callback(HttpRequest::create('/oauth/'.$platform.'/callback'), $platform, app(AdPlatformConnections::class)))->toThrow(NotFoundHttpException::class)
         ->and(fn () => $controller->connect(tap(HttpRequest::create('/oauth/'.$platform.'/connect'), fn (HttpRequest $request) => $request->setUserResolver(fn () => $this->admin)), $platform, $this->organization, app(AdPlatformConnections::class)))->toThrow(NotFoundHttpException::class);
-})->with(['meta', 'microsoft', 'google']);
+})->with(['meta', 'google', 'tiktok']);
 
 it('says so when FLI\'s LinkedIn app is not configured', function () {
     config(['fynnhub.linkedin_ads.client_secret' => null]);
@@ -318,4 +358,131 @@ it('updates the same member when connected again under a new name, and clears th
         ->access_token->toBe('AQUvlL_DYEzvT2wz1QJiEPeLioeA')
         ->last_error->toBeNull()
         ->and(Alert::query()->pluck('status')->all())->toBe([AlertStatus::Resolved, AlertStatus::Resolved]);
+});
+
+it('sends a member who manages integrations to Microsoft\'s consent screen for Microsoft Advertising, letting them choose the account', function () {
+    $response = $this->actingAs($this->admin)->get(route('ad-platforms.connect', ['platform' => 'microsoft', 'organization' => $this->organization->slug, 'name' => 'Priya (Microsoft)']));
+
+    $location = (string) $response->headers->get('Location');
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+    expect(strtok($location, '?'))->toBe('https://login.microsoftonline.com/common/oauth2/v2.0/authorize')
+        ->and($location)->toContain('scope=openid%20offline_access%20https%3A%2F%2Fads.microsoft.com%2Fmsads.manage')
+        ->and($query)->toMatchArray([
+            'client_id' => '00000000-0000-0000-0000-00000000f11a',
+            'response_type' => 'code',
+            'redirect_uri' => 'https://fli.example.com/oauth/microsoft/callback',
+            'response_mode' => 'query',
+            'scope' => 'openid offline_access https://ads.microsoft.com/msads.manage',
+            'prompt' => 'select_account',
+        ])
+        ->and($query['state'])->toHaveLength(40)
+        ->and(session('ad_platform_oauth'))->toMatchArray(['state' => $query['state'], 'platform' => 'microsoft', 'name' => 'Priya (Microsoft)']);
+});
+
+it('says so when FLI\'s Microsoft Advertising app is not fully configured', function (string $setting) {
+    config(['fynnhub.microsoft_ads.'.$setting => '']);
+
+    $this->actingAs($this->admin)->get(route('ad-platforms.connect', ['platform' => 'microsoft', 'organization' => $this->organization->slug, 'name' => 'Priya']))
+        ->assertRedirect('https://fli.example.com/admin/'.$this->organization->slug.'/ad-platform-connections');
+
+    expect(session('ad_platform_oauth'))->toBeNull();
+    Notification::assertNotified(Notification::make()->title('Microsoft Advertising sign-in is not set up')->body('FLI\'s Microsoft Advertising app is not configured on this server.')->danger());
+})->with(['client_id', 'client_secret', 'developer_token']);
+
+it('saves the Microsoft Advertising user Microsoft signed in, with their tokens encrypted', function () {
+    answerMicrosoftSignIn();
+    $state = startMicrosoftSignIn($this->admin, $this->organization);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'microsoft', 'state' => $state, 'code' => 'M.C5code']))
+        ->assertRedirect('https://fli.example.com/admin/'.$this->organization->slug.'/ad-platform-connections');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
+        && $request->isForm()
+        && $request->data() === [
+            'grant_type' => 'authorization_code',
+            'code' => 'M.C5code',
+            'redirect_uri' => 'https://fli.example.com/oauth/microsoft/callback',
+            'client_id' => '00000000-0000-0000-0000-00000000f11a',
+            'client_secret' => 'fli~test~client~secret',
+            'scope' => 'openid offline_access https://ads.microsoft.com/msads.manage',
+        ]);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query'
+        && $request->method() === 'POST'
+        && $request->data() === ['UserId' => null]
+        && $request->hasHeader('Authorization', 'Bearer EwBoA8l6BAAUfli0test0access0token')
+        && $request->hasHeader('DeveloperToken', 'FLI0DEV0TOKEN'));
+    expect(AdPlatformConnection::query()->sole())
+        ->platform->toBe(AdPlatform::Microsoft)
+        ->external_user->toBe('151234567')
+        ->name->toBe('Priya (Microsoft)')
+        ->scopes->toBe(['https://ads.microsoft.com/msads.manage'])
+        ->access_token->toBe('EwBoA8l6BAAUfli0test0access0token')
+        ->access_token_expires_at->toEqual(now()->addSeconds(3599))
+        ->refresh_token->toBe('M.C540_BAY.0.U.-fli0test0refresh0token')
+        ->refresh_token_expires_at->toBeNull()
+        ->is_active->toBeTrue()
+        ->connected_by_user_id->toBe($this->admin->id)
+        ->and(DB::table('ad_platform_connections')->value('refresh_token'))->not->toContain('fli0test0refresh0token')
+        ->and(HttpCallLog::query()->orderBy('id')->pluck('operation')->all())->toBe(['microsoft_oauth_token', 'microsoft_user'])
+        ->and(HttpCallLog::query()->pluck('url')->implode(' '))->not->toContain('M.C5code');
+    Notification::assertNotified(Notification::make()->title('Connected Priya (Microsoft)')->success());
+});
+
+it('takes Microsoft\'s scopes and user ID however Microsoft writes them, and an hour of access when Microsoft does not say', function () {
+    answerMicrosoftSignIn(['scope' => "openid  https://ads.microsoft.com/msads.manage\toffline_access", 'expires_in' => null], fn () => Http::response(['User' => ['Id' => 151234567]]));
+    $state = startMicrosoftSignIn($this->admin, $this->organization);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'microsoft', 'state' => $state, 'code' => 'code']))->assertRedirect();
+
+    expect(AdPlatformConnection::query()->sole())
+        ->external_user->toBe('151234567')
+        ->scopes->toBe(['openid', 'https://ads.microsoft.com/msads.manage', 'offline_access'])
+        ->access_token_expires_at->toEqual(now()->addHour());
+});
+
+it('saves no Microsoft Advertising user when the user refused, or Microsoft withheld access, and says why', function (array $token, ?Closure $user, array $query, string $told) {
+    answerMicrosoftSignIn($token, $user);
+    $state = startMicrosoftSignIn($this->admin, $this->organization);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'microsoft', 'state' => $state, ...$query]))
+        ->assertRedirect('https://fli.example.com/admin/'.$this->organization->slug.'/ad-platform-connections');
+
+    expect(AdPlatformConnection::query()->count())->toBe(0);
+    Notification::assertNotified(Notification::make()->title('Microsoft Advertising not connected')->body($told)->danger());
+})->with([
+    'the user refused access' => [[], null, ['error' => 'access_denied', 'error_description' => 'AADSTS65004: User declined to consent to access the app.'], 'The consent screen was closed or access was refused.'],
+    'another error' => [[], null, ['error' => 'invalid_request', 'error_description' => 'AADSTS50011: The redirect URI does not match.'], 'Microsoft Advertising answered: invalid_request'],
+    'a code Microsoft refuses' => [['access_token' => null, 'error' => 'invalid_grant', 'error_description' => "AADSTS70000: The provided value for the 'code' parameter is not valid.\r\nTrace ID: 0f1e2d3c\r\nCorrelation ID: 4b5a6978"], null, ['code' => 'code'], "Microsoft did not connect the user: invalid_grant: AADSTS70000: The provided value for the 'code' parameter is not valid."],
+    'without Microsoft Advertising access' => [['scope' => 'openid offline_access'], null, ['code' => 'code'], 'Microsoft did not give FLI access to Microsoft Advertising. Connect again and accept the access FLI asks for.'],
+    'without lasting access' => [['refresh_token' => null], null, ['code' => 'code'], 'Microsoft did not give FLI lasting access to the user. Connect again and accept the access FLI asks for.'],
+    'with an empty refresh token' => [['refresh_token' => ''], null, ['code' => 'code'], 'Microsoft did not give FLI lasting access to the user. Connect again and accept the access FLI asks for.'],
+    'a Microsoft account that is no Microsoft Advertising user' => [[], fn () => Http::response(microsoftAdsSignInFault(105, 'InvalidCredentials', 'Authentication failed. Either supplied credentials are invalid or the account is inactive'), 400), ['code' => 'code'], 'Microsoft Advertising did not say which user signed in: 105 InvalidCredentials: Authentication failed. Either supplied credentials are invalid or the account is inactive'],
+    'no user ID' => [[], fn () => Http::response(['User' => null]), ['code' => 'code'], 'Microsoft Advertising did not say which user signed in. The Microsoft account must be a Microsoft Advertising user; connect again.'],
+    'a user ID that is not a number' => [[], fn () => Http::response(['User' => ['Id' => '../151234567']]), ['code' => 'code'], 'Microsoft Advertising did not say which user signed in. The Microsoft account must be a Microsoft Advertising user; connect again.'],
+    'no access token' => [['access_token' => null], null, ['code' => 'code'], 'Microsoft did not connect the user: no reason given'],
+    'Microsoft Advertising down' => [[], fn () => Http::response(null, 503), ['code' => 'code'], 'Microsoft Advertising did not say which user signed in: Microsoft Advertising answered 503.'],
+]);
+
+it('asks for the sandbox\'s scope, and accepts it, when FLI is set up for Microsoft\'s sandbox', function () {
+    config(['fynnhub.microsoft_ads.ads_scope' => 'https://si.ads.microsoft.com/msads.manage']);
+    answerMicrosoftSignIn(['scope' => 'https://si.ads.microsoft.com/msads.manage']);
+    $response = $this->actingAs($this->admin)->get(route('ad-platforms.connect', ['platform' => 'microsoft', 'organization' => $this->organization->slug, 'name' => 'Sandbox user']));
+    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'microsoft', 'state' => $query['state'], 'code' => 'code']))->assertRedirect();
+
+    expect($query['scope'])->toBe('openid offline_access https://si.ads.microsoft.com/msads.manage')
+        ->and(AdPlatformConnection::query()->sole()->scopes)->toBe(['https://si.ads.microsoft.com/msads.manage']);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/token') && $request['scope'] === 'openid offline_access https://si.ads.microsoft.com/msads.manage');
+});
+
+it('refuses production\'s scope when FLI is set up for Microsoft\'s sandbox', function () {
+    config(['fynnhub.microsoft_ads.ads_scope' => 'https://si.ads.microsoft.com/msads.manage']);
+    answerMicrosoftSignIn();
+    $state = startMicrosoftSignIn($this->admin, $this->organization);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'microsoft', 'state' => $state, 'code' => 'code']))->assertRedirect();
+
+    expect(AdPlatformConnection::query()->count())->toBe(0);
+    Notification::assertNotified(Notification::make()->title('Microsoft Advertising not connected')->body('Microsoft did not give FLI access to Microsoft Advertising. Connect again and accept the access FLI asks for.')->danger());
 });

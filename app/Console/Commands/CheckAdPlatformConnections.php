@@ -11,7 +11,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:ad-platform-check')]
-#[Description('Ask LinkedIn whether it still accepts each connected member, and warn before access that cannot be renewed runs out')]
+#[Description('Ask LinkedIn and Microsoft whether they still accept each connected user, and warn before access that cannot be renewed runs out')]
 class CheckAdPlatformConnections extends Command
 {
     public function handle(AdPlatformConnections $connections): int

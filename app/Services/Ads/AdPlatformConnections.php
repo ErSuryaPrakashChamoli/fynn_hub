@@ -8,6 +8,7 @@ use App\Enums\Integration;
 use App\Models\AdPlatformConnection;
 use App\Models\User;
 use App\Services\LinkedIn\LinkedInOAuth;
+use App\Services\Microsoft\MicrosoftAdsOAuth;
 use App\Services\Monitoring\AlertManager;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
@@ -15,9 +16,10 @@ use InvalidArgumentException;
 
 /**
  * Connecting, checking and disconnecting the ad platform users of the
- * current organization (LinkedIn members). Connecting the same user again
- * updates its row, so the ad accounts read through it carry on. Access
- * that cannot be renewed raises a warning some days before it runs out.
+ * current organization (LinkedIn members, Microsoft Advertising users).
+ * Connecting the same user again updates its row, so the ad accounts
+ * read through it carry on. Access that cannot be renewed raises a
+ * warning some days before it runs out.
  */
 class AdPlatformConnections
 {
@@ -36,6 +38,7 @@ class AdPlatformConnections
     {
         return match ($platform) {
             AdPlatform::LinkedIn => app(LinkedInOAuth::class),
+            AdPlatform::Microsoft => app(MicrosoftAdsOAuth::class),
             default => throw new InvalidArgumentException("FLI does not connect {$platform->getLabel()} users this way."),
         };
     }
@@ -109,9 +112,9 @@ class AdPlatformConnections
 
     /**
      * Drops the tokens. Ad accounts read through the user stop reading
-     * spend until it is connected again. LinkedIn offers no way for FLI to
-     * withdraw its own access; the member can remove FLI in their LinkedIn
-     * settings.
+     * spend until it is connected again. Neither LinkedIn nor Microsoft
+     * offers a way for FLI to withdraw its own access; the user can remove
+     * FLI in their account settings.
      */
     public function disconnect(AdPlatformConnection $connection): void
     {

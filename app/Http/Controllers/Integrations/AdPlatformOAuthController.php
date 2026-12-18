@@ -18,10 +18,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 /**
- * Connecting a LinkedIn member: a member who manages integrations names
- * the connection and is sent to the platform's consent screen with a
- * one-time state kept in their session; the platform sends them back here
- * with a code. The callback checks the state, the platform, the member
+ * Connecting a LinkedIn member or a Microsoft Advertising user: a member
+ * who manages integrations names the connection and is sent to the
+ * platform's consent screen with a one-time state kept in their session;
+ * the platform sends them back here with a code. The callback checks the state, the platform, the member
  * and their permission again before saving anything.
  */
 class AdPlatformOAuthController extends Controller

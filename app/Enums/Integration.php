@@ -11,6 +11,7 @@ enum Integration: string implements HasLabel
     case Meta = 'meta';
     case Google = 'google';
     case LinkedIn = 'linkedin';
+    case Microsoft = 'microsoft';
     case SeoData = 'seo_data';
     case Queue = 'queue';
 
@@ -22,6 +23,7 @@ enum Integration: string implements HasLabel
             self::Meta => 'Meta Lead Ads',
             self::Google => 'Google',
             self::LinkedIn => 'LinkedIn',
+            self::Microsoft => 'Microsoft Advertising',
             self::SeoData => 'SEO data provider',
             self::Queue => 'Background jobs',
         };

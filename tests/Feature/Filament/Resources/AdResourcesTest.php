@@ -29,6 +29,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -63,6 +64,8 @@ it('reads a Meta account\'s spend through the Marketing API only with a Meta Bus
         ->fillForm(['platform' => 'linkedin'])
         ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import', 'linkedin_api'])
         ->fillForm(['platform' => 'microsoft'])
+        ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import', 'microsoft_api'])
+        ->fillForm(['platform' => 'tiktok'])
         ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import'])
         ->fillForm(['platform' => 'meta', 'source' => 'meta_api', 'external_id' => ' act_99 '])
         ->assertFormFieldHidden('google_connection_id')
@@ -287,6 +290,92 @@ it('reads a LinkedIn account\'s spend on request', function () {
         ->assertNotified('3 campaign days read');
 
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'dateRange=(start:(year:2026,month:11,day:18),end:(year:2026,month:12,day:17))'));
+});
+
+it('reads a Microsoft Advertising account\'s spend through a connected Microsoft Advertising user', function () {
+    $user = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha (Microsoft)']);
+    AdPlatformConnection::factory()->create(['name' => 'Priya (LinkedIn)']);
+    AdPlatformConnection::factory()->microsoft()->inactive()->create(['name' => 'Old user']);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'microsoft', 'name' => 'Acme Microsoft', 'currency' => 'INR', 'source' => 'microsoft_api'])
+        ->assertFormFieldExists('ad_platform_connection_id', fn ($field): bool => $field->getLabel() === 'Microsoft Advertising user' && $field->getOptions() === [$user->id => 'Asha (Microsoft)'])
+        ->assertFormFieldHidden('google_connection_id')
+        ->assertFormFieldHidden('meta_connection_id')
+        ->call('create')
+        ->assertHasFormErrors(['ad_platform_connection_id' => 'required', 'external_id' => 'required'])
+        ->fillForm(['external_id' => ' 180123456 ', 'ad_platform_connection_id' => $user->id])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(AdAccount::query()->sole())
+        ->platform->toBe(AdPlatform::Microsoft)
+        ->source->toBe(AdDataSource::MicrosoftApi)
+        ->external_id->toBe('180123456')
+        ->ad_platform_connection_id->toBe($user->id);
+});
+
+it('names the user field after the platform whose user is chosen', function () {
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm(['platform' => 'linkedin', 'source' => 'linkedin_api'])
+        ->assertFormFieldExists('ad_platform_connection_id', fn ($field): bool => $field->getLabel() === 'LinkedIn member');
+});
+
+it('refuses a Microsoft Advertising account FLI could not read', function (array $fields, array $errors) {
+    $user = AdPlatformConnection::factory()->microsoft()->create();
+    AdAccount::factory()->create(['platform' => AdPlatform::Microsoft, 'external_id' => '180000001']);
+    $fields = array_map(fn (mixed $value): mixed => $value === 'USER' ? $user->id : $value, ['workspace_id' => $this->workspace->id, 'platform' => 'microsoft', 'name' => 'Acme Microsoft', 'currency' => 'INR', 'source' => 'microsoft_api', 'external_id' => '180123456', 'ad_platform_connection_id' => 'USER', ...$fields]);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm($fields)
+        ->call('create')
+        ->assertHasFormErrors($errors);
+
+    expect(AdAccount::query()->count())->toBe(1);
+})->with([
+    'no Microsoft Advertising user' => [['ad_platform_connection_id' => null], ['ad_platform_connection_id' => 'required']],
+    'the account number' => [['external_id' => 'F123ABCD'], ['external_id' => 'The account ID is the number in the aid= part of the Microsoft Advertising address, such as 180123456 (not the account number, such as F123ABCD).']],
+    'an account already set up' => [['external_id' => '180000001'], ['external_id' => 'This ad account is already set up.']],
+    'the Microsoft Advertising API for a LinkedIn account' => [['platform' => 'linkedin'], ['source']],
+]);
+
+it('refuses a Microsoft Advertising user FLI cannot read through, even when sent past the form\'s choices', function (array $user) {
+    $connection = AdPlatformConnection::factory()->microsoft()->create($user);
+
+    expect(fn () => AdAccountResource::sourceSettings(['source' => 'microsoft_api', 'external_id' => '180123456', 'ad_platform_connection_id' => $connection->id], AdPlatform::Microsoft))
+        ->toThrow(ValidationException::class, 'Choose a Microsoft Advertising user connected under Integrations → Ad platform accounts.');
+})->with([
+    'switched off' => [['is_active' => false]],
+    'without a token' => [['access_token' => null]],
+    'a LinkedIn member' => [['platform' => AdPlatform::LinkedIn]],
+]);
+
+it('reads a Microsoft Advertising account\'s spend on request', function () {
+    $this->travelTo(now()->setDate(2026, 12, 17));
+    Sleep::fake();
+    config(['fynnhub.microsoft_ads.developer_token' => 'FLI0DEV0TOKEN']);
+    $user = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha (Microsoft)', 'external_user' => '151234567']);
+    $account = AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::Microsoft, 'name' => 'Acme Microsoft', 'external_id' => '180123456', 'source' => AdDataSource::MicrosoftApi, 'ad_platform_connection_id' => $user->id]);
+    Http::preventStrayRequests();
+    Http::fake([
+        'clientcenter.api.bingads.microsoft.com/*' => Http::response(jsonFixture('microsoft/accounts')),
+        'reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit' => Http::response(jsonFixture('microsoft/report_submitted')),
+        'reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Poll' => Http::response(['ReportRequestStatus' => ['Status' => 'Success', 'ReportDownloadUrl' => null]]),
+    ]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertSee(['Microsoft Advertising API', 'Asha (Microsoft)'])
+        ->assertActionExists('syncSpend', fn ($action): bool => $action->getLabel() === 'Read spend from Microsoft Advertising')
+        ->callAction('syncSpend')
+        ->assertNotified('0 campaign days read');
+
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/GenerateReport/Submit')
+        && $request['ReportRequest']['Time']['CustomDateRangeStart'] === ['Day' => 18, 'Month' => 11, 'Year' => 2026]
+        && $request['ReportRequest']['Time']['CustomDateRangeEnd'] === ['Day' => 17, 'Month' => 12, 'Year' => 2026]);
 });
 
 it('imports a spend export: upload, map the columns, import', function () {

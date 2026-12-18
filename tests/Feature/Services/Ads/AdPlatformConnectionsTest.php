@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Services\Ads\AdPlatformConnections;
 use App\Services\Ads\AdPlatformException;
 use App\Services\LinkedIn\LinkedInOAuth;
+use App\Services\Microsoft\MicrosoftAdsOAuth;
 use App\Services\Monitoring\AlertManager;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -26,6 +27,9 @@ beforeEach(function () {
     config([
         'fynnhub.linkedin_ads.client_id' => '86fli0linkedin',
         'fynnhub.linkedin_ads.client_secret' => 'WPL_AP1.test-client-secret',
+        'fynnhub.microsoft_ads.client_id' => '00000000-0000-0000-0000-00000000f11a',
+        'fynnhub.microsoft_ads.client_secret' => 'fli~test~client~secret',
+        'fynnhub.microsoft_ads.developer_token' => 'FLI0DEV0TOKEN',
     ]);
     $this->connections = app(AdPlatformConnections::class);
     $this->oauth = app(LinkedInOAuth::class);
@@ -37,6 +41,14 @@ beforeEach(function () {
 function answerLinkedInMember(?Closure $answer = null): void
 {
     Http::fake(['api.linkedin.com/rest/adAccountUsers*' => $answer ?? Http::response(jsonFixture('linkedin/ad_account_users'))]);
+}
+
+/**
+ * Microsoft Advertising answers the user lookup with the given response.
+ */
+function answerMicrosoftUser(?Closure $answer = null): void
+{
+    Http::fake(['clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query' => $answer ?? Http::response(jsonFixture('microsoft/user'))]);
 }
 
 it('uses the stored access token while it lasts', function () {
@@ -208,6 +220,8 @@ it('drops a member\'s tokens and clears their alerts when disconnected', functio
 
 it('connects users only of the platforms FLI connects this way', function () {
     expect($this->connections->oauth(AdPlatform::LinkedIn))->toBeInstanceOf(LinkedInOAuth::class)
+        ->and($this->connections->oauth(AdPlatform::Microsoft))->toBeInstanceOf(MicrosoftAdsOAuth::class)
+        ->and(fn () => $this->connections->oauth(AdPlatform::Google))->toThrow(InvalidArgumentException::class)
         ->and(fn () => $this->connections->oauth(AdPlatform::Meta))->toThrow(InvalidArgumentException::class);
 });
 
@@ -215,29 +229,152 @@ it('checks every organization\'s connected members each day', function () {
     answerLinkedInMember(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer AQV-refused')
         ? Http::response(['status' => 401, 'message' => 'Invalid access token'], 401)
         : Http::response(jsonFixture('linkedin/ad_account_users')));
+    answerMicrosoftUser();
     AdPlatformConnection::factory()->create(['name' => 'Priya']);
+    AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha (Microsoft)']);
     AdPlatformConnection::factory()->inactive()->create(['name' => 'Old member']);
     $other = Organization::factory()->create(['name' => 'Bharat Ads']);
     $refused = TenantContext::run($other, fn () => AdPlatformConnection::factory()->create(['name' => 'Ravi', 'access_token' => 'AQV-refused']));
 
     $this->artisan('fynnhub:ad-platform-check')
         ->expectsOutputToContain($this->organization->name.': Priya accepted')
+        ->expectsOutputToContain($this->organization->name.': Asha (Microsoft) accepted')
         ->expectsOutputToContain('Bharat Ads: Ravi LinkedIn no longer accepts the sign-in of Ravi.')
         ->doesntExpectOutputToContain('Old member')
         ->assertSuccessful();
 
     expect($refused->fresh()->is_active)->toBeFalse();
-    Http::assertSentCount(2);
+    Http::assertSentCount(3);
 });
 
-it('checks no member while FLI\'s LinkedIn app is not configured', function () {
+it('checks no member while FLI\'s app with their platform is not configured', function () {
     Http::fake();
-    config(['fynnhub.linkedin_ads.client_id' => null]);
+    config(['fynnhub.linkedin_ads.client_id' => null, 'fynnhub.microsoft_ads.developer_token' => null]);
     AdPlatformConnection::factory()->create(['name' => 'Priya']);
+    AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha']);
 
     $this->artisan('fynnhub:ad-platform-check')
         ->expectsOutputToContain('Priya not checked; FLI\'s LinkedIn app is not configured.')
+        ->expectsOutputToContain('Asha not checked; FLI\'s Microsoft Advertising app is not configured.')
         ->assertSuccessful();
 
     Http::assertNothingSent();
 });
+
+it('renews a Microsoft Advertising user\'s access, keeping the refresh token Microsoft gives in place of the old one', function (array $answer, string $refreshToken) {
+    Http::fake(['login.microsoftonline.com/common/oauth2/v2.0/token' => Http::response([...jsonFixture('microsoft/token'), 'access_token' => 'EwB-renewed', ...$answer])]);
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['access_token_expires_at' => now()->addSeconds(59), 'refresh_token' => 'M.C5-current', 'last_error' => 'earlier problem']);
+
+    expect(app(MicrosoftAdsOAuth::class)->accessToken($connection))->toBe('EwB-renewed')
+        ->and($connection->fresh())
+        ->access_token->toBe('EwB-renewed')
+        ->access_token_expires_at->toEqual(now()->addSeconds(3599))
+        ->refresh_token->toBe($refreshToken)
+        ->checked_at->toEqual(now())
+        ->last_error->toBeNull()
+        ->is_active->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request->isForm() && $request->data() === [
+        'grant_type' => 'refresh_token',
+        'refresh_token' => 'M.C5-current',
+        'client_id' => '00000000-0000-0000-0000-00000000f11a',
+        'client_secret' => 'fli~test~client~secret',
+        'scope' => 'openid offline_access https://ads.microsoft.com/msads.manage',
+    ]);
+})->with([
+    'a new refresh token' => [['refresh_token' => 'M.C5-rotated'], 'M.C5-rotated'],
+    'no refresh token' => [['refresh_token' => null], 'M.C5-current'],
+    'an empty refresh token' => [['refresh_token' => ''], 'M.C5-current'],
+]);
+
+it('uses a Microsoft Advertising user\'s access token while it lasts more than a minute', function () {
+    Http::fake();
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['access_token' => 'EwB-current', 'access_token_expires_at' => now()->addSeconds(61)]);
+
+    expect(app(MicrosoftAdsOAuth::class)->accessToken($connection))->toBe('EwB-current');
+
+    Http::assertNothingSent();
+});
+
+it('switches a Microsoft Advertising user off with a critical alert when Microsoft refuses their refresh token', function (string $error, string $description, string $reason) {
+    Http::fake(['login.microsoftonline.com/*' => Http::response(['error' => $error, 'error_description' => $description, 'error_codes' => [70008]], 400)]);
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha', 'access_token_expires_at' => now()->subMinute()]);
+
+    expect(fn () => app(MicrosoftAdsOAuth::class)->accessToken($connection))->toThrow(AdPlatformException::class, 'Microsoft no longer accepts the sign-in of Asha. Connect them again under Integrations → Ad platform accounts.');
+
+    expect($connection->fresh())->is_active->toBeFalse()->access_token->toBeNull()->refresh_token->toBeNull()->access_token_expires_at->toBeNull()
+        ->last_error->toBe("Microsoft no longer accepts this sign-in ({$reason}). Connect the user again.")
+        ->and(Alert::query()->where('key', $connection->invalidAlertKey())->sole())
+        ->severity->toBe(AlertSeverity::Critical)
+        ->title->toBe('Microsoft no longer accepts a connected Microsoft Advertising user')
+        ->message->toBe('Asha must be connected again under Integrations → Ad platform accounts; Microsoft Advertising spend read through them stops until then.')
+        ->integration->toBe(Integration::Microsoft)
+        ->context->toBe(['ad_platform_connection_id' => $connection->id]);
+})->with([
+    'a refresh token that ran out' => ['invalid_grant', "AADSTS70008: The provided authorization code or refresh token has expired due to inactivity.\r\nTrace ID: 0f1e\r\nCorrelation ID: 4b5a", 'invalid_grant: AADSTS70008: The provided authorization code or refresh token has expired due to inactivity.'],
+    'the user must sign in again' => ['interaction_required', 'AADSTS50076: Due to a configuration change made by your administrator, you must use multi-factor authentication.', 'interaction_required: AADSTS50076: Due to a configuration change made by your administrator, you must use multi-factor authentication.'],
+]);
+
+it('switches a Microsoft Advertising user off when access ran out without a refresh token, without calling Microsoft', function () {
+    Http::fake();
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha', 'access_token_expires_at' => now()->subMinute(), 'refresh_token' => null]);
+
+    expect(fn () => app(MicrosoftAdsOAuth::class)->accessToken($connection))->toThrow(AdPlatformException::class, 'Microsoft no longer accepts the sign-in of Asha.');
+
+    Http::assertNothingSent();
+    expect($connection->fresh())->is_active->toBeFalse()->last_error->toBe('Microsoft no longer accepts this sign-in (no refresh token). Connect the user again.');
+});
+
+it('keeps a Microsoft Advertising user connected when Microsoft refuses FLI\'s own app or cannot renew access now', function (Closure $answer, string $message, bool $temporary) {
+    Http::fake(['login.microsoftonline.com/*' => $answer]);
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha', 'access_token_expires_at' => now()->subMinute(), 'refresh_token' => 'M.C5-current']);
+
+    try {
+        app(MicrosoftAdsOAuth::class)->accessToken($connection);
+        $this->fail('No exception');
+    } catch (AdPlatformException $exception) {
+        expect($exception->getMessage())->toBe($message)->and($exception->temporary)->toBe($temporary);
+    }
+
+    expect($connection->fresh())->is_active->toBeTrue()->refresh_token->toBe('M.C5-current')
+        ->and(Alert::query()->count())->toBe(0);
+})->with([
+    'a client secret that ran out' => [fn () => Http::response(['error' => 'invalid_client', 'error_description' => 'AADSTS7000222: The provided client secret keys for app are expired.'], 401), 'Microsoft could not renew access for Asha: invalid_client: AADSTS7000222: The provided client secret keys for app are expired.', false],
+    'a wrong client secret' => [fn () => Http::response(['error' => 'invalid_client', 'error_description' => 'AADSTS7000215: Invalid client secret provided.'], 400), 'Microsoft could not renew access for Asha: invalid_client: AADSTS7000215: Invalid client secret provided.', false],
+    'an error without a description' => [fn () => Http::response(['error' => 'unauthorized_client'], 400), 'Microsoft could not renew access for Asha: unauthorized_client', false],
+    'Microsoft down' => [fn () => Http::response(null, 503), 'Microsoft could not renew access for Asha: Microsoft answered 503.', true],
+    'throttled' => [fn () => Http::response(['error' => 'temporarily_unavailable'], 429), 'Microsoft could not renew access for Asha: temporarily_unavailable', true],
+    'unreachable' => [fn () => throw new ConnectionException('timed out'), 'Microsoft could not renew access for Asha: Could not reach Microsoft: timed out', true],
+]);
+
+it('says a Microsoft Advertising user who was disconnected must be connected again, without calling Microsoft', function (array $attributes) {
+    Http::fake();
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha', ...$attributes]);
+
+    expect(fn () => app(MicrosoftAdsOAuth::class)->accessToken($connection))->toThrow(AdPlatformException::class, 'The Microsoft Advertising user Asha is disconnected. Connect them again under Integrations → Ad platform accounts.');
+
+    Http::assertNothingSent();
+})->with([
+    'switched off' => [['is_active' => false]],
+    'without a token' => [['access_token' => null]],
+]);
+
+it('marks a Microsoft Advertising user Microsoft still accepts as checked, without warning about access FLI renews', function () {
+    answerMicrosoftUser();
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['access_token' => 'EwB-current', 'last_error' => 'earlier problem']);
+
+    expect($this->connections->check($connection))->toBeNull()
+        ->and($connection->fresh())->checked_at->toEqual(now())->last_error->toBeNull()
+        ->and(Alert::query()->count())->toBe(0);
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer EwB-current') && $request->hasHeader('DeveloperToken', 'FLI0DEV0TOKEN'));
+});
+
+it('keeps what went wrong when Microsoft Advertising does not accept a user', function (Closure $answer, string $problem) {
+    answerMicrosoftUser($answer);
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha']);
+
+    expect($this->connections->check($connection))->toBe($problem)
+        ->and($connection->fresh())->is_active->toBeTrue()->checked_at->toEqual(now())->last_error->toBe($problem);
+})->with([
+    'a sign-in it refuses' => [fn () => Http::response(jsonFixture('microsoft/fault', ['CODE' => '105', 'ERROR_CODE' => 'InvalidCredentials', 'MESSAGE' => 'Authentication failed.']), 400), 'Microsoft Advertising did not say which user signed in: 105 InvalidCredentials: Authentication failed.'],
+    'Microsoft Advertising down' => [fn () => Http::response(null, 500), 'Microsoft Advertising did not say which user signed in: Microsoft Advertising answered 500.'],
+]);

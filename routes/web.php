@@ -67,15 +67,16 @@ Route::get('oauth/google/callback', [GoogleOAuthController::class, 'callback'])
     ->name('google.callback');
 
 /*
-| Connecting a LinkedIn member the same way, through FLI's app with that
-| platform; the callback is the redirect URL registered for the app.
+| Connecting a LinkedIn member or a Microsoft Advertising user the same
+| way, through FLI's app with that platform; the callback is the redirect
+| URL registered for the app.
 */
 Route::get('oauth/{platform}/connect/{organization:slug}', [AdPlatformOAuthController::class, 'connect'])
-    ->where('platform', 'linkedin')
+    ->where('platform', 'linkedin|microsoft')
     ->middleware('throttle:20,1')
     ->name('ad-platforms.connect');
 
 Route::get('oauth/{platform}/callback', [AdPlatformOAuthController::class, 'callback'])
-    ->where('platform', 'linkedin')
+    ->where('platform', 'linkedin|microsoft')
     ->middleware('throttle:20,1')
     ->name('ad-platforms.callback');

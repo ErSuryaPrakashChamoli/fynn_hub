@@ -49,7 +49,8 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | From FLI's LinkedIn app with the Advertising API product (section 7, step 8). Without them, LinkedIn members cannot be connected and LinkedIn spend comes from imports only |
-| `FLI_RANK_PROVIDER`, `FLI_DATAFORSEO_LOGIN`, `FLI_DATAFORSEO_PASSWORD`, `FLI_RANK_DAILY_KEYWORDS` | Empty until the owner chooses a rank-check provider (O-11); keyword positions then come from imports only. For DataForSEO: `dataforseo`, and the API login and API password from DataForSEO's API Access page (not the account password). Each check is charged to that account; `FLI_RANK_DAILY_KEYWORDS` (500) caps each organisation's checks a day (section 7, step 9) |
+| `MICROSOFT_ADS_CLIENT_ID`, `MICROSOFT_ADS_CLIENT_SECRET`, `MICROSOFT_ADS_DEVELOPER_TOKEN` | From FLI's Microsoft Entra app and FLI's Microsoft Advertising account (section 7, step 9). Without all three, Microsoft Advertising users cannot be connected and Microsoft Advertising spend comes from imports only |
+| `FLI_RANK_PROVIDER`, `FLI_DATAFORSEO_LOGIN`, `FLI_DATAFORSEO_PASSWORD`, `FLI_RANK_DAILY_KEYWORDS` | Empty until the owner chooses a rank-check provider (O-11); keyword positions then come from imports only. For DataForSEO: `dataforseo`, and the API login and API password from DataForSEO's API Access page (not the account password). Each check is charged to that account; `FLI_RANK_DAILY_KEYWORDS` (500) caps each organisation's checks a day (section 7, step 10) |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -135,7 +136,7 @@ Note: the event cache (`bootstrap/cache/events.php`, written by
 `optimize`) lists the event listeners. A release that adds a listener must
 run `optimize` (step 5) or the listener will not run.
 
-## 7. Meta, WhatsApp, conversions, Google accounts, LinkedIn and rank checks
+## 7. Meta, WhatsApp, conversions, Google accounts, LinkedIn, Microsoft Advertising and rank checks
 
 1. In the Meta app, add the Webhooks product for **Page** with the callback
    URL `https://<host>/api/webhooks/meta` and the verify token from
@@ -245,7 +246,33 @@ run `optimize` (step 5) or the listener will not run.
    serves each for at least a year, so move it forward before it is sunset.
    `FLI_LINKEDIN_API_URL`, `FLI_LINKEDIN_TOKEN_URL` and
    `FLI_LINKEDIN_TIMEOUT` stay at their defaults in production.
-9. Daily keyword positions (DataForSEO): with the settings in section 2,
+9. Microsoft Advertising ad spend (owner item O-21): register FLI's app in
+   Microsoft Entra (Azure portal → App registrations) for accounts in any
+   organizational directory and personal Microsoft accounts, add
+   `https://<host>/oauth/microsoft/callback` as a Web redirect URI, create a
+   client secret, and set the application (client) ID and secret as
+   `MICROSOFT_ADS_CLIENT_ID` and `MICROSOFT_ADS_CLIENT_SECRET`. Renew the
+   secret before it runs out: until the new one is set, every Microsoft
+   account's spend fails with `invalid_client`. Set FLI's production
+   developer token (Microsoft Advertising → Settings → Developer settings,
+   requested by a Super Admin) as `MICROSOFT_ADS_DEVELOPER_TOKEN`. Members
+   who manage integrations then connect a Microsoft Advertising user with
+   access to the client's accounts under Integrations → Ad platform
+   accounts, and set each Microsoft ad account to the Microsoft Advertising
+   API with that user and the account ID (the number in the `aid=` part of
+   the Microsoft Advertising address). Those accounts are read with the
+   others at 06:45 IST (`fynnhub:ads-sync`); each waits up to a minute for
+   Microsoft's report. Connected users are checked daily at 08:25 IST.
+   To try the flow in Microsoft's sandbox first, set
+   `MICROSOFT_ADS_DEVELOPER_TOKEN=BBD37VB98`,
+   `FLI_MICROSOFT_ADS_SCOPE=https://si.ads.microsoft.com/msads.manage`,
+   `FLI_MICROSOFT_CUSTOMER_URL=https://clientcenter.api.sandbox.bingads.microsoft.com/CustomerManagement/v13`
+   and
+   `FLI_MICROSOFT_REPORTING_URL=https://reporting.api.sandbox.bingads.microsoft.com/Reporting/v13`,
+   and connect a sandbox user; remove them for production.
+   `FLI_MICROSOFT_AUTH_URL`, `FLI_MICROSOFT_TOKEN_URL` and
+   `FLI_MICROSOFT_TIMEOUT` stay at their defaults.
+10. Daily keyword positions (DataForSEO): with the settings in section 2,
    members who can change an SEO project turn on **Daily positions** on the
    project with a place and a language. `fynnhub:seo-rankings` runs every
    hour at 35 past: it reads back the checks DataForSEO has finished and

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AdPlatformConnections;
 
+use App\Enums\AdPlatform;
 use App\Filament\Resources\AdPlatformConnections\Pages\ManageAdPlatformConnections;
 use App\Filament\Resources\Publications\PublicationResource;
 use App\Models\AdPlatformConnection;
@@ -18,8 +19,9 @@ use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
- * LinkedIn members connected through the platform's consent screen, used
- * to read the spend of the ad accounts they have a role on. Tokens are
+ * LinkedIn members and Microsoft Advertising users connected through the
+ * platform's consent screen, used to read the spend of the ad accounts
+ * they can see. Tokens are
  * never shown; a user the platform stopped accepting is marked and must
  * be connected again.
  */
@@ -74,7 +76,10 @@ class AdPlatformConnectionResource extends Resource
                     ->authorize('update')
                     ->visible(fn (AdPlatformConnection $record): bool => $record->is_active)
                     ->requiresConfirmation()
-                    ->modalDescription('FLI drops its tokens. Ad accounts read through this user stop reading spend until it is connected again. LinkedIn offers no way for FLI to withdraw its access itself: the member can remove FLI in their LinkedIn settings, under data privacy and permitted services.')
+                    ->modalDescription(fn (AdPlatformConnection $record): string => 'FLI drops its tokens. Ad accounts read through this user stop reading spend until it is connected again. '.match ($record->platform) {
+                        AdPlatform::Microsoft => 'Microsoft offers no way for FLI to withdraw its access itself: the user can remove FLI from the apps with access to their Microsoft account (account.live.com/consent/Manage for a personal account, myapps.microsoft.com for a work account).',
+                        default => 'LinkedIn offers no way for FLI to withdraw its access itself: the member can remove FLI in their LinkedIn settings, under data privacy and permitted services.',
+                    })
                     ->action(function (AdPlatformConnection $record): void {
                         app(AdPlatformConnections::class)->disconnect($record);
 
@@ -82,7 +87,7 @@ class AdPlatformConnectionResource extends Resource
                     }),
             ])
             ->emptyStateHeading('No ad platform accounts')
-            ->emptyStateDescription('Connect a LinkedIn member with a role on your clients\' LinkedIn ad accounts (Viewer is enough) to read their spend every day.');
+            ->emptyStateDescription('Connect a LinkedIn member with a role on your clients\' LinkedIn ad accounts (Viewer is enough), or a Microsoft Advertising user with access to their Microsoft Advertising accounts, to read their spend every day.');
     }
 
     public static function getPages(): array

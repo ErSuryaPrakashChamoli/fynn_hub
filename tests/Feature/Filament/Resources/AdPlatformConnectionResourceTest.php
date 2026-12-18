@@ -18,6 +18,9 @@ beforeEach(function () {
     config([
         'fynnhub.linkedin_ads.client_id' => '86fli0linkedin',
         'fynnhub.linkedin_ads.client_secret' => 'WPL_AP1.test-client-secret',
+        'fynnhub.microsoft_ads.client_id' => '00000000-0000-0000-0000-00000000f11a',
+        'fynnhub.microsoft_ads.client_secret' => 'fli~test~client~secret',
+        'fynnhub.microsoft_ads.developer_token' => 'FLI0DEV0TOKEN',
     ]);
     $this->integrations = User::factory()->role(UserRole::IntegrationAdmin)->create(['name' => 'Ira Integrations']);
 });
@@ -49,15 +52,47 @@ it('sends the member to LinkedIn under the name they give', function () {
         ->assertRedirect(route('ad-platforms.connect', ['platform' => 'linkedin', 'organization' => $this->organization->slug, 'name' => 'Priya & co']));
 });
 
-it('asks for a name of up to 100 characters before sending the member to LinkedIn', function (string $name, string $rule) {
+it('sends the member to Microsoft under the name they give', function () {
     Livewire::actingAs($this->integrations)
         ->test(ManageAdPlatformConnections::class)
-        ->callAction('connectLinkedIn', data: ['name' => $name])
+        ->callAction('connectMicrosoft', data: ['name' => 'Asha (Microsoft)'])
+        ->assertHasNoFormErrors()
+        ->assertRedirect(route('ad-platforms.connect', ['platform' => 'microsoft', 'organization' => $this->organization->slug, 'name' => 'Asha (Microsoft)']));
+});
+
+it('asks for a name of up to 100 characters before sending the member to the platform', function (string $action, string $name, string $rule) {
+    Livewire::actingAs($this->integrations)
+        ->test(ManageAdPlatformConnections::class)
+        ->callAction($action, data: ['name' => $name])
         ->assertHasFormErrors(['name' => $rule])
         ->assertNoRedirect();
 })->with([
-    'no name' => ['', 'required'],
-    'a name too long' => [str_repeat('a', 101), 'max'],
+    'LinkedIn, no name' => ['connectLinkedIn', '', 'required'],
+    'LinkedIn, a name too long' => ['connectLinkedIn', str_repeat('a', 101), 'max'],
+    'Microsoft, no name' => ['connectMicrosoft', '', 'required'],
+    'Microsoft, a name too long' => ['connectMicrosoft', str_repeat('a', 101), 'max'],
+]);
+
+it('says Microsoft Advertising accepts a user after asking it', function () {
+    Http::fake(['clientcenter.api.bingads.microsoft.com/*' => Http::response(jsonFixture('microsoft/user'))]);
+    $connection = AdPlatformConnection::factory()->microsoft()->create(['name' => 'Asha (Microsoft)']);
+
+    Livewire::actingAs($this->integrations)
+        ->test(ManageAdPlatformConnections::class)
+        ->assertSeeInOrder(['Microsoft Advertising', 'Asha (Microsoft)', 'Renewed by FLI'])
+        ->callAction(TestAction::make('check')->table($connection))
+        ->assertNotified('Microsoft Advertising accepts Asha (Microsoft)');
+});
+
+it('tells how the user can withdraw FLI\'s access on their platform when disconnecting', function (Closure $connection, string $told, string $notTold) {
+    Livewire::actingAs($this->integrations)
+        ->test(ManageAdPlatformConnections::class)
+        ->mountAction(TestAction::make('disconnect')->table($connection()))
+        ->assertMountedActionModalSee($told)
+        ->assertMountedActionModalDontSee($notTold);
+})->with([
+    'LinkedIn' => [fn (): AdPlatformConnection => AdPlatformConnection::factory()->create(), 'under data privacy and permitted services', 'account.live.com'],
+    'Microsoft' => [fn (): AdPlatformConnection => AdPlatformConnection::factory()->microsoft()->create(), 'account.live.com/consent/Manage for a personal account, myapps.microsoft.com for a work account', 'permitted services'],
 ]);
 
 it('keeps the screen from anyone who does not manage integrations', function () {

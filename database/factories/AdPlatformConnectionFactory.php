@@ -40,6 +40,23 @@ class AdPlatformConnectionFactory extends Factory
         return $this->state(fn (): array => ['refresh_token' => 'AQX'.fake()->regexify('[A-Za-z0-9_-]{120}'), 'refresh_token_expires_at' => now()->addDays(300)]);
     }
 
+    /**
+     * A connected Microsoft Advertising user: an access token for about an
+     * hour and a refresh token Microsoft replaces at each renewal.
+     */
+    public function microsoft(): static
+    {
+        return $this->state(fn (): array => [
+            'platform' => AdPlatform::Microsoft,
+            'external_user' => (string) fake()->unique()->numberBetween(100000000, 999999999),
+            'scopes' => ['openid', 'offline_access', 'https://ads.microsoft.com/msads.manage'],
+            'access_token' => 'EwB'.fake()->regexify('[A-Za-z0-9_-]{120}'),
+            'access_token_expires_at' => now()->addHour(),
+            'refresh_token' => 'M.C5'.fake()->regexify('[A-Za-z0-9_-]{120}'),
+            'refresh_token_expires_at' => null,
+        ]);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (): array => ['is_active' => false, 'access_token' => null, 'access_token_expires_at' => null, 'refresh_token' => null, 'refresh_token_expires_at' => null]);

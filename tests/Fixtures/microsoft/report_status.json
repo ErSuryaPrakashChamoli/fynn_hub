@@ -1,0 +1,6 @@
+{
+    "ReportRequestStatus": {
+        "ReportDownloadUrl": "DOWNLOAD_URL",
+        "Status": "STATUS"
+    }
+}

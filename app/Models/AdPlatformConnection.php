@@ -31,7 +31,7 @@ class AdPlatformConnection extends Model
      *
      * @var list<AdPlatform>
      */
-    public const array Platforms = [AdPlatform::LinkedIn];
+    public const array Platforms = [AdPlatform::LinkedIn, AdPlatform::Microsoft];
 
     /**
      * @return array<string, string>

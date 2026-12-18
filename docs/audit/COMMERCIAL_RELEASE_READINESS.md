@@ -8,8 +8,9 @@ M2 (core commercial features) are complete, and so are the 16 planned tasks
 of M3 (marketing features). Two code gaps found while closing M3 were added
 as M3-17 (Facebook and Instagram comments and mentions, built and
 contract-tested on 2026-12-18; live after O-06) and M3-18 (ad spend sync
-beyond Meta: Google Ads and LinkedIn built and contract-tested on
-2026-12-18, live after O-07 and O-20; Microsoft Advertising next). M4 to M6 are open. No integration has been
+beyond Meta: Google Ads, LinkedIn and Microsoft Advertising built and
+contract-tested on 2026-12-18, live after O-07, O-20 and O-21). M4 to M6
+are open. No integration has been
 verified against a live provider.
 
 ## 1. Acceptance criteria
@@ -43,7 +44,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 7 | Content studio and editorial calendar | Complete | — |
 | 8 | Digital asset and video management | Complete | — |
 | 9 | Social scheduling and publishing | Built, not live | O-06; Business Profile posts O-13 |
-| 10 | Paid advertising | Partial | Meta, Google Ads and LinkedIn spend read through their APIs, not live (O-06, O-07, O-20); Microsoft Advertising spend from imports until M3-18's last part |
+| 10 | Paid advertising | Partial | Meta, Google Ads, LinkedIn and Microsoft Advertising spend read through their APIs, not live (O-06, O-07, O-20, O-21); other platforms' spend from imports |
 | 11 | SEO and organic growth | Built, not live | Rank checks O-11, speed checks O-12, Business Profile O-13; search volume and backlinks come from imports |
 | 12 | Website marketing and conversion tracking | Built, not live | Conversions and imports O-06, O-07, O-08; the snippet on the website (W6) |
 | 13 | Email, SMS and WhatsApp | Partial | SMS provider adapter after O-10; mail provider webhook after O-05; WhatsApp live check O-06, O-09 |

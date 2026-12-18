@@ -390,6 +390,34 @@ return [
         'timeout' => (int) env('FLI_LINKEDIN_TIMEOUT', 15),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Microsoft Advertising API (ad spend)
+    |--------------------------------------------------------------------------
+    |
+    | FLI's Microsoft Entra app (any organization's accounts and personal
+    | Microsoft accounts) signs users in to read the Microsoft Advertising
+    | accounts they can see. Its redirect URL must be
+    | <APP_URL>/oauth/microsoft/callback. Every call also carries the
+    | developer token of FLI's own Microsoft Advertising account. For the
+    | sandbox, point the two service addresses at the sandbox hosts, use
+    | Microsoft's universal sandbox developer token and the sandbox's scope
+    | (https://si.ads.microsoft.com/msads.manage).
+    |
+    */
+
+    'microsoft_ads' => [
+        'client_id' => env('MICROSOFT_ADS_CLIENT_ID'),
+        'client_secret' => env('MICROSOFT_ADS_CLIENT_SECRET'),
+        'developer_token' => env('MICROSOFT_ADS_DEVELOPER_TOKEN'),
+        'auth_url' => env('FLI_MICROSOFT_AUTH_URL', 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize'),
+        'token_url' => env('FLI_MICROSOFT_TOKEN_URL', 'https://login.microsoftonline.com/common/oauth2/v2.0/token'),
+        'ads_scope' => env('FLI_MICROSOFT_ADS_SCOPE', 'https://ads.microsoft.com/msads.manage'),
+        'customer_url' => env('FLI_MICROSOFT_CUSTOMER_URL', 'https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13'),
+        'reporting_url' => env('FLI_MICROSOFT_REPORTING_URL', 'https://reporting.api.bingads.microsoft.com/Reporting/v13'),
+        'timeout' => (int) env('FLI_MICROSOFT_TIMEOUT', 30),
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,

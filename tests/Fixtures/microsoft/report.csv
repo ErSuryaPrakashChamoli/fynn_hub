@@ -1,0 +1,4 @@
+﻿"TimePeriod","AccountId","CampaignId","CampaignName","AdGroupId","AdGroupName","AdId","AdTitle","Spend","Impressions","Clicks","ConversionsQualified"
+"2026-12-01","180123456","412001","Home loan search","1230001","Home loan, Pune","8450001","Home loans from 8.4%","1,520.75","4100","62","4.00"
+"2026-12-01","180123456","412002","Brand","1230002","Brand exact","8450002","Acme Home Loans","300.50","900","11","0.00"
+"2026-12-02","180123456","412001","Home loan search","1230001","Home loan, Pune","8450001","Home loans from 8.4%","980.00","2500","40","1.60"

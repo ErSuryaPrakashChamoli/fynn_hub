@@ -28,6 +28,7 @@ class AdSpendSyncs
             AdDataSource::MetaApi => app(MetaAdsInsightsSync::class),
             AdDataSource::GoogleAdsApi => app(GoogleAdsSpendSync::class),
             AdDataSource::LinkedInApi => app(LinkedInAdsSpendSync::class),
+            AdDataSource::MicrosoftApi => app(MicrosoftAdsSpendSync::class),
             AdDataSource::Import => null,
         };
     }

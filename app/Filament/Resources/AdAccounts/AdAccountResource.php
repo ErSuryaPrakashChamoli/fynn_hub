@@ -20,6 +20,7 @@ use App\Models\MetaConnection;
 use App\Services\Ads\AdSpendSyncs;
 use App\Services\Ads\GoogleAdsSpendSync;
 use App\Services\Ads\LinkedInAdsSpendSync;
+use App\Services\Ads\MicrosoftAdsSpendSync;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -49,11 +50,19 @@ use UnitEnum;
  * Each client's ad accounts, the source of their spend, and that spend.
  * Spend comes from imports, or from the Meta Marketing API through a Meta
  * Business token, the Google Ads API through a Google account connected
- * with Google Ads access, or the LinkedIn Marketing API through a
- * connected LinkedIn member.
+ * with Google Ads access, the LinkedIn Marketing API through a connected
+ * LinkedIn member, or the Microsoft Advertising API through a connected
+ * Microsoft Advertising user.
  */
 class AdAccountResource extends Resource
 {
+    /**
+     * The sources read through a connected ad platform user.
+     *
+     * @var list<AdDataSource>
+     */
+    private const array UserSources = [AdDataSource::LinkedInApi, AdDataSource::MicrosoftApi];
+
     protected static ?string $model = AdAccount::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCurrencyRupee;
@@ -124,11 +133,13 @@ class AdAccountResource extends Resource
                     ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::GoogleAdsApi)
                     ->helperText('Only when the Google account reaches this account through a manager account, e.g. 987-654-3210.'),
                 Select::make('ad_platform_connection_id')
-                    ->label('LinkedIn member')
-                    ->options(fn (): array => AdPlatformConnection::optionsFor(AdPlatform::LinkedIn))
-                    ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::LinkedInApi)
-                    ->required(fn (Get $get): bool => self::source($get('source')) === AdDataSource::LinkedInApi)
-                    ->helperText('Connected under Integrations → Ad platform accounts, with a role on this ad account in Campaign Manager.'),
+                    ->label(fn (Get $get): string => self::source($get('source')) === AdDataSource::MicrosoftApi ? 'Microsoft Advertising user' : 'LinkedIn member')
+                    ->options(fn (Get $get): array => in_array(self::source($get('source')), self::UserSources, true) ? AdPlatformConnection::optionsFor(self::source($get('source'))->platform()) : [])
+                    ->visible(fn (Get $get): bool => in_array(self::source($get('source')), self::UserSources, true))
+                    ->required(fn (Get $get): bool => in_array(self::source($get('source')), self::UserSources, true))
+                    ->helperText(fn (Get $get): string => self::source($get('source')) === AdDataSource::MicrosoftApi
+                        ? 'Connected under Integrations → Ad platform accounts, with access to this account in Microsoft Advertising.'
+                        : 'Connected under Integrations → Ad platform accounts, with a role on this ad account in Campaign Manager.'),
                 Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit'),
             ])
             ->columns(2);
@@ -149,7 +160,7 @@ class AdAccountResource extends Resource
                             ->state(fn (AdAccount $record): ?string => match ($record->source) {
                                 AdDataSource::MetaApi => $record->metaConnection?->name,
                                 AdDataSource::GoogleAdsApi => $record->googleConnection?->label().(filled($record->login_customer_id) ? ', manager account '.$record->login_customer_id : ''),
-                                AdDataSource::LinkedInApi => $record->adPlatformConnection?->label(),
+                                AdDataSource::LinkedInApi, AdDataSource::MicrosoftApi => $record->adPlatformConnection?->label(),
                                 AdDataSource::Import => null,
                             })
                             ->placeholder('—'),
@@ -282,13 +293,25 @@ class AdAccountResource extends Resource
             $externalId = $accountId;
         }
 
+        if ($source === AdDataSource::MicrosoftApi) {
+            $problems = array_filter([
+                'data.ad_platform_connection_id' => AdPlatformConnection::query()->whereKey($data['ad_platform_connection_id'] ?? null)->first()?->isUsable(AdPlatform::Microsoft) === true
+                    ? null : 'Choose a Microsoft Advertising user connected under Integrations → Ad platform accounts.',
+                'data.external_id' => MicrosoftAdsSpendSync::accountId($externalId) !== '' ? null : 'The account ID is the number in the aid= part of the Microsoft Advertising address, such as 180123456 (not the account number, such as F123ABCD).',
+            ]);
+
+            if ($problems !== []) {
+                throw ValidationException::withMessages($problems);
+            }
+        }
+
         return [
             'source' => $source,
             'external_id' => $externalId,
             'meta_connection_id' => $source === AdDataSource::MetaApi ? (int) $data['meta_connection_id'] : null,
             'google_connection_id' => $source === AdDataSource::GoogleAdsApi ? (int) $data['google_connection_id'] : null,
             'login_customer_id' => $loginCustomerId,
-            'ad_platform_connection_id' => $source === AdDataSource::LinkedInApi ? (int) $data['ad_platform_connection_id'] : null,
+            'ad_platform_connection_id' => in_array($source, self::UserSources, true) ? (int) $data['ad_platform_connection_id'] : null,
         ];
     }
 

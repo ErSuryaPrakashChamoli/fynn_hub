@@ -1,0 +1,33 @@
+{
+    "User": {
+        "ContactInfo": null,
+        "CustomerId": "251234567",
+        "Id": "151234567",
+        "JobTitle": null,
+        "LastModifiedByUserId": "151234567",
+        "LastModifiedTime": "2026-11-02T08:15:00.000",
+        "Lcid": "EnglishUS",
+        "Name": {
+            "FirstName": "Priya",
+            "LastName": "Sharma",
+            "MiddleInitial": null
+        },
+        "Password": null,
+        "SecretAnswer": null,
+        "SecretQuestion": "None",
+        "UserLifeCycleStatus": "Active",
+        "TimeStamp": "AAAAAAB3Ac0=",
+        "UserName": "priya.ads@agency.example",
+        "ForwardCompatibilityMap": null,
+        "AuthenticationToken": null
+    },
+    "CustomerRoles": [
+        {
+            "RoleId": 16,
+            "CustomerId": "251234567",
+            "AccountIds": null,
+            "LinkedAccountIds": null,
+            "CustomerLinkPermission": null
+        }
+    ]
+}

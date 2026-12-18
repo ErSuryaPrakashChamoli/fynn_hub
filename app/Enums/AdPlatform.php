@@ -6,8 +6,8 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * Where an ad account runs. Spend from any platform can be imported from
- * its exports; Meta, Google Ads and LinkedIn spend can also be read through
- * their APIs (see `AdDataSource`).
+ * its exports; Meta, Google Ads, LinkedIn and Microsoft Advertising spend
+ * can also be read through their APIs (see `AdDataSource`).
  */
 enum AdPlatform: string implements HasLabel
 {
