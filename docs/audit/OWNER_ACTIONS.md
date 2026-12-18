@@ -46,7 +46,7 @@ written into documents.
 
 | ID | Who | What | Unblocks |
 |---|---|---|---|
-| O-02 (P1) | Owner's counsel | Privacy notice and data-processing terms under the DPDP Act 2023; the retention period for leads' personal data; erasure agreed with the LMS and website teams | Any real personal data in production; M5-05's period |
+| O-02 (P1) | Owner's counsel | Privacy notice and data-processing terms under the DPDP Act 2023; the retention period for leads' personal data; erasure agreed with the LMS and website teams | Any real personal data in production. Once the period is decided, an owner sets it under Administration, Data retention, checks what it would erase and switches it on (M5-05, built; off until then) |
 | O-15 (F1) | Owner's chartered accountant | Invoice layout, GST treatment, credit notes, whether e-invoicing (IRN) applies | Invoicing from FLI; P16-06 |
 
 ## 4. Partner teams

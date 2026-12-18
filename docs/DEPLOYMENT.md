@@ -364,6 +364,11 @@ With more than one server, run the scheduler on all of them: every task is
   hour at :05. It fails, with the error in the log, when one organisation's
   subscription could not be read; the others still move on. A request for a
   larger plan and an ended subscription are platform alerts.
+- `fynnhub:retention` erases personal data past the period of each
+  organisation that switched this on, every night at 03:00 IST. Run it with
+  `--dry-run` to see what is due without changing anything. It fails, with
+  the error in the log, when someone could not be erased; the others are,
+  and the next run tries again.
 - Uptime: an external check on `/up` every minute.
 - Logs: `storage/logs`, rotated daily (`LOG_CHANNEL=daily`) or shipped to a
   log service.

@@ -228,7 +228,7 @@ class OutcomeImportManager
      *
      * @throws ValidationException
      */
-    public function discard(OutcomeImport $import, User $user): void
+    public function discard(OutcomeImport $import, ?User $user = null): void
     {
         if (in_array($import->status, [ImportStatus::Queued, ImportStatus::Processing], true)) {
             throw ValidationException::withMessages(['import' => 'An import cannot be deleted while it is running.']);

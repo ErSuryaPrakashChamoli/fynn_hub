@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\WorkflowRun;
 use App\Services\Audit\AuditLogger;
 use App\Support\Tenancy\TenantContext;
+use Closure;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -167,88 +168,115 @@ class PersonalDataRequests
                 throw ValidationException::withMessages(['contact' => 'This person\'s data was already erased.']);
             }
 
-            $leads = $this->leads($locked)->load('lmsState');
-            $leadIds = $leads->modelKeys();
-            $lmsRecords = $leads
-                ->map(fn (Lead $lead): ?string => $lead->lmsState?->lms_lead_id ?? $lead->lms_record_id)
-                ->filter()
-                ->values()
-                ->all();
-
-            if ($locked->email_hash !== null) {
-                EmailSuppression::query()->where('email_hash', $locked->email_hash)->update(['masked_email' => null, 'detail' => null]);
-                EmailFeedbackEvent::query()->where('email_hash', $locked->email_hash)->update(['detail' => null]);
-            }
-
-            $locked->forceFill([
-                'name' => null, 'mobile' => null, 'mobile_hash' => null, 'mobile_last4' => null,
-                'email' => null, 'email_hash' => null, 'erased_at' => now(),
-            ])->save();
-
-            Lead::query()->whereKey($leadIds)->update([
-                'customer_name' => null, 'city' => null, 'state' => null, 'pincode' => null,
-                'employment_type' => null, 'monthly_income' => null, 'company_name' => null,
-                'business_name' => null, 'extra' => null, 'review_note' => null,
-                'external_source_id' => null, 'website_lead_id' => null, 'meta_lead_id' => null,
-            ]);
-            LeadSubmission::query()->whereIn('lead_id', $leadIds)->update(['payload' => null]);
-            LeadAttribution::query()->whereIn('lead_id', $leadIds)->update(['page_url' => null, 'referrer' => null, 'click_ids' => null]);
-            LeadStatusChange::query()->whereIn('lead_id', $leadIds)->update(['description' => null]);
-            LeadImportRow::query()->whereIn('lead_id', $leadIds)->update(['values' => null]);
-            InboundMessage::query()->whereIn('lead_id', $leadIds)->update([
-                'body' => null, 'headers' => null, 'ip_address' => null, 'response_body' => null, 'body_pruned_at' => now(),
-            ]);
-            ConsentRecord::query()
-                ->where(fn ($query) => $query->where('contact_id', $locked->getKey())->orWhereIn('lead_id', $leadIds))
-                ->update(['evidence' => null]);
-
-            $deliveriesCancelled = OutboundDelivery::query()
-                ->whereIn('lead_id', $leadIds)
-                ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying, DeliveryStatus::Failed])
-                ->update(['status' => DeliveryStatus::Cancelled, 'next_attempt_at' => null, 'completed_at' => now()]);
-            OutboundDelivery::query()->whereIn('lead_id', $leadIds)->update(['payload' => null, 'response_body' => null]);
-
-            $messagesCancelled = MarketingMessage::query()
-                ->where('contact_id', $locked->getKey())
-                ->where('status', MarketingMessageStatus::Queued)
-                ->update(['status' => MarketingMessageStatus::Skipped, 'skip_reason' => SkipReason::Cancelled]);
-            MarketingMessage::query()->where('contact_id', $locked->getKey())->update(['recipient' => null]);
-            MarketingClick::query()
-                ->whereIn('marketing_message_id', MarketingMessage::query()->where('contact_id', $locked->getKey())->select('id'))
-                ->update(['url' => '']);
-
-            $workflowsStopped = WorkflowRun::query()
-                ->whereIn('lead_id', $leadIds)
-                ->where('status', WorkflowRunStatus::Active)
-                ->update(['status' => WorkflowRunStatus::Stopped, 'end_reason' => 'Personal data erased', 'next_run_at' => null, 'finished_at' => now()]);
-            LeadPoolEntry::query()
-                ->whereIn('lead_id', $leadIds)
-                ->where('status', PoolEntryStatus::Open)
-                ->update(['status' => PoolEntryStatus::Withdrawn, 'closed_at' => now()]);
-            $this->deleteNotifications($leads);
-
-            foreach ($leads as $lead) {
-                $lead->statusChanges()->create([
-                    'kind' => StatusHistoryKind::Intake,
-                    'to_value' => 'erased',
-                    'label' => 'Personal data erased',
-                    'user_id' => $actor->getKey(),
-                    'occurred_at' => now(),
-                ]);
-            }
-
-            $summary = [
-                'leads' => $leads->pluck('reference')->values()->all(),
-                'lms_records' => $lmsRecords,
-                'deliveries_cancelled' => $deliveriesCancelled,
-                'messages_cancelled' => $messagesCancelled,
-                'workflows_stopped' => $workflowsStopped,
-            ];
-
-            $this->audit->log('contact.erased', 'Personal data erased for '.$this->references($leads), $locked, [...$summary, 'reason' => $reason], $actor);
-
-            return $summary;
+            return $this->clear($locked, $reason, $actor);
         });
+    }
+
+    /**
+     * Erases a person whose retention period is over (see
+     * PersonalDataRetention). Their contact is locked first, as a new
+     * enquiry locks it, and left alone when it is no longer due.
+     *
+     * @param  Closure(Contact): bool  $isDue
+     * @return array{leads: list<string>, lms_records: list<string>, deliveries_cancelled: int, messages_cancelled: int, workflows_stopped: int}|null
+     */
+    public function expire(Contact $contact, string $reason, Closure $isDue): ?array
+    {
+        return DB::transaction(function () use ($contact, $reason, $isDue): ?array {
+            $locked = Contact::query()->whereKey($contact->getKey())->lockForUpdate()->first();
+
+            return $locked !== null && $isDue($locked) ? $this->clear($locked, $reason, null) : null;
+        });
+    }
+
+    /**
+     * @param  ?User  $actor  null when the retention period erases
+     * @return array{leads: list<string>, lms_records: list<string>, deliveries_cancelled: int, messages_cancelled: int, workflows_stopped: int}
+     */
+    private function clear(Contact $contact, string $reason, ?User $actor): array
+    {
+        $leads = $this->leads($contact)->load('lmsState');
+        $leadIds = $leads->modelKeys();
+        $lmsRecords = $leads
+            ->map(fn (Lead $lead): ?string => $lead->lmsState?->lms_lead_id ?? $lead->lms_record_id)
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($contact->email_hash !== null) {
+            EmailSuppression::query()->where('email_hash', $contact->email_hash)->update(['masked_email' => null, 'detail' => null]);
+            EmailFeedbackEvent::query()->where('email_hash', $contact->email_hash)->update(['detail' => null]);
+        }
+
+        $contact->forceFill([
+            'name' => null, 'mobile' => null, 'mobile_hash' => null, 'mobile_last4' => null,
+            'email' => null, 'email_hash' => null, 'erased_at' => now(),
+        ])->save();
+
+        Lead::query()->whereKey($leadIds)->update([
+            'customer_name' => null, 'city' => null, 'state' => null, 'pincode' => null,
+            'employment_type' => null, 'monthly_income' => null, 'company_name' => null,
+            'business_name' => null, 'extra' => null, 'review_note' => null,
+            'external_source_id' => null, 'website_lead_id' => null, 'meta_lead_id' => null,
+        ]);
+        LeadSubmission::query()->whereIn('lead_id', $leadIds)->update(['payload' => null]);
+        LeadAttribution::query()->whereIn('lead_id', $leadIds)->update(['page_url' => null, 'referrer' => null, 'click_ids' => null]);
+        LeadStatusChange::query()->whereIn('lead_id', $leadIds)->update(['description' => null]);
+        LeadImportRow::query()->whereIn('lead_id', $leadIds)->update(['values' => null]);
+        InboundMessage::query()->whereIn('lead_id', $leadIds)->update([
+            'body' => null, 'headers' => null, 'ip_address' => null, 'response_body' => null, 'body_pruned_at' => now(),
+        ]);
+        ConsentRecord::query()
+            ->where(fn ($query) => $query->where('contact_id', $contact->getKey())->orWhereIn('lead_id', $leadIds))
+            ->update(['evidence' => null]);
+
+        $deliveriesCancelled = OutboundDelivery::query()
+            ->whereIn('lead_id', $leadIds)
+            ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying, DeliveryStatus::Failed])
+            ->update(['status' => DeliveryStatus::Cancelled, 'next_attempt_at' => null, 'completed_at' => now()]);
+        OutboundDelivery::query()->whereIn('lead_id', $leadIds)->update(['payload' => null, 'response_body' => null]);
+
+        $messagesCancelled = MarketingMessage::query()
+            ->where('contact_id', $contact->getKey())
+            ->where('status', MarketingMessageStatus::Queued)
+            ->update(['status' => MarketingMessageStatus::Skipped, 'skip_reason' => SkipReason::Cancelled]);
+        MarketingMessage::query()->where('contact_id', $contact->getKey())->update(['recipient' => null]);
+        MarketingClick::query()
+            ->whereIn('marketing_message_id', MarketingMessage::query()->where('contact_id', $contact->getKey())->select('id'))
+            ->update(['url' => '']);
+
+        $workflowsStopped = WorkflowRun::query()
+            ->whereIn('lead_id', $leadIds)
+            ->where('status', WorkflowRunStatus::Active)
+            ->update(['status' => WorkflowRunStatus::Stopped, 'end_reason' => 'Personal data erased', 'next_run_at' => null, 'finished_at' => now()]);
+        LeadPoolEntry::query()
+            ->whereIn('lead_id', $leadIds)
+            ->where('status', PoolEntryStatus::Open)
+            ->update(['status' => PoolEntryStatus::Withdrawn, 'closed_at' => now()]);
+        $this->deleteNotifications($leads);
+
+        foreach ($leads as $lead) {
+            $lead->statusChanges()->create([
+                'kind' => StatusHistoryKind::Intake,
+                'to_value' => 'erased',
+                'label' => 'Personal data erased',
+                'description' => $actor === null ? $reason : null,
+                'user_id' => $actor?->getKey(),
+                'occurred_at' => now(),
+            ]);
+        }
+
+        $summary = [
+            'leads' => $leads->pluck('reference')->values()->all(),
+            'lms_records' => $lmsRecords,
+            'deliveries_cancelled' => $deliveriesCancelled,
+            'messages_cancelled' => $messagesCancelled,
+            'workflows_stopped' => $workflowsStopped,
+        ];
+
+        $this->audit->log('contact.erased', 'Personal data erased for '.$this->references($leads), $contact, [...$summary, 'reason' => $reason], $actor);
+
+        return $summary;
     }
 
     /**

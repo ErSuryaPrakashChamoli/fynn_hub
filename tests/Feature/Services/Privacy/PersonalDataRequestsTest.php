@@ -105,7 +105,7 @@ it('erases everything that identifies the person, keeping their leads and stoppi
         ->and($this->submission->fresh())->payload->toBeNull()->form_name->toBe('Home loan')
         ->and($this->lead->attributions()->sole())->page_url->toBeNull()->referrer->toBeNull()->click_ids->toBeNull()->utm_campaign->toBe('diwali')
         ->and($this->lead->statusChanges()->where('label', 'Called')->sole()->description)->toBeNull()
-        ->and($this->lead->statusChanges()->where('label', 'Personal data erased')->sole()->user_id)->toBe($this->owner->id)
+        ->and($this->lead->statusChanges()->where('label', 'Personal data erased')->sole())->user_id->toBe($this->owner->id)->description->toBeNull()
         ->and(ConsentRecord::query()->sole())->evidence->toBeNull()->wording->not->toBeNull()
         ->and($work['delivered']->fresh())->status->toBe(DeliveryStatus::Delivered)->payload->toBeNull()
         ->and($work['pending']->fresh())->status->toBe(DeliveryStatus::Cancelled)->payload->toBeNull()->next_attempt_at->toBeNull()
