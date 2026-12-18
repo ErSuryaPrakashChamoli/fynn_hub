@@ -5,6 +5,8 @@ namespace App\Services\Distribution;
 use App\Models\DistributionPolicy;
 use App\Models\DistributionPolicyVersion;
 use App\Models\Lead;
+use App\Models\MarketingCampaign;
+use App\Services\Marketing\CampaignLeadMatcher;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -12,13 +14,16 @@ use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Finds the policy for a lead: the active policy with the lowest priority
- * number whose conditions match (source, product, workspace, schedule).
- * Conditions are read from the policy's current version. Between active
- * policies of equal priority that can match the same lead, the older one
- * wins; overlapping() finds them so the panel can warn.
+ * number whose conditions match (source, product, workspace, schedule,
+ * cross-channel campaign). Conditions are read from the policy's current
+ * version. Between active policies of equal priority that can match the
+ * same lead, the older one wins; overlapping() finds them so the panel can
+ * warn.
  */
 class PolicyResolver
 {
+    public function __construct(private CampaignLeadMatcher $campaigns) {}
+
     public function resolve(Lead $lead, ?CarbonInterface $at = null): ?DistributionPolicyVersion
     {
         $at ??= now();
@@ -67,7 +72,13 @@ class PolicyResolver
 
         $schedule = $conditions['schedule'] ?? null;
 
-        return ! is_array($schedule) || $this->inSchedule($schedule, $at);
+        if (is_array($schedule) && ! $this->inSchedule($schedule, $at)) {
+            return false;
+        }
+
+        $campaignIds = array_map(intval(...), (array) ($conditions['marketing_campaign_ids'] ?? []));
+
+        return $campaignIds === [] || $this->campaigns->countsForAny($lead, $campaignIds);
     }
 
     /**
@@ -134,17 +145,26 @@ class PolicyResolver
 
     /**
      * Whether one lead can meet both sets of conditions: each list of
-     * sources, products and workspaces is open in one set or shares a value
-     * with the other, and the weekly windows share a moment. Two schedules
-     * can also meet on a holiday when one applies all day on holidays and
-     * neither excludes them.
+     * sources, products and campaigns is open in one set or shares a value
+     * with the other, so are the clients the leads can come from (a
+     * campaign's leads come from its client), and the weekly windows share
+     * a moment. Two schedules can also meet on a holiday when one applies
+     * all day on holidays and neither excludes them. Different campaigns
+     * count as taking different leads.
      *
      * @param  array<string, mixed>  $first
      * @param  array<string, mixed>  $second
      */
     public function conditionsOverlap(array $first, array $second): bool
     {
-        foreach (['source_codes', 'product_ids', 'workspace_ids'] as $list) {
+        $firstWorkspaces = $this->workspacesOf($first);
+        $secondWorkspaces = $this->workspacesOf($second);
+
+        if ($firstWorkspaces === [] || $secondWorkspaces === [] || ($firstWorkspaces !== null && $secondWorkspaces !== null && array_intersect($firstWorkspaces, $secondWorkspaces) === [])) {
+            return false;
+        }
+
+        foreach (['source_codes', 'product_ids', 'marketing_campaign_ids'] as $list) {
             $firstValues = array_map(strval(...), (array) ($first[$list] ?? []));
             $secondValues = array_map(strval(...), (array) ($second[$list] ?? []));
 
@@ -170,6 +190,28 @@ class PolicyResolver
         }
 
         return false;
+    }
+
+    /**
+     * The clients a policy's leads can come from: its workspaces, narrowed
+     * to those of its campaigns. Null when open to every client; empty when
+     * no lead can meet both conditions.
+     *
+     * @param  array<string, mixed>  $conditions
+     * @return list<int>|null
+     */
+    private function workspacesOf(array $conditions): ?array
+    {
+        $workspaceIds = array_map(intval(...), (array) ($conditions['workspace_ids'] ?? []));
+        $campaignIds = array_map(intval(...), (array) ($conditions['marketing_campaign_ids'] ?? []));
+
+        if ($campaignIds === []) {
+            return $workspaceIds === [] ? null : $workspaceIds;
+        }
+
+        $campaignWorkspaces = array_map(intval(...), MarketingCampaign::query()->whereKey($campaignIds)->distinct()->pluck('workspace_id')->all());
+
+        return $workspaceIds === [] ? $campaignWorkspaces : array_values(array_intersect($workspaceIds, $campaignWorkspaces));
     }
 
     /**

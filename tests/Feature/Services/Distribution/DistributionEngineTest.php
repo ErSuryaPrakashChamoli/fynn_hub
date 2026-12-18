@@ -23,6 +23,7 @@ use App\Services\Distribution\RandomSource;
 use App\Services\Outbound\DeliveryProcessor;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Database\Factories\DistributionPolicyFactory;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -375,3 +376,38 @@ it('refuses a manual request before the LMS holds the lead', function () {
     expect(fn () => app(DistributionEngine::class)->requestManually($lead->fresh(), 'E-1', 'Ana', User::factory()->admin()->create(), 'Ana knows this customer'))
         ->toThrow(ValidationException::class, 'The lead must reach the LMS before it can be assigned.');
 });
+
+it('requests only employees the LMS lists in the policy\'s teams', function (DistributionPolicyFactory $policy) {
+    connectSimulatedLms(['teams' => ['E-1' => 'North', 'E-2' => 'South', 'E-3' => ' south '], 'unavailable' => ['E-3']]);
+    hireLmsEmployees('Ana', 'Ben', 'Cai');
+    $policy->teams(['SOUTH'])->create();
+    $lead = Lead::factory()->create();
+
+    sendToLms(queueForLms($lead));
+
+    expect($lead->distributionDecisions()->sole())
+        ->outcome->toBe(DecisionOutcome::Confirmed)
+        ->requested_lms_employee_id->toBe('E-2')
+        ->and(collect($lead->distributionDecisions()->sole()->candidates)->pluck('lms_employee_id')->all())->toContain('E-2')->not->toContain('E-1');
+})->with([
+    'first come first served' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->fcfs()],
+    'the weighted draw' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->weighted(['capacity_headroom' => 100])],
+]);
+
+it('falls back, saying why, when no employee of the policy\'s teams is free', function (DistributionPolicyFactory $policy, DistributionStrategy $strategy) {
+    connectSimulatedLms(['teams' => ['E-1' => 'North', 'E-2' => 'South'], 'unavailable' => ['E-2']]);
+    hireLmsEmployees('Ana', 'Ben');
+    $policy->teams(['South'])->fallback(DistributionStrategy::OpenPool)->create();
+    $lead = Lead::factory()->create();
+
+    sendToLms(queueForLms($lead));
+
+    expect(decisionTrail($lead))->toBe([
+        [$strategy, DecisionOutcome::NoCandidate, null],
+        [DistributionStrategy::OpenPool, DecisionOutcome::Pooled, null],
+    ])
+        ->and($lead->distributionDecisions()->orderBy('id')->first()->reason)->toBe('No eligible employee of the teams South has free capacity. 1 other eligible employee is not in these teams.');
+})->with([
+    'first come first served' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->fcfs(), DistributionStrategy::Fcfs],
+    'the weighted draw' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->weighted(['capacity_headroom' => 100]), DistributionStrategy::Weighted],
+]);

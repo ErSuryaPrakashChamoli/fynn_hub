@@ -789,6 +789,7 @@ paths:
                         joined_on: { type: [string, 'null'], format: date }
                         last_assigned_at: { type: [string, 'null'], format: date-time }
                         rating: { type: [number, 'null'], minimum: 0, maximum: 100, description: Optional LMS performance rating. }
+                        team: { type: [string, 'null'], maxLength: 100, description: "Optional. The employee's team as the LMS names it (for example their team leader's name). A distribution policy may choose only among some teams; FLI compares names without regard to case." }
 
   /api/fynnhub/v1/leads/{central_lead_id}/assignment:
     post:

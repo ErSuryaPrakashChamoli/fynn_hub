@@ -12,6 +12,7 @@ use App\Filament\Resources\MarketingCampaigns\Pages\ViewMarketingCampaign;
 use App\Filament\Resources\MarketingCampaigns\RelationManagers\ChannelsRelationManager;
 use App\Models\AdAccount;
 use App\Models\AdSpendSnapshot;
+use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LeadLmsState;
 use App\Models\LeadSubmission;
@@ -22,7 +23,9 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -163,4 +166,24 @@ it('is open to marketing staff on plans with paid ads, never to client users', f
 
     $this->organization->update(['plan' => Plan::Trial]);
     $this->actingAs($this->manager)->get(route('filament.admin.resources.marketing-campaigns.index'))->assertForbidden();
+});
+
+it('deletes a campaign only while no distribution policy routes its leads', function () {
+    $policy = DistributionPolicy::factory()->fcfs()->withConditions(['marketing_campaign_ids' => [$this->campaign->id]])->create(['name' => 'Diwali to South']);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditMarketingCampaign::class, ['record' => $this->campaign->getRouteKey()])
+        ->callAction(DeleteAction::class)
+        ->assertNotified(Notification::make()->title('Not deleted')->body('The distribution policy "Diwali to South" routes this campaign\'s leads. Take the campaign out of the policy first.')->danger());
+
+    expect($this->campaign->fresh())->not->toBeNull();
+
+    $policy->update(['conditions' => []]);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditMarketingCampaign::class, ['record' => $this->campaign->getRouteKey()])
+        ->callAction(DeleteAction::class)
+        ->assertHasNoActionErrors();
+
+    expect($this->campaign->fresh())->toBeNull();
 });

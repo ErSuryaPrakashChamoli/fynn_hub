@@ -7,6 +7,7 @@ use App\Models\DistributionPolicy;
 use App\Models\DistributionPolicyVersion;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
+use App\Models\MarketingCampaign;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\AuditLogger;
@@ -23,6 +24,13 @@ use InvalidArgumentException;
  */
 class PolicyManager
 {
+    /**
+     * Most teams one policy may name, and the longest team name.
+     */
+    public const int MaxTeams = 50;
+
+    public const int MaxTeamLength = 100;
+
     public function __construct(private FactorRegistry $factors, private AuditLogger $audit) {}
 
     /**
@@ -126,6 +134,10 @@ class PolicyManager
     {
         $clean = ['max_attempts' => $this->integer($settings, 'max_attempts', 3, 1, 10)];
 
+        if ($strategy->choosesEmployee() && ($teams = $this->teams($settings['teams'] ?? [])) !== []) {
+            $clean['teams'] = $teams;
+        }
+
         if ($strategy === DistributionStrategy::Weighted) {
             $weights = array_filter((array) ($settings['weights'] ?? []), fn (mixed $weight): bool => $weight !== null && $weight !== '' && (int) $weight !== 0);
             $unknown = array_diff(array_keys($weights), array_keys($this->factors->all()));
@@ -181,6 +193,7 @@ class PolicyManager
         $sourceCodes = array_values(array_unique(array_filter(array_map(strval(...), (array) ($conditions['source_codes'] ?? [])))));
         $productIds = array_values(array_unique(array_map(intval(...), array_filter((array) ($conditions['product_ids'] ?? [])))));
         $workspaceIds = array_values(array_unique(array_map(intval(...), array_filter((array) ($conditions['workspace_ids'] ?? [])))));
+        $campaignIds = array_values(array_unique(array_map(intval(...), array_filter((array) ($conditions['marketing_campaign_ids'] ?? [])))));
 
         if (count($sourceCodes) !== LeadSource::query()->whereIn('code', $sourceCodes)->count()) {
             throw ValidationException::withMessages(['conditions.source_codes' => 'Choose sources of this organization.']);
@@ -192,6 +205,16 @@ class PolicyManager
 
         if (count($workspaceIds) !== Workspace::query()->whereKey($workspaceIds)->count()) {
             throw ValidationException::withMessages(['conditions.workspace_ids' => 'Choose workspaces of this organization.']);
+        }
+
+        $campaignWorkspaces = MarketingCampaign::query()->whereKey($campaignIds)->pluck('workspace_id', 'id');
+
+        if (count($campaignIds) !== $campaignWorkspaces->count()) {
+            throw ValidationException::withMessages(['conditions.marketing_campaign_ids' => 'Choose campaigns of this organization.']);
+        }
+
+        if ($campaignIds !== [] && $workspaceIds !== [] && $campaignWorkspaces->intersect($workspaceIds)->isEmpty()) {
+            throw ValidationException::withMessages(['conditions.marketing_campaign_ids' => 'None of these campaigns is for one of the chosen workspaces, so the policy would match no lead.']);
         }
 
         $schedule = (array) ($conditions['schedule'] ?? []);
@@ -217,8 +240,40 @@ class PolicyManager
             'source_codes' => $sourceCodes,
             'product_ids' => $productIds,
             'workspace_ids' => $workspaceIds,
+            'marketing_campaign_ids' => $campaignIds,
             'schedule' => $days === [] && $from === null && $holidays === null ? [] : array_filter(['days' => $days, 'from' => $from, 'to' => $to, 'holidays' => $holidays], fn (mixed $value): bool => $value !== null && $value !== []),
         ], fn (array $value): bool => $value !== []);
+    }
+
+    /**
+     * The teams employees must belong to, as the LMS names them: trimmed,
+     * each once whatever its case (the first spelling kept).
+     *
+     * @return list<string>
+     */
+    private function teams(mixed $teams): array
+    {
+        $clean = [];
+
+        foreach (is_array($teams) ? $teams : [$teams] as $team) {
+            $name = is_scalar($team) ? trim(preg_replace('/\s+/u', ' ', (string) $team) ?? '') : '';
+
+            if ($name === '') {
+                continue;
+            }
+
+            if (mb_strlen($name) > self::MaxTeamLength) {
+                throw ValidationException::withMessages(['settings.teams' => 'Team names have at most '.self::MaxTeamLength.' characters.']);
+            }
+
+            $clean[mb_strtolower($name)] ??= $name;
+        }
+
+        if (count($clean) > self::MaxTeams) {
+            throw ValidationException::withMessages(['settings.teams' => 'Name at most '.self::MaxTeams.' teams.']);
+        }
+
+        return array_values($clean);
     }
 
     private function strategy(mixed $value, string $field): DistributionStrategy

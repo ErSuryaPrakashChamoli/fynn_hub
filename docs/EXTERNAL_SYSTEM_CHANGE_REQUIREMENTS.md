@@ -645,7 +645,9 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   (optional `product`, `pincode`, `city`, `workspace`) returning the
   employees who may work the lead, with `available`, `active_leads`,
   `max_active_leads`, `assigned_today`, `daily_limit`, `joined_on`,
-  `last_assigned_at` and an optional `rating` (0–100). Schema in
+  `last_assigned_at`, an optional `rating` (0–100) and an optional `team`
+  (the name of the employee's team as the LMS shows it; FLI policies can
+  prefer some teams, since 2026-12-18, M4-01). Schema in
   `docs/api/openapi.yaml`.
 - **Reason:** The LMS is the authority on employees, eligibility, leave and
   capacity. FLI only ranks the employees the LMS returns (first come first
@@ -655,14 +657,18 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   (`exit_status`); leave or inactivity may come from
   `app/Models/EmployeeInactivityRequest.php`; current workload from
   `app/Models/CustomerAssignment.php`. Where capacity limits would live is
-  not verified: the LMS has no per-employee lead limit today.
+  not verified: the LMS has no per-employee lead limit today. Teams follow
+  the reporting tree (`superviser_id` points at the Team Leader); a stable
+  name such as the team leader's name, or `unit_name`, would serve as
+  `team`, and should not change while policies use it.
 - **API/DB impact:** A read-only endpoint. Possibly new columns for active
   and daily limits per employee or team.
 - **Security implications:** Same authentication as L1. The response holds
   employee names and IDs only.
 - **Dependency:** L1.
 - **Testing requirement:** Only eligible, active employees are listed;
-  counts match `customer_assignments`.
+  counts match `customer_assignments`; each employee's `team` matches the
+  LMS's reporting tree.
 - **Priority:** P2.
 - **Status:** Not started. Until it exists, keep `assignment_api` off on the
   FLI connection: FLI then sends every lead with `assignment.mode: lms` and

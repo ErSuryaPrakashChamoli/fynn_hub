@@ -19,7 +19,7 @@ class FcfsStrategy implements Strategy
 
     public function decide(RoutingContext $context): StrategyResult
     {
-        $lookup = $this->directory->for($context->lead);
+        $lookup = $this->directory->for($context->lead, $context->teams());
 
         if ($lookup->problem !== null) {
             return StrategyResult::unavailable($lookup->problem);
@@ -34,7 +34,7 @@ class FcfsStrategy implements Strategy
         $chosen = $this->choose($lookup->candidates, $context);
 
         if ($chosen === null) {
-            return StrategyResult::noCandidate('No eligible employee has free capacity.', $snapshot);
+            return StrategyResult::noCandidate($lookup->nobodyFree(), $snapshot);
         }
 
         return StrategyResult::assign($chosen, $snapshot, reason: 'Waited longest since their last lead.');

@@ -13,7 +13,8 @@ use App\Services\Distribution\Strategies\WeightedStrategy;
  * assign anything: who is eligible now, each employee's chance and, for the
  * weighted draw, the shares a repeatable series of draws gives (the
  * employees' capacity is held as it is now, so the shares converge on the
- * chances).
+ * chances). A policy limited to teams shows only the employees of those
+ * teams.
  */
 class DistributionSimulator
 {
@@ -24,11 +25,11 @@ class DistributionSimulator
     ) {}
 
     /**
-     * @return array{strategy: DistributionStrategy, problem: ?string, note: ?string, draws: int, seed: int, rows: list<array{lms_employee_id: string, name: string, has_capacity: bool, score: ?float, adjusted_score: ?float, probability: ?float, simulated_share: ?float, is_next: bool}>}
+     * @return array{strategy: DistributionStrategy, problem: ?string, note: ?string, draws: int, seed: int, teams: list<string>, outside_teams: int, rows: list<array{lms_employee_id: string, name: string, has_capacity: bool, score: ?float, adjusted_score: ?float, probability: ?float, simulated_share: ?float, is_next: bool}>}
      */
     public function simulate(DistributionPolicyVersion $version, Lead $lead, int $draws = 1000, int $seed = 1): array
     {
-        $result = ['strategy' => $version->strategy, 'problem' => null, 'note' => null, 'draws' => $draws, 'seed' => $seed, 'rows' => []];
+        $result = ['strategy' => $version->strategy, 'problem' => null, 'note' => null, 'draws' => $draws, 'seed' => $seed, 'teams' => [], 'outside_teams' => 0, 'rows' => []];
 
         if (! $version->strategy->choosesEmployee()) {
             $result['note'] = $version->strategy->isPool()
@@ -38,7 +39,8 @@ class DistributionSimulator
             return $result;
         }
 
-        $lookup = $this->directory->for($lead);
+        $context = new RoutingContext($lead, $version);
+        $lookup = $this->directory->for($lead, $context->teams());
 
         if ($lookup->problem !== null) {
             $result['problem'] = $lookup->problem.' Leads would go to the fallback.';
@@ -46,7 +48,7 @@ class DistributionSimulator
             return $result;
         }
 
-        $context = new RoutingContext($lead, $version);
+        $result = [...$result, 'teams' => $lookup->teams, 'outside_teams' => $lookup->outsideTeams];
 
         return $version->strategy === DistributionStrategy::Weighted
             ? [...$result, 'rows' => $this->weightedRows($lookup->candidates, $context, $draws, $seed)]

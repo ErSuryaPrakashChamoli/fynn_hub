@@ -99,6 +99,16 @@ class DistributionPolicyFactory extends Factory
         return $this->state(fn (array $attributes) => ['conditions' => $conditions]);
     }
 
+    /**
+     * Only employees the LMS lists in these teams are chosen.
+     *
+     * @param  list<string>  $teams
+     */
+    public function teams(array $teams): static
+    {
+        return $this->state(fn (array $attributes) => ['settings' => [...(array) $attributes['settings'], 'teams' => $teams]]);
+    }
+
     public function inactive(): static
     {
         return $this->state(fn (array $attributes) => ['is_active' => false]);

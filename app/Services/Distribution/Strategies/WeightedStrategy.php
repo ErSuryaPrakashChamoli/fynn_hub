@@ -27,7 +27,7 @@ class WeightedStrategy implements Strategy
 
     public function decide(RoutingContext $context): StrategyResult
     {
-        $lookup = $this->directory->for($context->lead);
+        $lookup = $this->directory->for($context->lead, $context->teams());
 
         if ($lookup->problem !== null) {
             return StrategyResult::unavailable($lookup->problem);
@@ -36,7 +36,7 @@ class WeightedStrategy implements Strategy
         $ranking = $this->rank($lookup->candidates, $context);
 
         if ($ranking['eligible'] === []) {
-            return StrategyResult::noCandidate('No eligible employee has free capacity.', array_map(fn (AssignmentCandidate $candidate): array => $candidate->toArray(), $lookup->candidates));
+            return StrategyResult::noCandidate($lookup->nobodyFree(), array_map(fn (AssignmentCandidate $candidate): array => $candidate->toArray(), $lookup->candidates));
         }
 
         $draw = $this->random->fraction() * 100;

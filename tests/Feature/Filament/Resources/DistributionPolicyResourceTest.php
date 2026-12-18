@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\DecisionOutcome;
 use App\Enums\DistributionStrategy;
 use App\Enums\IntegrationProvider;
 use App\Enums\UserRole;
@@ -8,12 +9,16 @@ use App\Filament\Resources\DistributionPolicies\Pages\CreateDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\EditDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\ListDistributionPolicies;
 use App\Filament\Resources\DistributionPolicies\RelationManagers\VersionsRelationManager;
+use App\Models\DistributionDecision;
 use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LmsEmployee;
+use App\Models\MarketingCampaign;
 use App\Models\User;
 use App\Services\Distribution\PolicyManager;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -141,4 +146,52 @@ it('warns when a saved policy can take the same leads as another of equal priori
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertNotNotified('Overlaps with another policy');
+});
+
+it('creates a policy for a campaign\'s leads that chooses among the teams the LMS has named', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+    $campaign = MarketingCampaign::factory()->create(['name' => 'Diwali home loans']);
+    DistributionDecision::query()->create([
+        'lead_id' => Lead::factory()->create()->id,
+        'strategy' => DistributionStrategy::Fcfs,
+        'outcome' => DecisionOutcome::Confirmed,
+        'decided_at' => now(),
+        'candidates' => [['lms_employee_id' => 'E-1', 'team' => 'South'], ['lms_employee_id' => 'E-2', 'team' => 'north'], ['lms_employee_id' => 'E-3', 'team' => 'North'], ['lms_employee_id' => 'E-4', 'team' => null]],
+    ]);
+
+    Livewire::test(CreateDistributionPolicy::class)
+        ->fillForm(['strategy' => DistributionStrategy::OpenPool->value, 'fallback_strategy' => DistributionStrategy::LmsDirect->value])
+        ->assertFormFieldHidden('settings.teams')
+        ->fillForm([
+            'name' => 'Diwali leads to the South team',
+            'priority' => 10,
+            'is_active' => true,
+            'strategy' => DistributionStrategy::Fcfs->value,
+            'settings.teams' => ['South'],
+            'conditions.marketing_campaign_ids' => [$campaign->id],
+        ])
+        ->assertFormFieldVisible('settings.teams')
+        ->assertFormFieldExists('settings.teams', fn (TagsInput $field): bool => $field->getSuggestions() === ['north', 'South'])
+        ->assertFormFieldExists('conditions.marketing_campaign_ids', fn (Select $field): bool => $field->getOptions() === [$campaign->id => "Diwali home loans ({$campaign->workspace->name})"])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $version = DistributionPolicy::query()->sole()->currentVersion;
+
+    expect($version->conditions)->toBe(['marketing_campaign_ids' => [$campaign->id]])
+        ->and($version->setting('teams'))->toBe(['South']);
+});
+
+it('previews only the employees of the policy\'s teams and says how many it leaves out', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+    connectLms(IntegrationProvider::Simulated)->update(['settings' => ['simulation' => ['teams' => ['E-1' => 'North', 'E-2' => 'South']]]]);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-1', 'name' => 'Ana Rao']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-2', 'name' => 'Ben Iyer']);
+    Lead::factory()->create();
+    $policy = DistributionPolicy::factory()->fcfs()->teams(['South'])->create();
+
+    Livewire::test(ListDistributionPolicies::class)
+        ->mountAction(TestAction::make('simulate')->table($policy))
+        ->assertMountedActionModalSeeHtml(['Only employees of the teams South.', '1 other eligible employee is left out.', 'Ben Iyer'])
+        ->assertMountedActionModalDontSeeHtml('Ana Rao');
 });

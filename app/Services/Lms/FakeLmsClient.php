@@ -28,8 +28,8 @@ use Illuminate\Support\Str;
  * Assignment (L6–L7): the organization's known LMS employees are the
  * candidates. Their capacity comes from the connection's `simulation`
  * settings (`max_active_leads`, default 25; `daily_limit`, default 20;
- * `unavailable`, a list of employee IDs) and from FLI's own records of
- * open leads and confirmed assignments.
+ * `unavailable`, a list of employee IDs; `teams`, team names by employee
+ * ID) and from FLI's own records of open leads and confirmed assignments.
  */
 class FakeLmsClient implements LmsClient
 {
@@ -175,6 +175,7 @@ class FakeLmsClient implements LmsClient
                 dailyLimit: (int) ($simulation['daily_limit'] ?? 20),
                 joinedOn: $employee->created_at?->toImmutable(),
                 lastAssignedAt: isset($confirmed[$employee->lms_employee_id]) ? CarbonImmutable::parse($confirmed[$employee->lms_employee_id]->last_at) : null,
+                team: is_string($simulation['teams'][$employee->lms_employee_id] ?? null) ? $simulation['teams'][$employee->lms_employee_id] : null,
             ))
             ->values()
             ->all();

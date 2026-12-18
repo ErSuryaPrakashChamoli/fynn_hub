@@ -24,4 +24,14 @@ final readonly class RoutingContext
     {
         return $this->version?->setting($key, $default) ?? $default;
     }
+
+    /**
+     * The teams the policy limits employees to; empty for every team.
+     *
+     * @return list<string>
+     */
+    public function teams(): array
+    {
+        return array_values(array_map(strval(...), (array) $this->setting('teams', [])));
+    }
 }

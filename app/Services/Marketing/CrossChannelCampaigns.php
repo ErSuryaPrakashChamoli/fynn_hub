@@ -8,6 +8,7 @@ use App\Models\AdSpendSnapshot;
 use App\Models\Campaign;
 use App\Models\ContentItem;
 use App\Models\CreatorCampaign;
+use App\Models\DistributionPolicy;
 use App\Models\MarketingCampaign;
 use App\Models\MarketingCampaignChannel;
 use App\Models\User;
@@ -87,6 +88,27 @@ class CrossChannelCampaigns
 
             return $channel;
         });
+    }
+
+    /**
+     * Deletes a campaign with its list of parts. Refused while a
+     * distribution policy routes the campaign's leads, which would quietly
+     * stop matching them.
+     *
+     * @throws ValidationException
+     */
+    public function delete(MarketingCampaign $campaign): bool
+    {
+        $policy = DistributionPolicy::query()
+            ->orderBy('id')
+            ->get(['id', 'name', 'conditions'])
+            ->first(fn (DistributionPolicy $policy): bool => in_array($campaign->getKey(), array_map(intval(...), (array) data_get($policy->conditions, 'marketing_campaign_ids', [])), true));
+
+        if ($policy !== null) {
+            throw ValidationException::withMessages(['campaign' => "The distribution policy \"{$policy->name}\" routes this campaign's leads. Take the campaign out of the policy first."]);
+        }
+
+        return (bool) $campaign->delete();
     }
 
     /**

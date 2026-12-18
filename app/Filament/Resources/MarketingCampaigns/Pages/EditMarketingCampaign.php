@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\MarketingCampaigns\Pages;
 
 use App\Filament\Resources\MarketingCampaigns\MarketingCampaignResource;
+use App\Filament\Support\DomainRules;
 use App\Models\MarketingCampaign;
+use App\Services\Marketing\CrossChannelCampaigns;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
@@ -20,7 +22,9 @@ class EditMarketingCampaign extends EditRecord
     {
         return [
             ViewAction::make(),
-            DeleteAction::make()->modalDescription('Takes the campaign and its list of parts away. Spend, leads, messages and content stay as they are.'),
+            DeleteAction::make()
+                ->modalDescription('Takes the campaign and its list of parts away. Spend, leads, messages and content stay as they are.')
+                ->using(fn (MarketingCampaign $record): bool => DomainRules::attempt(fn (): bool => app(CrossChannelCampaigns::class)->delete($record), 'Not deleted')),
         ];
     }
 

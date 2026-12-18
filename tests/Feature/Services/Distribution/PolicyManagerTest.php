@@ -4,8 +4,10 @@ use App\Enums\DistributionStrategy;
 use App\Models\AuditLog;
 use App\Models\DistributionPolicy;
 use App\Models\LeadSource;
+use App\Models\MarketingCampaign;
 use App\Models\Organization;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Distribution\PolicyManager;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -120,3 +122,62 @@ it('restores an earlier version as a new version', function () {
 it('refuses the manual strategy for a policy', function () {
     expect(policyErrors(['strategy' => 'manual']))->toBe(['strategy' => ['Choose a strategy.']]);
 });
+
+it('keeps each chosen campaign once', function () {
+    $campaign = MarketingCampaign::factory()->create();
+
+    $policy = savePolicy(['strategy' => 'fcfs', 'conditions' => ['workspace_ids' => [$campaign->workspace_id], 'marketing_campaign_ids' => [$campaign->id, (string) $campaign->id]]]);
+
+    expect($policy->currentVersion->conditions)->toBe(['workspace_ids' => [$campaign->workspace_id], 'marketing_campaign_ids' => [$campaign->id]]);
+});
+
+it('refuses campaign conditions no lead could meet', function (Closure $conditions, string $message) {
+    expect(policyErrors(['strategy' => 'fcfs', 'conditions' => $conditions()]))
+        ->toBe(['conditions.marketing_campaign_ids' => [$message]])
+        ->and(DistributionPolicy::query()->count())->toBe(0);
+})->with([
+    'another organization\'s campaign' => [
+        fn (): array => ['marketing_campaign_ids' => [TenantContext::run(Organization::factory()->create(), fn (): MarketingCampaign => MarketingCampaign::factory()->create())->id]],
+        'Choose campaigns of this organization.',
+    ],
+    'a campaign of a client the policy leaves out' => [
+        fn (): array => ['workspace_ids' => [Workspace::factory()->create()->id], 'marketing_campaign_ids' => [MarketingCampaign::factory()->create()->id]],
+        'None of these campaigns is for one of the chosen workspaces, so the policy would match no lead.',
+    ],
+]);
+
+it('keeps the teams of strategies that choose an employee, each once whatever its case', function (string $strategy, string $fallback, ?array $teams) {
+    $policy = savePolicy([
+        'strategy' => $strategy,
+        'fallback_strategy' => $fallback,
+        'settings' => ['weights' => ['lms_rating' => 100], 'teams' => ['  North   2 ', 'north 2', 'South', '', null, ['East']]],
+    ]);
+
+    expect($policy->currentVersion->setting('teams'))->toBe($teams);
+})->with([
+    'first come first served' => ['fcfs', 'lms_direct', ['North 2', 'South']],
+    'the weighted draw as the fallback' => ['open_pool', 'weighted', ['North 2', 'South']],
+    'a pool' => ['open_pool', 'lms_direct', null],
+    'the LMS\'s own rules' => ['lms_direct', 'lms_direct', null],
+]);
+
+it('keeps the version of a policy saved before teams existed when its rules stay the same', function () {
+    $policy = DistributionPolicy::factory()->fcfs()->create();
+
+    savePolicy(['name' => $policy->name, 'strategy' => 'fcfs'], $policy);
+
+    expect($policy->fresh()->current_version)->toBe(1);
+});
+
+it('keeps up to 50 teams of up to 100 characters', function () {
+    $teams = array_map(fn (int $number): string => str_pad("Team {$number} ", 100, 'x'), range(1, 50));
+
+    expect(savePolicy(['strategy' => 'fcfs', 'settings' => ['teams' => $teams]])->currentVersion->setting('teams'))->toBe($teams);
+});
+
+it('refuses team lists it cannot keep', function (array $teams, string $message) {
+    expect(policyErrors(['strategy' => 'fcfs', 'settings' => ['teams' => $teams]]))->toBe(['settings.teams' => [$message]]);
+})->with([
+    'a name over 100 characters' => [[str_repeat('n', 101)], 'Team names have at most 100 characters.'],
+    'more than 50 teams' => [array_map(fn (int $number): string => "Team {$number}", range(1, 51)), 'Name at most 50 teams.'],
+]);

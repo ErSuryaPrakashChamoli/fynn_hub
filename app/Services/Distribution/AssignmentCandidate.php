@@ -6,8 +6,9 @@ use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
- * An employee the LMS says may work a lead, with the capacity figures the
- * LMS reports. FLI never edits employees; it only reads this list.
+ * An employee the LMS says may work a lead, with the capacity figures and
+ * the team the LMS reports. FLI never edits employees; it only reads this
+ * list.
  */
 final readonly class AssignmentCandidate
 {
@@ -22,6 +23,7 @@ final readonly class AssignmentCandidate
         public ?CarbonImmutable $joinedOn = null,
         public ?CarbonImmutable $lastAssignedAt = null,
         public ?float $rating = null,
+        public ?string $team = null,
     ) {}
 
     /**
@@ -49,7 +51,27 @@ final readonly class AssignmentCandidate
             joinedOn: self::date($data['joined_on'] ?? null),
             lastAssignedAt: self::date($data['last_assigned_at'] ?? null),
             rating: is_numeric($data['rating'] ?? null) ? max(0.0, min(100.0, (float) $data['rating'])) : null,
+            team: is_string($data['team'] ?? null) && trim($data['team']) !== '' ? mb_substr(trim($data['team']), 0, 100) : null,
         );
+    }
+
+    /**
+     * Whether the LMS lists the employee in one of the teams, compared
+     * without regard to case.
+     *
+     * @param  list<string>  $teams  as PolicyManager keeps them: trimmed, never empty
+     */
+    public function inTeam(array $teams): bool
+    {
+        $team = mb_strtolower((string) $this->team);
+
+        foreach ($teams as $name) {
+            if (mb_strtolower($name) === $team) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -110,6 +132,7 @@ final readonly class AssignmentCandidate
             'joined_on' => $this->joinedOn?->toDateString(),
             'last_assigned_at' => $this->lastAssignedAt?->toIso8601String(),
             'rating' => $this->rating,
+            'team' => $this->team,
         ];
     }
 

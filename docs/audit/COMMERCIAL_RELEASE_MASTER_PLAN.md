@@ -98,15 +98,15 @@ the adapter, its contract tests, the settings and the documentation.
 
 ### M4 — Lead intelligence
 
-| ID | Task | Rows | Depends on | Acceptance |
-|---|---|---|---|---|
-| M4-01 | Campaign condition in distribution policies (using M3-03) and team condition (team from the LMS candidate list) | P13-10 | M3-03; L6 for team data | Overlap check covers the new conditions |
-| M4-02 | Historical replay: run past leads through a draft policy and compare with what happened | P13-10 | — | Replay never changes data; results reproducible with a seed |
-| M4-03 | Bulk sales outcome import from a spreadsheet | P14-07 | — | Re-import does not double outcomes; row-level problems shown |
-| M4-04 | Distribution dashboard per employee: received, accepted, capacity use, outcomes | P15-07 | L6 for capacity | Figures match decisions and outcomes |
-| M4-05 | Campaign, platform and team report filters; custom report builder (choose metrics, dimensions, filters; save; schedule) | P15-05 | M3-03 | Only allowed metrics; respects workspace scope |
-| M4-06 | Each agency client's own CRM/LMS and website connection (per-workspace integration) | P1-22 | — | A lead goes only to its workspace's connection |
-| M4-07 | Re-check the Fynn-ON contract against the LMS repository and refresh contract tests | P14-05, P13-09 | L1–L8 | Contract tests match the documented API |
+| ID | Task | Rows | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|
+| M4-01 | Campaign condition in distribution policies (using M3-03) and team condition (team from the LMS candidate list) | P13-10 | M3-03; L6 for team data | Overlap check covers the new conditions | Done 2026-12-18: campaign condition (the leads each campaign's report counts) and team limit for first come first served and the weighted draw; the overlap check compares campaigns and their clients; team names from the LMS need `team` in L6 |
+| M4-02 | Historical replay: run past leads through a draft policy and compare with what happened | P13-10 | — | Replay never changes data; results reproducible with a seed | Open |
+| M4-03 | Bulk sales outcome import from a spreadsheet | P14-07 | — | Re-import does not double outcomes; row-level problems shown | Open |
+| M4-04 | Distribution dashboard per employee: received, accepted, capacity use, outcomes | P15-07 | L6 for capacity | Figures match decisions and outcomes | Open |
+| M4-05 | Campaign, platform and team report filters; custom report builder (choose metrics, dimensions, filters; save; schedule) | P15-05 | M3-03 | Only allowed metrics; respects workspace scope | Open |
+| M4-06 | Each agency client's own CRM/LMS and website connection (per-workspace integration) | P1-22 | — | A lead goes only to its workspace's connection | Open |
+| M4-07 | Re-check the Fynn-ON contract against the LMS repository and refresh contract tests | P14-05, P13-09 | L1–L8 | Contract tests match the documented API | Open |
 
 ### M5 — SaaS commercialisation
 

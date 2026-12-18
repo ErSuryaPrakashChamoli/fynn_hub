@@ -3,13 +3,16 @@
 namespace App\Filament\Resources\DistributionPolicies\Schemas;
 
 use App\Enums\DistributionStrategy;
+use App\Models\DistributionDecision;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
+use App\Models\MarketingCampaign;
 use App\Models\Workspace;
 use App\Services\Distribution\Factors\FactorRegistry;
 use App\Services\Distribution\Factors\PerformanceFactor;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -66,6 +69,13 @@ class DistributionPolicyForm
                             ->default(3)
                             ->helperText('How many employees the LMS may refuse before the next strategy runs.')
                             ->visible(fn (Get $get): bool => self::uses($get, fn (DistributionStrategy $strategy): bool => $strategy->choosesEmployee())),
+                        TagsInput::make('settings.teams')
+                            ->label('Teams')
+                            ->placeholder('Every team')
+                            ->suggestions(fn (): array => self::knownTeams())
+                            ->helperText('Only employees the LMS lists in these teams are chosen, by the team name the LMS gives (case does not matter). The LMS still decides who is eligible. When none of them is free, the fallback runs. Leave empty for every eligible employee.')
+                            ->visible(fn (Get $get): bool => self::uses($get, fn (DistributionStrategy $strategy): bool => $strategy->choosesEmployee()))
+                            ->columnSpanFull(),
                     ]),
                 Section::make('Performance weights')
                     ->description('S = Σ(weight × factor) / 100; A = max(S, S min)^γ × free capacity × ramp-up; chance = A / ΣA.')
@@ -123,6 +133,13 @@ class DistributionPolicyForm
                             ->label('Workspaces')
                             ->multiple()
                             ->options(fn (): array => Workspace::query()->orderBy('name')->pluck('name', 'id')->all()),
+                        Select::make('conditions.marketing_campaign_ids')
+                            ->label('Campaigns')
+                            ->multiple()
+                            ->options(fn (): array => MarketingCampaign::query()->with('workspace:id,name')->orderBy('name')->get()
+                                ->mapWithKeys(fn (MarketingCampaign $campaign): array => [$campaign->id => "{$campaign->name} ({$campaign->workspace?->name})"])
+                                ->all())
+                            ->helperText('The leads each campaign\'s report counts: from its linked ads, UTM campaigns and creator codes, received between its start and end dates.'),
                         CheckboxList::make('conditions.schedule.days')
                             ->label('Days')
                             ->options([1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'])
@@ -161,6 +178,27 @@ class DistributionPolicyForm
         }
 
         return false;
+    }
+
+    /**
+     * Teams the LMS named in recent decisions, offered as suggestions.
+     *
+     * @return list<string>
+     */
+    private static function knownTeams(): array
+    {
+        return DistributionDecision::query()
+            ->whereNotNull('candidates')
+            ->latest('id')
+            ->limit(200)
+            ->pluck('candidates')
+            ->flatten(1)
+            ->pluck('team')
+            ->filter(fn (mixed $team): bool => is_string($team) && trim($team) !== '')
+            ->unique(fn (string $team): string => mb_strtolower(trim($team)))
+            ->sortBy(fn (string $team): string => mb_strtolower($team))
+            ->values()
+            ->all();
     }
 
     private static function weightTotal(Get $get): int

@@ -1,10 +1,18 @@
 <?php
 
+use App\Enums\MarketingChannelKind;
+use App\Models\AdAccount;
+use App\Models\AdSpendSnapshot;
 use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LeadSource;
+use App\Models\LeadSubmission;
+use App\Models\MarketingCampaign;
 use App\Models\Organization;
+use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Distribution\PolicyResolver;
+use App\Services\Marketing\CrossChannelCampaigns;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -38,6 +46,18 @@ it('matches a lead by its source, product and workspace', function () {
 
     expect(app(PolicyResolver::class)->resolve($lead)?->distribution_policy_id)->toBe($policy->getKey());
 });
+
+it('applies a policy only in its weekly window', function (string $localTime, bool $applies) {
+    $this->organization->update(['timezone' => 'Asia/Kolkata']);
+    $policy = DistributionPolicy::factory()->fcfs()->withConditions(['schedule' => ['days' => [1], 'from' => '20:00', 'to' => '09:30']])->create();
+
+    $version = app(PolicyResolver::class)->resolve(Lead::factory()->create(), CarbonImmutable::parse($localTime, 'Asia/Kolkata'));
+
+    expect($version?->distribution_policy_id)->toBe($applies ? $policy->id : null);
+})->with([
+    'in the window' => ['2026-12-14 21:15', true],
+    'outside it' => ['2026-12-15 21:00', false],
+]);
 
 it('places a moment in a weekly window in the organization\'s timezone', function (string $localTime, bool $inWindow) {
     $this->organization->update(['timezone' => 'Asia/Kolkata']);
@@ -113,3 +133,84 @@ it('finds the organization\'s active policies of the same priority that can take
     expect(app(PolicyResolver::class)->overlapping($policy)->modelKeys())->toBe([$rival->getKey()])
         ->and(app(PolicyResolver::class)->overlapping($switchedOff))->toBeEmpty();
 });
+
+/**
+ * A lead received at the given organization time (11:00 when only a day is
+ * given), created by a submission with this attribution (none for null).
+ *
+ * @param  array<string, string>|null  $attribution
+ */
+function leadAttributedTo(?array $attribution, string $receivedAt, int $workspaceId): Lead
+{
+    $lead = Lead::factory()->create(['workspace_id' => $workspaceId, 'received_at' => CarbonImmutable::parse(strlen($receivedAt) === 10 ? $receivedAt.' 11:00' : $receivedAt, TenantContext::timezone())->utc()]);
+
+    if ($attribution !== null) {
+        $submission = LeadSubmission::factory()->create(['lead_id' => $lead->id, 'lead_source_id' => $lead->lead_source_id, 'received_at' => $lead->received_at]);
+        $submission->attribution()->create(['lead_id' => $lead->id, ...$attribution]);
+    }
+
+    return $lead;
+}
+
+/**
+ * A cross-channel campaign running through December, made of the ad
+ * campaign 120001 ("Home loan leads") and the UTM campaign diwali-offer,
+ * and an FCFS policy for its leads.
+ *
+ * @return array{0: MarketingCampaign, 1: DistributionPolicy}
+ */
+function policyForLinkedCampaign(?string $endsOn = '2026-12-31'): array
+{
+    $campaign = MarketingCampaign::factory()->create(['starts_on' => '2026-12-01', 'ends_on' => $endsOn]);
+    $account = AdAccount::factory()->create(['workspace_id' => $campaign->workspace_id]);
+    AdSpendSnapshot::factory()->create(['ad_account_id' => $account->id, 'date' => '2026-12-02', 'campaign_key' => '120001', 'campaign_id' => '120001', 'campaign_name' => 'Home loan leads']);
+    $user = User::factory()->admin()->create();
+    app(CrossChannelCampaigns::class)->link($campaign, MarketingChannelKind::AdCampaign, ['ad' => json_encode([$account->id, '120001', '', ''])], $user);
+    app(CrossChannelCampaigns::class)->link($campaign, MarketingChannelKind::Utm, ['utm_campaign' => 'diwali-offer'], $user);
+
+    return [$campaign, DistributionPolicy::factory()->fcfs()->withConditions(['marketing_campaign_ids' => [$campaign->id]])->create()];
+}
+
+it('routes the leads a cross-channel campaign\'s report counts by a policy for that campaign', function (?array $attribution, string $receivedOn, bool $otherClient, bool $routed, ?string $endsOn = '2026-12-31') {
+    [$campaign, $policy] = policyForLinkedCampaign($endsOn);
+
+    $lead = leadAttributedTo($attribution, $receivedOn, $otherClient ? Workspace::factory()->create()->id : $campaign->workspace_id);
+
+    expect(app(PolicyResolver::class)->resolve($lead)?->distribution_policy_id)->toBe($routed ? $policy->id : null);
+})->with([
+    'its ad campaign by id' => [['campaign_id' => '120001'], '2026-12-05', false, true],
+    'its ad campaign by name' => [['campaign_name' => 'Home Loan Leads'], '2026-12-05', false, true],
+    'its UTM campaign' => [['utm_campaign' => 'Diwali-Offer'], '2026-12-05', false, true],
+    'early on its first day, still the day before in UTC' => [['utm_campaign' => 'diwali-offer'], '2026-12-01 03:00', false, true],
+    'late on its last day' => [['utm_campaign' => 'diwali-offer'], '2026-12-31 23:30', false, true],
+    'the day before it starts' => [['utm_campaign' => 'diwali-offer'], '2026-11-30', false, false],
+    'early the day after it ends, still its last day in UTC' => [['utm_campaign' => 'diwali-offer'], '2027-01-01 03:00', false, false],
+    'months on, without an end date' => [['utm_campaign' => 'diwali-offer'], '2027-03-01', false, true, null],
+    'another ad campaign' => [['campaign_id' => '120009'], '2026-12-05', false, false],
+    'another client' => [['utm_campaign' => 'diwali-offer'], '2026-12-05', true, false],
+    'no recorded submission' => [null, '2026-12-05', false, false],
+]);
+
+it('routes by the submission that created the lead, not a later repeat', function () {
+    [$campaign, $policy] = policyForLinkedCampaign();
+    $lead = leadAttributedTo(['utm_campaign' => 'diwali-offer'], '2026-12-05', $campaign->workspace_id);
+    $repeat = LeadSubmission::factory()->create(['lead_id' => $lead->id, 'lead_source_id' => $lead->lead_source_id, 'received_at' => $lead->received_at->copy()->addHour()]);
+    $repeat->attribution()->create(['lead_id' => $lead->id, 'utm_campaign' => 'summer-offer']);
+
+    expect(app(PolicyResolver::class)->resolve($lead)?->distribution_policy_id)->toBe($policy->id);
+});
+
+it('tells whether campaign conditions can take the same leads', function (Closure $conditions, bool $overlap) {
+    [$first, $second] = $conditions(MarketingCampaign::factory()->create(), MarketingCampaign::factory()->create(), Workspace::factory()->create());
+    $resolver = app(PolicyResolver::class);
+
+    expect($resolver->conditionsOverlap($first, $second))->toBe($overlap)
+        ->and($resolver->conditionsOverlap($second, $first))->toBe($overlap);
+})->with([
+    'a shared campaign' => [fn (MarketingCampaign $campaign, MarketingCampaign $other): array => [['marketing_campaign_ids' => [$campaign->id]], ['marketing_campaign_ids' => [$other->id, $campaign->id]]], true],
+    'different campaigns' => [fn (MarketingCampaign $campaign, MarketingCampaign $other): array => [['marketing_campaign_ids' => [$campaign->id]], ['marketing_campaign_ids' => [$other->id]]], false],
+    'a campaign and every lead' => [fn (MarketingCampaign $campaign): array => [['marketing_campaign_ids' => [$campaign->id]], []], true],
+    'a campaign and its client' => [fn (MarketingCampaign $campaign): array => [['marketing_campaign_ids' => [$campaign->id]], ['workspace_ids' => [$campaign->workspace_id]]], true],
+    'a campaign and another client' => [fn (MarketingCampaign $campaign, MarketingCampaign $other, Workspace $elsewhere): array => [['marketing_campaign_ids' => [$campaign->id]], ['workspace_ids' => [$elsewhere->id]]], false],
+    'a campaign outside its own policy\'s clients' => [fn (MarketingCampaign $campaign, MarketingCampaign $other, Workspace $elsewhere): array => [['workspace_ids' => [$elsewhere->id], 'marketing_campaign_ids' => [$campaign->id]], []], false],
+]);

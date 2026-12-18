@@ -8,7 +8,6 @@ use App\Enums\MarketingMessageStatus;
 use App\Enums\PublicationStatus;
 use App\Models\AdSpendSnapshot;
 use App\Models\Lead;
-use App\Models\LeadAttribution;
 use App\Models\MarketingCampaign;
 use App\Models\MarketingCampaignChannel;
 use App\Models\MarketingClick;
@@ -25,12 +24,8 @@ use Illuminate\Support\Collection;
  * (organization timezone); messages, creator fees and posts of linked
  * campaigns and content count whole.
  *
- * A lead counts for the campaign when the submission that created it
- * matches a linked ad campaign, ad set or ad (every level by its id, or by
- * its name where the lead has no id; a campaign also by UTM campaign equal
- * to its id or name; an ad's ad set only when the lead names one), a
- * linked UTM campaign value, or a linked creator campaign's tracking code. Each lead counts once, for the most specific
- * part it matches.
+ * A lead counts for the campaign by CampaignLeadMatcher's rules. Each lead
+ * counts once, for the most specific part it matches.
  *
  * A confirmed outcome is a lead the LMS reports as disbursed. Its value is
  * the campaign's fixed amount per outcome plus its percentage of the amount
@@ -48,7 +43,7 @@ class CrossChannelReport
      */
     private array $built = [];
 
-    public function __construct(private CreatorCampaignReport $creators) {}
+    public function __construct(private CreatorCampaignReport $creators, private CampaignLeadMatcher $matching) {}
 
     /**
      * The days the campaign's spend and leads count for: its start to its
@@ -183,7 +178,6 @@ class CrossChannelReport
             ->where('campaign_key', $channel->campaign_key)
             ->when($channel->adset_key !== '', fn ($query) => $query->where('adset_key', $channel->adset_key))
             ->when($channel->ad_key !== '', fn ($query) => $query->where('ad_key', $channel->ad_key));
-        $names = $scope()->selectRaw('max(campaign_name) as campaign_name, max(adset_name) as adset_name, max(ad_name) as ad_name')->toBase()->first();
         $figures = $scope()
             ->whereDate('date', '>=', $from->toDateString())
             ->whereDate('date', '<=', $until->toDateString())
@@ -195,12 +189,8 @@ class CrossChannelReport
         $row['spend'] = round((float) $figures->sum('spend'), 2);
         $row['impressions'] = (int) $figures->sum('impressions');
         $row['clicks'] = (int) $figures->sum('clicks');
-        $campaignLevel = [AdSpendSnapshot::idOf($channel->campaign_key), self::name($names?->campaign_name, $channel->campaign_key)];
-        $matcher = [
-            'campaign' => $campaignLevel,
-            'adset' => $channel->adset_key === '' ? null : [AdSpendSnapshot::idOf($channel->adset_key), self::name($names?->adset_name, $channel->adset_key)],
-            'ad' => $channel->ad_key === '' ? null : [AdSpendSnapshot::idOf($channel->ad_key), self::name($names?->ad_name, $channel->ad_key)],
-        ];
+        $matcher = $this->matching->matcher($channel);
+        $campaignLevel = $matcher['campaign'];
 
         $ads = $figures
             ->filter(fn (object $figure): bool => $figure->ad_key !== '')
@@ -219,8 +209,8 @@ class CrossChannelReport
                 'qualified' => 0,
                 'match' => [
                     'campaign' => $campaignLevel,
-                    'adset' => $figure->adset_key === '' ? null : [AdSpendSnapshot::idOf($figure->adset_key), self::name($figure->adset_name, $figure->adset_key)],
-                    'ad' => [AdSpendSnapshot::idOf($figure->ad_key), self::name($figure->ad_name, $figure->ad_key)],
+                    'adset' => $figure->adset_key === '' ? null : [AdSpendSnapshot::idOf($figure->adset_key), CampaignLeadMatcher::name($figure->adset_name, $figure->adset_key)],
+                    'ad' => [AdSpendSnapshot::idOf($figure->ad_key), CampaignLeadMatcher::name($figure->ad_name, $figure->ad_key)],
                 ],
             ])
             ->values()
@@ -320,7 +310,7 @@ class CrossChannelReport
     private function addLeads(MarketingCampaign $campaign, Collection $channels, array &$rows, array &$ads, CarbonImmutable $from, CarbonImmutable $until): array
     {
         $totals = ['leads' => 0, 'qualified' => 0, 'outcomes' => 0, 'disbursed' => 0.0];
-        $specificity = [MarketingChannelKind::Ad->value => 0, MarketingChannelKind::AdSet->value => 1, MarketingChannelKind::AdCampaign->value => 2, MarketingChannelKind::Utm->value => 3, MarketingChannelKind::CreatorCampaign->value => 4];
+        $specificity = CampaignLeadMatcher::Specificity;
         $candidates = $channels
             ->filter(fn (MarketingCampaignChannel $channel): bool => isset($specificity[$channel->kind->value]))
             ->filter(fn (MarketingCampaignChannel $channel): bool => ! $channel->kind->isAd() || $rows[$channel->getKey()]['matcher'] !== null)
@@ -350,7 +340,7 @@ class CrossChannelReport
                 continue;
             }
 
-            $channel = $candidates->first(fn (MarketingCampaignChannel $channel): bool => $this->leadMatches($channel, $rows[$channel->getKey()]['matcher'], $attribution));
+            $channel = $candidates->first(fn (MarketingCampaignChannel $channel): bool => $this->matching->leadMatches($channel, $rows[$channel->getKey()]['matcher'], $attribution));
 
             if ($channel === null) {
                 continue;
@@ -370,7 +360,7 @@ class CrossChannelReport
             }
 
             foreach ($ads as $index => $ad) {
-                if (self::adMatches($ad['match'], $attribution)) {
+                if (CampaignLeadMatcher::adMatches($ad['match'], $attribution)) {
                     $ads[$index]['leads']++;
                     $ads[$index]['qualified'] += (int) $qualified;
 
@@ -382,65 +372,6 @@ class CrossChannelReport
         $totals['disbursed'] = round($totals['disbursed'], 2);
 
         return $totals;
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $matcher
-     */
-    private function leadMatches(MarketingCampaignChannel $channel, ?array $matcher, LeadAttribution $attribution): bool
-    {
-        $utm = mb_strtolower(trim((string) $attribution->utm_campaign));
-
-        return match ($channel->kind) {
-            MarketingChannelKind::Utm => $utm !== '' && $utm === $channel->utm_campaign,
-            MarketingChannelKind::CreatorCampaign => $utm !== '' && $channel->creatorCampaign !== null && $utm === mb_strtolower(trim($channel->creatorCampaign->tracking_code)),
-            default => $matcher !== null && self::adMatches($matcher, $attribution),
-        };
-    }
-
-    /**
-     * Every level of an ad campaign, ad set or ad matches the lead's; for
-     * an ad, its ad set only when the lead names one.
-     *
-     * @param  array{campaign: array{0: ?string, 1: ?string}, adset: ?array{0: ?string, 1: ?string}, ad: ?array{0: ?string, 1: ?string}}  $match
-     */
-    private static function adMatches(array $match, LeadAttribution $attribution): bool
-    {
-        [$campaignId, $campaignName] = $match['campaign'];
-        $utm = mb_strtolower(trim((string) $attribution->utm_campaign));
-        $campaign = self::levelMatches($attribution->campaign_id, $attribution->campaign_name, $campaignId, $campaignName)
-            || ($utm !== '' && in_array($utm, array_filter([$campaignId === null ? null : mb_strtolower($campaignId), $campaignName]), true));
-
-        $adsetUnknown = blank($attribution->adset_id) && blank($attribution->adset_name);
-
-        return $campaign
-            && ($match['adset'] === null || ($match['ad'] !== null && $adsetUnknown) || self::levelMatches($attribution->adset_id, $attribution->adset_name, ...$match['adset']))
-            && ($match['ad'] === null || self::levelMatches($attribution->ad_id, $attribution->ad_name, ...$match['ad']));
-    }
-
-    /**
-     * By id when both have one, else by name (lower case).
-     */
-    private static function levelMatches(?string $leadId, ?string $leadName, ?string $id, ?string $name): bool
-    {
-        if (filled($leadId) && $id !== null) {
-            return mb_strtolower(trim($leadId)) === mb_strtolower($id);
-        }
-
-        return filled($leadName) && $name !== null && mb_strtolower(trim($leadName)) === $name;
-    }
-
-    /**
-     * The lower-cased name of a level: the name stored with its spend, or
-     * the one its key was made from.
-     */
-    private static function name(?string $stored, string $key): ?string
-    {
-        if (filled($stored)) {
-            return mb_strtolower(trim($stored));
-        }
-
-        return str_starts_with($key, 'name:') ? mb_substr($key, 5) : null;
     }
 
     /**

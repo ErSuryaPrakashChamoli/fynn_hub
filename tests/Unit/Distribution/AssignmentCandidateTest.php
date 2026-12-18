@@ -47,3 +47,20 @@ it('reads the LMS candidate format and ignores an entry without an employee ID',
         ->rating->toBe(100.0)
         ->and(AssignmentCandidate::fromArray(['name' => 'Nobody']))->toBeNull();
 });
+
+it('reads the team the LMS lists an employee in', function (mixed $team, ?string $read) {
+    expect(AssignmentCandidate::fromArray(['lms_employee_id' => 'E-1', 'team' => $team])?->team)->toBe($read);
+})->with([
+    'a name' => [' North 2 ', 'North 2'],
+    'blank' => ['  ', null],
+    'not text' => [12, null],
+    'a name over 100 characters' => [str_repeat('n', 120), str_repeat('n', 100)],
+]);
+
+it('belongs to a team named in any case', function (?string $team, array $teams, bool $inTeam) {
+    expect((new AssignmentCandidate('E-1', 'Ana', team: $team))->inTeam($teams))->toBe($inTeam);
+})->with([
+    'the same name in another case' => ['North 2', ['South', 'NORTH 2'], true],
+    'another team' => ['North 2', ['South'], false],
+    'no team from the LMS' => [null, ['North 2'], false],
+]);
