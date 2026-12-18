@@ -3,25 +3,25 @@
 Assessed against section 11 of the owner's directive "Complete the entire
 commercial release". Updated at the end of every milestone.
 
-**Decision on 2026-12-17: NOT READY.** Milestones M1 (baseline audit) and
-M2 (core commercial features) are complete, and so are the 16 planned tasks
-of M3 (marketing features). Two code gaps found while closing M3 were added
-as M3-17 (Facebook and Instagram comments and mentions, built and
-contract-tested on 2026-12-18; live after O-06) and M3-18 (ad spend sync
-beyond Meta: Google Ads, LinkedIn and Microsoft Advertising built and
-contract-tested on 2026-12-18, live after O-07, O-20 and O-21). M4 to M6
-are open. No integration has been
-verified against a live provider.
+**Decision on 2026-12-18: NOT READY.** Milestones M1 (baseline audit),
+M2 (core commercial features) and M3 (marketing features) are complete.
+M3 closed with its 16 planned tasks and the two code gaps found while
+closing it: M3-17 (Facebook and Instagram comments and mentions; live after
+O-06) and M3-18 (ad spend sync beyond Meta: Google Ads, LinkedIn and
+Microsoft Advertising; live after O-07, O-20 and O-21). Two M3 tasks are
+built as far as the code allows and wait for a provider choice: the SMS
+adapter (O-10) and the mail webhook adapter (O-05). M4 to M6 are open. No
+integration has been verified against a live provider.
 
 ## 1. Acceptance criteria
 
 | # | Criterion (directive §11) | Status | Evidence or what is missing |
 |---|---|---|---|
 | 1 | All required roadmap items implemented | Not met | 134 tracker rows: 91 complete and verified, 20 implemented but not live-verified, 14 partially implemented, 4 blocked by an external dependency, 4 not implemented, 1 deferred (after M3; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
-| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; M3-18, subscriptions and the items in M4–M5 are open |
+| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the items in M4–M5 are open |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,338 passed, 0 failed, 0 skipped on `d95a438` (`fli/commercial-release`, end of M3's planned tasks, with real FFmpeg and ClamAV) |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,697 passed, 0 failed, 0 skipped on `a0785cc` (`fli/commercial-release`, end of M3, with real FFmpeg and ClamAV) |
 | 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2 and M3 migration forward, back and forward, and all 177 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Not met | M5; provider choice O-04 |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
@@ -69,3 +69,4 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 2026-12-17 | M1 baseline audit complete | NOT READY |
 | 2026-12-17 | M2 core commercial features complete | NOT READY |
 | 2026-12-17 | M3 marketing features: the 16 planned tasks complete; M3-17 and M3-18 added | NOT READY |
+| 2026-12-18 | M3 marketing features complete, with M3-17 and M3-18 | NOT READY |

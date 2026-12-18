@@ -8,6 +8,8 @@ with the commit it ran on. Runs use real FFmpeg 8.0.1 and a real ClamAV
 
 | Date | Commit | Branch | What ran | Passed | Failed | Skipped | Assertions |
 |---|---|---|---|---|---|---|---|
+| 2026-12-18 | `a0785cc` | `fli/commercial-release` | Full PHP suite at the end of M3, with M3-17 and M3-18, using real FFmpeg and a real clamd. The first attempt failed one test, the stream-limit check of `ClamAvScannerWithClamdTest`, because the run gave the test a 2 MB limit while this clamd was set to 110 MB; with `FLI_TEST_CLAMD_STREAM_MAX_BYTES` equal to clamd's `StreamMaxLength` all passed. No code changed between the two runs | 2,697 | 0 | 0 | 14,594 |
+| 2026-12-18 | `a0785cc` | `fli/commercial-release` | Website snippet tests (`npm run test:js`) | 8 | 0 | 0 | — |
 | 2026-12-18 | M3-18 part 3 commit (P6-01) | `fli/commercial-release` | Full PHP suite after Microsoft Advertising spend and user connections, without FFmpeg and ClamAV (their 7 tests skipped; they run with the tools at each milestone's end). Part 3 adds no migration: 177 in all | 2,690 | 0 | 7 | 14,505 |
 | 2026-12-18 | M3-18 part 2 commit (P6-01) | `fli/commercial-release` | Full PHP suite after LinkedIn spend and member connections, without FFmpeg and ClamAV (their 7 tests skipped; they run with the tools at each milestone's end) | 2,564 | 0 | 7 | 13,760 |
 | 2026-12-18 | M3-18 part 2 commit (P6-01) | `fli/commercial-release` | MySQL 8.4 (local scratch databases): a copy of the local database with the 21 migrations it lacked, the two of M3-18 part 2 forward, back and forward (the connection's unique key per organization, platform and user, and the ad account's foreign key, emptied when a connection is deleted, checked); then an empty database with all 177 migrations up, reset and replayed | All | 0 | — | — |
@@ -31,7 +33,7 @@ The commercial branch's own runs are added below as milestones finish.
 
 | Area (commercial directive §8) | How it is tested | Status |
 |---|---|---|
-| Fresh installation and migration replay | CI job: every migration forward, back and forward on MySQL 8.4 | Passing in CI on `0b2cedb`; run locally on 2026-12-16 and, with the M2 migrations, on 2026-12-17 (`48d3762`); at the end of M3 all 172 migrations on an empty database (`d95a438`) |
+| Fresh installation and migration replay | CI job: every migration forward, back and forward on MySQL 8.4 | Passing in CI on `0b2cedb`; run locally on 2026-12-16 and, with the M2 migrations, on 2026-12-17 (`48d3762`); at the end of M3's planned tasks all 172 migrations on an empty database (`d95a438`); with M3-17 and M3-18, all 177 on 2026-12-18 |
 | Upgrade from an existing database | The tenancy migration was rehearsed on a MySQL copy of the local database with real-shaped data (2026-12-14, 2026-12-16) | By hand; an automated upgrade check from the controlled-launch schema is planned in M6-04 |
 | Rollback and recovery | `migrate:reset` in CI; a backup restore needs the production host | Restore test waits for O-01 |
 | Concurrent operations | `tests/Concurrency` on MySQL: racing intake for one and many people, a reused idempotency key, pool claims, invoice numbers in a new and an existing series, the last seat, the last workspace and the last owner (9 scenarios) | 9 of 9 on 2026-12-16 |
