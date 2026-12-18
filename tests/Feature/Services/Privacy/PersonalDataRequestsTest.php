@@ -9,6 +9,7 @@ use App\Enums\SkipReason;
 use App\Enums\StatusHistoryKind;
 use App\Enums\UserRole;
 use App\Enums\WorkflowRunStatus;
+use App\Enums\WorkflowTrigger;
 use App\Models\AuditLog;
 use App\Models\ConsentRecord;
 use App\Models\Contact;
@@ -24,9 +25,11 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
 use App\Services\Marketing\LinkTracker;
+use App\Services\Marketing\Workflows\WorkflowEngine;
 use App\Services\Privacy\PersonalDataRequests;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Validation\ValidationException;
 
 uses(LazilyRefreshDatabase::class);
@@ -111,6 +114,22 @@ it('erases everything that identifies the person, keeping their leads and stoppi
     $audit = AuditLog::query()->where('action', 'contact.erased')->sole();
     expect($audit->properties['reason'])->toBe('Asked by email on 12 Dec')
         ->and(json_encode([$audit->description, $audit->properties]))->not->toContain('Riya')->not->toContain('9876543210');
+});
+
+it('deletes what workflows told team members about the person, and nothing about others', function () {
+    $workflow = Workflow::factory()->active()->create(['name' => 'Hot leads', 'steps' => [['type' => 'notify', 'user_ids' => [$this->owner->id], 'message' => 'Call within the hour']]]);
+    $someoneElse = Lead::factory()->create(['customer_name' => 'Arun Rao']);
+
+    foreach ([$this->lead, $someoneElse] as $lead) {
+        app(WorkflowEngine::class)->enroll($lead, WorkflowTrigger::LeadReceived);
+    }
+
+    expect(DatabaseNotification::query()->count())->toBe(2);
+
+    $workflow->delete();
+    $this->requests->erase($this->contact, $this->owner, 'Asked by email on 12 Dec');
+
+    expect(DatabaseNotification::query()->sole()->data['body'])->toBe('Arun Rao — Call within the hour');
 });
 
 it('refuses an erasure that cannot go ahead', function (Closure $arrange, string $reason, string $message) {
