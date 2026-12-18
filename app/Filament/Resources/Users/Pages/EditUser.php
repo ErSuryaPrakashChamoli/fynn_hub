@@ -73,7 +73,7 @@ class EditUser extends EditRecord
             $membership,
             $isSelf ? $membership->role : UserRole::from($data['role'] instanceof UserRole ? $data['role']->value : $data['role']),
             $isSelf ? $membership->workspace_access : WorkspaceAccess::from($data['workspace_access'] instanceof WorkspaceAccess ? $data['workspace_access']->value : $data['workspace_access']),
-            $isSelf ? $membership->workspaces()->pluck('workspaces.id')->map(intval(...))->all() : array_map(intval(...), (array) ($data['workspaces'] ?? [])),
+            $isSelf ? array_map(intval(...), $membership->workspaces()->pluck('workspaces.id')->all()) : array_map(intval(...), (array) ($data['workspaces'] ?? [])),
             $isSelf ? $membership->is_active : (bool) ($data['is_active'] ?? false),
             $actor,
             $isSelf ? $membership->customRole : RoleChoices::chosenCustomRole($data),

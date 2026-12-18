@@ -190,7 +190,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             return false;
         }
 
-        return $this->memberships()->pluck('organization_id')->map(intval(...))->all() === [(int) $organizationId];
+        return array_map(intval(...), $this->memberships()->pluck('organization_id')->all()) === [(int) $organizationId];
     }
 
     /**

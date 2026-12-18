@@ -82,7 +82,7 @@ class Membership extends Pivot
             return $this->role?->requiresSelectedWorkspaces() ? [] : null;
         }
 
-        return $this->workspaces()->pluck('workspaces.id')->map(intval(...))->values()->all();
+        return array_map(intval(...), $this->workspaces()->pluck('workspaces.id')->all());
     }
 
     /**
