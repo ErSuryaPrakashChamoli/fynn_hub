@@ -77,7 +77,7 @@ it('deletes call logs, health checks and resolved alerts past retention in every
     TenantContext::run($other, fn () => $alert(AlertStatus::Resolved, '2026-01-02 00:00:00'));
 
     $this->artisan('fynnhub:prune')
-        ->expectsOutputToContain('Pruned 0 request body(ies), 2 HTTP log(s), 2 health check(s), 2 resolved alert(s), 0 website event(s).')
+        ->expectsOutputToContain('Pruned 0 request body(ies), 2 HTTP log(s), 2 health check(s), 2 resolved alert(s), 0 unconfirmed signup(s), 0 website event(s).')
         ->assertSuccessful();
 
     expect(HttpCallLog::query()->withoutGlobalScopes()->pluck('id')->all())->toBe([$keptLog->id])

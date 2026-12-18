@@ -37,6 +37,19 @@ return [
     ],
 
     /*
+    | Self-service signup. It is open only when switched on and the terms and
+    | privacy notice a new business must accept are published.
+    */
+    'signup' => [
+        'enabled' => (bool) env('FLI_SIGNUP_ENABLED', false),
+        'terms_url' => env('FLI_TERMS_URL'),
+        'privacy_url' => env('FLI_PRIVACY_URL'),
+        'expire_after_hours' => (int) env('FLI_SIGNUP_EXPIRY_HOURS', 24),
+        'max_per_day' => (int) env('FLI_SIGNUPS_PER_DAY', 50),
+        'emails_per_day' => 3,
+    ],
+
+    /*
     | Subscriptions: how long a trial lasts, how long an unpaid period stays
     | past due (everything works) and then in grace (no new members or
     | workspaces) before the organization is suspended, and how many days
@@ -714,6 +727,7 @@ return [
     'retention' => [
         'inbound_message_body_days' => 90,
         'resolved_alert_days' => 180,
+        'unconfirmed_signup_days' => 7,
         'website_event_days' => (int) env('FLI_WEBSITE_EVENT_RETENTION_DAYS', 400),
     ],
 

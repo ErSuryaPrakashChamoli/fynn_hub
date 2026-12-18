@@ -75,6 +75,7 @@ dataset('panel pages', [
     'profitability' => ['filament.admin.pages.profitability', Permission::ViewFinance],
     'utilisation' => ['filament.admin.pages.utilisation', Permission::ViewFinance],
     'subscription' => ['filament.admin.pages.subscription', Permission::ManageOrganization],
+    'getting started' => ['filament.admin.pages.getting-started', Permission::ManageOrganization],
 ]);
 
 it('opens a page only for roles granted its permissions', function (string $route, Permission|array $permissions) {

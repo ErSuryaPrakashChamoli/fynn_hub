@@ -8,13 +8,14 @@ use App\Models\Alert;
 use App\Models\HttpCallLog;
 use App\Models\InboundMessage;
 use App\Models\IntegrationHealthCheck;
+use App\Models\Signup;
 use App\Models\WebsiteEvent;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:prune')]
-#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts and website events')]
+#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts, unconfirmed signups and website events')]
 class PruneFynnHubData extends Command
 {
     /**
@@ -39,6 +40,8 @@ class PruneFynnHubData extends Command
             ->where('resolved_at', '<', now()->subDays((int) config('fynnhub.retention.resolved_alert_days')))
             ->delete();
 
+        $signups = Signup::query()->whereNull('completed_at')->where('expires_at', '<', now()->subDays((int) config('fynnhub.retention.unconfirmed_signup_days')))->delete();
+
         $events = 0;
         $cutoff = now()->subDays((int) config('fynnhub.retention.website_event_days'));
 
@@ -47,7 +50,7 @@ class PruneFynnHubData extends Command
             $events += $deleted;
         } while ($deleted === 5000);
 
-        $this->components->info("Pruned {$bodies} request body(ies), {$logs} HTTP log(s), {$checks} health check(s), {$alerts} resolved alert(s), {$events} website event(s).");
+        $this->components->info("Pruned {$bodies} request body(ies), {$logs} HTTP log(s), {$checks} health check(s), {$alerts} resolved alert(s), {$signups} unconfirmed signup(s), {$events} website event(s).");
 
         return self::SUCCESS;
     }

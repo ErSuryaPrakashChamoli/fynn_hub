@@ -30,7 +30,7 @@ class OrganizationProvisioner
      *
      * @var list<string>
      */
-    public const array ReservedSlugs = ['new', 'login', 'logout', 'profile', 'password-reset', 'email-verification', 'multi-factor-authentication', 'register', 'invitations'];
+    public const array ReservedSlugs = ['new', 'login', 'logout', 'profile', 'password-reset', 'email-verification', 'multi-factor-authentication', 'register', 'invitations', 'signup'];
 
     public function __construct(private WorkspaceManager $workspaces, private SubscriptionManager $subscriptions) {}
 

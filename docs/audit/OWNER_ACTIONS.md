@@ -5,7 +5,7 @@ this list is done by development alone, and nothing here is assumed done
 until the owner confirms it. Development continues around each item: the
 code is built up to its adapter and contract tests, and live use waits.
 
-Last updated 2026-12-18 (M3-18 part 3: O-21 added for Microsoft Advertising spend, O-19 narrowed; part 2 added O-20 for LinkedIn spend; part 1 rewrote O-07 for Google Ads spend). Earlier references (H1, P1, F1, M1, G1, C1, A1,
+Last updated 2026-12-18 (M5-03: O-22 added for opening self-service signup; M3-18 part 3: O-21 added for Microsoft Advertising spend, O-19 narrowed; part 2 added O-20 for LinkedIn spend; part 1 rewrote O-07 for Google Ads spend). Earlier references (H1, P1, F1, M1, G1, C1, A1,
 W1–W6, L1–L8, R1) are kept in brackets so older documents still match.
 
 ## 1. Decisions and approvals
@@ -14,6 +14,7 @@ W1–W6, L1–L8, R1) are kept in brackets so older documents still match.
 |---|---|---|---|---|
 | O-17 | Push `fli/saas-foundation`, review and approve its pull request into `main` | Release discipline: no merge or deployment without the owner | Controlled launch | Now |
 | O-04 | Choose the payment provider (for example Razorpay, Stripe, Cashfree or PayU) and open its account in test mode first | Self-service plans need a provider; it is a commercial commitment | M5-02 | Before M5 (planned after M4) |
+| O-22 | Decide whether new businesses may sign themselves up and, if so, publish the terms of service and the privacy notice (with O-02's counsel) and give their addresses: `FLI_TERMS_URL`, `FLI_PRIVACY_URL`, then `FLI_SIGNUP_ENABLED=true` | Signing up accepts these terms; FLI stays closed to signups without them. Until then platform administrators create organizations | Self-service signup (M5-03, built) | When self-service is wanted; after O-05 |
 | O-05 | Choose the email sending provider for production (for example Amazon SES, Postmark or Mailgun) | Bounce and complaint webhooks differ per provider; SMTP alone sends no bounce reports. The suppression list is built and takes the provider's exports meanwhile (M3-13) | Automatic bounce intake (provider webhook), production email | Before production email |
 | O-09 | WhatsApp: confirm Meta's Cloud API (built, M3-11) or choose a business solution provider instead; create the WhatsApp Business Account, register the number and get the display name approved; get the first templates approved in WhatsApp Manager | Meta charges per delivered template message (marketing costs more than utility); a provider adds its own fee and needs its own adapter | WhatsApp sending live | Before WhatsApp campaigns |
 | O-10 | SMS: choose a DLT-registered SMS provider, and have each client's DLT entity ID, headers and templates (re-registered with TRAI's variable tags) ready | Indian commercial SMS must go through DLT; FLI checks messages against the registration but needs the provider's adapter to send | SMS sending | Before SMS campaigns |

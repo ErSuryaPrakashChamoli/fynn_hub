@@ -16,12 +16,12 @@ integration has been verified against a live provider.
 
 | # | Criterion (directive §11) | Status | Evidence or what is missing |
 |---|---|---|---|
-| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 92 complete and verified, 24 implemented but not live-verified, 11 partially implemented, 4 blocked by an external dependency, 2 not implemented, 1 deferred (after M4-06, unchanged by M4-07; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
+| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 92 complete and verified, 25 implemented but not live-verified, 10 partially implemented, 4 blocked by an external dependency, 2 not implemented, 1 deferred (after M5-03; after M4-06 92, 24, 11, 4, 2, 1; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
 | 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the other items in M5 are open |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,979 passed, 0 failed, 7 skipped at M5-01 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV at the end of M4 |
-| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration and the one of M5-01 forward, back and forward, and all 184 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,996 passed, 0 failed, 7 skipped at M5-03 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV at the end of M4 |
+| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration and those of M5-01 and M5-03 forward, back and forward, and all 185 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Partly | The subscription lifecycle works, with payments recorded by a platform administrator (M5-01); taking payments waits for the provider (O-04, M5-02) |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
 | 9 | Documentation and runbooks complete | Partly | `docs/DEPLOYMENT.md` and the go-live checklist exist; commercial operations documents in M6-05 |
@@ -59,7 +59,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 23 | Agency finance and profitability | Complete except e-invoicing | P16-06 waits for the accountant (O-15) |
 | 24 | Resource and workload management | Complete | Leave and public holidays do not reduce capacity |
 | 25 | AI-assisted marketing intelligence | Built, not live | M6-01, M6-02; O-03 |
-| 26 | SaaS subscriptions, security and governance | Security complete; subscriptions work, with payments recorded by hand | M5-02 to M5-06; O-04 |
+| 26 | SaaS subscriptions, security and governance | Security complete; subscriptions work, with payments recorded by hand | M5-02, M5-04 to M5-06; O-04, O-22 |
 
 ## 3. History
 

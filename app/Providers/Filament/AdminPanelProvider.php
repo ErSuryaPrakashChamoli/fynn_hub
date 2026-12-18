@@ -3,11 +3,14 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\AcceptInvitation;
+use App\Filament\Pages\Auth\CompleteSignup;
+use App\Filament\Pages\Auth\RequestSignup;
 use App\Filament\Pages\Tenancy\EditOrganizationProfile;
 use App\Filament\Pages\Tenancy\RegisterOrganization;
 use App\Filament\Support\SubscriptionBanner;
 use App\Http\Middleware\SetTenantContext;
 use App\Models\Organization;
+use App\Services\Platform\SelfSignup;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
@@ -44,9 +47,14 @@ class AdminPanelProvider extends PanelProvider
             ->searchableTenantMenu()
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
-            ->routes(fn () => Route::get('invitations/{token}', AcceptInvitation::class)
-                ->middleware('throttle:30,1')
-                ->name('invitations.show'))
+            ->routes(function (): void {
+                Route::middleware('throttle:30,1')->group(function (): void {
+                    Route::get('invitations/{token}', AcceptInvitation::class)->name('invitations.show');
+                    Route::get('signup', RequestSignup::class)->name('signup.show');
+                    Route::get('signup/{token}', CompleteSignup::class)->name('signup.complete');
+                });
+            })
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => app(SelfSignup::class)->isOpen() ? view('filament.signup-link')->render() : '')
             ->profile(isSimple: false)
             ->multiFactorAuthentication(
                 [AppAuthentication::make()->recoverable()],
