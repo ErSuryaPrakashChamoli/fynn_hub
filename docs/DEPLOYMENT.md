@@ -215,6 +215,17 @@ run `optimize` (step 5) or the listener will not run.
    must be connected again to grant Business Profile access. The endpoints
    can be changed with `FLI_GBP_ACCOUNTS_URL`, `FLI_GBP_INFORMATION_URL`
    and `FLI_GBP_URL`; leave them at their defaults in production.
+   Google Ads spend needs Google Ads API access for the same project
+   (owner item O-07: Explorer, Basic or Standard access, applied for in the
+   Google Cloud console under Google Ads API; no developer token), the
+   Google Ads API enabled and the `adwords` scope on the consent screen.
+   Ad accounts set to the Google Ads API (on their own form, with a
+   Google account, the customer ID and any manager account) are read with
+   the Meta accounts every day at 06:45 IST (`php artisan fynnhub:ads-sync`
+   runs it by hand). Google accounts connected before this release must be
+   connected again with the Google Ads box ticked. `FLI_GOOGLE_ADS_URL`
+   carries the API version (v26 by default); move it to a newer version
+   before Google's sunset date of the one in use.
 8. Daily keyword positions (DataForSEO): with the settings in section 2,
    members who can change an SEO project turn on **Daily positions** on the
    project with a place and a language. `fynnhub:seo-rankings` runs every

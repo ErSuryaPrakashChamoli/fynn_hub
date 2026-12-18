@@ -20,8 +20,8 @@ use UnitEnum;
 
 /**
  * Google accounts connected through Google's consent screen, used to send
- * Google Ads conversions and to import Google Analytics and Search Console
- * figures. Tokens are never shown; an account Google stopped accepting is
+ * Google Ads conversions, read Google Ads spend and import Google Analytics
+ * and Search Console figures. Tokens are never shown; an account Google stopped accepting is
  * marked and must be connected again.
  */
 class GoogleConnectionResource extends Resource
@@ -73,7 +73,7 @@ class GoogleConnectionResource extends Resource
                     ->authorize('update')
                     ->visible(fn (GoogleConnection $record): bool => $record->is_active)
                     ->requiresConfirmation()
-                    ->modalDescription('FLI asks Google to forget its access and drops the tokens. Google Ads destinations using this account stop reporting until it is connected again.')
+                    ->modalDescription('FLI asks Google to forget its access and drops the tokens. Google Ads destinations and ad accounts using this account stop reporting and reading spend until it is connected again.')
                     ->action(function (GoogleConnection $record): void {
                         $confirmed = DomainRules::attempt(fn (): bool => app(GoogleConnections::class)->disconnect($record));
 
@@ -83,7 +83,7 @@ class GoogleConnectionResource extends Resource
                     }),
             ])
             ->emptyStateHeading('No Google accounts')
-            ->emptyStateDescription('Connect the Google account that has access to your clients\' Google Ads, Analytics and Search Console, to report their lead progress as Google Ads conversions and import their website figures.');
+            ->emptyStateDescription('Connect the Google account that has access to your clients\' Google Ads, Analytics and Search Console, to report their lead progress as Google Ads conversions, read their Google Ads spend and import their website figures.');
     }
 
     public static function getPages(): array

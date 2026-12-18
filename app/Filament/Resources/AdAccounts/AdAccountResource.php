@@ -14,8 +14,10 @@ use App\Filament\Resources\AdAccounts\RelationManagers\SpendRelationManager;
 use App\Filament\Resources\AdSpendImports\AdSpendImportResource;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\AdAccount;
+use App\Models\GoogleConnection;
 use App\Models\MetaConnection;
-use App\Services\Ads\MetaAdsInsightsSync;
+use App\Services\Ads\AdSpendSyncs;
+use App\Services\Ads\GoogleAdsSpendSync;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -38,10 +40,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
  * Each client's ad accounts, the source of their spend, and that spend.
+ * Spend comes from imports, or from the Meta Marketing API through a Meta
+ * Business token, or from the Google Ads API through a Google account
+ * connected with Google Ads access.
  */
 class AdAccountResource extends Resource
 {
@@ -85,7 +91,7 @@ class AdAccountResource extends Resource
                     ->label('Account ID')
                     ->maxLength(100)
                     ->helperText('As the platform shows it, e.g. act_1234567890 or 123-456-7890.')
-                    ->required(fn (Get $get): bool => self::isApi($get('source'))),
+                    ->required(fn (Get $get): bool => self::source($get('source'))?->isApi() === true),
                 Select::make('currency')
                     ->options(array_combine(self::Currencies, self::Currencies))
                     ->default('INR')
@@ -100,9 +106,20 @@ class AdAccountResource extends Resource
                 Select::make('meta_connection_id')
                     ->label('Meta Business token')
                     ->options(fn (): array => MetaConnection::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
-                    ->visible(fn (Get $get): bool => self::isApi($get('source')))
-                    ->required(fn (Get $get): bool => self::isApi($get('source')))
+                    ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::MetaApi)
+                    ->required(fn (Get $get): bool => self::source($get('source')) === AdDataSource::MetaApi)
                     ->helperText('The token needs the ads_read permission.'),
+                Select::make('google_connection_id')
+                    ->label('Google account')
+                    ->options(fn (): array => GoogleConnection::optionsFor(GoogleConnection::AdsScope))
+                    ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::GoogleAdsApi)
+                    ->required(fn (Get $get): bool => self::source($get('source')) === AdDataSource::GoogleAdsApi)
+                    ->helperText('Connected under Integrations → Google accounts with Google Ads access, and able to see this account in Google Ads.'),
+                TextInput::make('login_customer_id')
+                    ->label('Manager account ID')
+                    ->maxLength(12)
+                    ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::GoogleAdsApi)
+                    ->helperText('Only when the Google account reaches this account through a manager account, e.g. 987-654-3210.'),
                 Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit'),
             ])
             ->columns(2);
@@ -119,7 +136,14 @@ class AdAccountResource extends Resource
                         TextEntry::make('external_id')->label('Account ID')->placeholder('—'),
                         TextEntry::make('currency'),
                         TextEntry::make('source')->label('Spend comes from'),
-                        TextEntry::make('last_synced_at')->label('Last read from Meta')->dateTime('d M Y, H:i')->placeholder('—'),
+                        TextEntry::make('read_through')->label('Read through')
+                            ->state(fn (AdAccount $record): ?string => match ($record->source) {
+                                AdDataSource::MetaApi => $record->metaConnection?->name,
+                                AdDataSource::GoogleAdsApi => $record->googleConnection?->label().(filled($record->login_customer_id) ? ', manager account '.$record->login_customer_id : ''),
+                                AdDataSource::Import => null,
+                            })
+                            ->placeholder('—'),
+                        TextEntry::make('last_synced_at')->label('Last read from the platform')->dateTime('d M Y, H:i')->placeholder('—'),
                         TextEntry::make('last_sync_error')->label('Last problem')->color('danger')->placeholder('—')->columnSpanFull(),
                     ])
                     ->columns(3),
@@ -167,13 +191,13 @@ class AdAccountResource extends Resource
     public static function syncAction(): Action
     {
         return Action::make('syncSpend')
-            ->label('Read spend from Meta')
+            ->label(fn (AdAccount $record): string => 'Read spend from '.$record->platform->shortName())
             ->icon(Heroicon::OutlinedArrowPath)
             ->authorize('update')
-            ->visible(fn (AdAccount $record): bool => $record->is_active && $record->source === AdDataSource::MetaApi)
+            ->visible(fn (AdAccount $record): bool => $record->is_active && $record->source->isApi())
             ->action(function (AdAccount $record): void {
                 $today = CarbonImmutable::now(TenantContext::organization()?->timezone ?? (string) config('app.timezone'))->startOfDay();
-                $stored = app(MetaAdsInsightsSync::class)->sync($record, $today->subDays(29), $today);
+                $stored = app(AdSpendSyncs::class)->sync($record, $today->subDays(29), $today);
 
                 $stored === null
                     ? Notification::make()->title('Spend could not be read')->body($record->last_sync_error)->danger()->send()
@@ -187,14 +211,64 @@ class AdAccountResource extends Resource
     public static function sourceOptions(mixed $platform): array
     {
         $platform = $platform instanceof AdPlatform ? $platform : AdPlatform::tryFrom((string) $platform);
-        $sources = $platform === AdPlatform::Meta ? AdDataSource::cases() : [AdDataSource::Import];
 
-        return collect($sources)->mapWithKeys(fn (AdDataSource $source): array => [$source->value => $source->getLabel()])->all();
+        return collect(AdDataSource::for($platform))->mapWithKeys(fn (AdDataSource $source): array => [$source->value => $source->getLabel()])->all();
     }
 
-    private static function isApi(mixed $source): bool
+    /**
+     * The account's source and the connection it is read through, checked:
+     * the source must suit the platform, and its token or Google account
+     * must be usable. A Google customer ID is kept as Google shows it.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{source: AdDataSource, external_id: ?string, meta_connection_id: ?int, google_connection_id: ?int, login_customer_id: ?string}
+     *
+     * @throws ValidationException
+     */
+    public static function sourceSettings(array $data, AdPlatform $platform): array
     {
-        return ($source instanceof AdDataSource ? $source : AdDataSource::tryFrom((string) $source)) === AdDataSource::MetaApi;
+        $source = self::source($data['source'] ?? null);
+        $externalId = filled($data['external_id'] ?? null) ? trim((string) $data['external_id']) : null;
+
+        if ($source === null || ! in_array($source, AdDataSource::for($platform), true)) {
+            throw ValidationException::withMessages(['data.source' => 'Choose where this account\'s spend comes from.']);
+        }
+
+        if ($source === AdDataSource::MetaApi && ! MetaConnection::query()->whereKey($data['meta_connection_id'] ?? null)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['data.meta_connection_id' => 'Choose an active Meta Business token.']);
+        }
+
+        $loginCustomerId = null;
+
+        if ($source === AdDataSource::GoogleAdsApi) {
+            $customerId = GoogleAdsSpendSync::digits($externalId);
+            $loginCustomerId = GoogleAdsSpendSync::digits($data['login_customer_id'] ?? null) ?: null;
+            $problems = array_filter([
+                'data.google_connection_id' => GoogleConnection::query()->whereKey($data['google_connection_id'] ?? null)->first()?->isUsable(GoogleConnection::AdsScope) === true
+                    ? null : 'Choose a Google account connected with Google Ads access.',
+                'data.external_id' => strlen($customerId) === 10 ? null : 'The customer ID is the 10-digit number at the top of Google Ads, such as 123-456-7890.',
+                'data.login_customer_id' => $loginCustomerId === null || strlen($loginCustomerId) === 10 ? null : 'The manager account ID is the 10-digit number of the manager account, such as 987-654-3210.',
+            ]);
+
+            if ($problems !== []) {
+                throw ValidationException::withMessages($problems);
+            }
+
+            $externalId = substr($customerId, 0, 3).'-'.substr($customerId, 3, 3).'-'.substr($customerId, 6);
+        }
+
+        return [
+            'source' => $source,
+            'external_id' => $externalId,
+            'meta_connection_id' => $source === AdDataSource::MetaApi ? (int) $data['meta_connection_id'] : null,
+            'google_connection_id' => $source === AdDataSource::GoogleAdsApi ? (int) $data['google_connection_id'] : null,
+            'login_customer_id' => $loginCustomerId,
+        ];
+    }
+
+    private static function source(mixed $source): ?AdDataSource
+    {
+        return $source instanceof AdDataSource ? $source : AdDataSource::tryFrom((string) $source);
     }
 
     public static function getRelations(): array

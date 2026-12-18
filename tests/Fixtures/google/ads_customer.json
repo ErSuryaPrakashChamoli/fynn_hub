@@ -1,0 +1,12 @@
+{
+    "results": [
+        {
+            "customer": {
+                "resourceName": "customers/1234567890",
+                "currencyCode": "INR"
+            }
+        }
+    ],
+    "fieldMask": "customer.currencyCode",
+    "requestId": "Xb2hRL0sxkR3pQ0xbMH3lw"
+}

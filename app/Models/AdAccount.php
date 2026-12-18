@@ -16,11 +16,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A client's advertising account. Its daily campaign spend comes from
- * spreadsheet imports or, for Meta, from the Marketing API through a
- * connected Meta Business token (`meta_connection_id`).
+ * spreadsheet imports or from the platform's API: for Meta through a
+ * connected Meta Business token (`meta_connection_id`), for Google Ads
+ * through a connected Google account (`google_connection_id`), directly or
+ * through the manager account `login_customer_id`.
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'platform', 'name', 'external_id', 'currency', 'source', 'meta_connection_id', 'is_active',
+    'organization_id', 'workspace_id', 'platform', 'name', 'external_id', 'currency', 'source', 'meta_connection_id', 'google_connection_id', 'login_customer_id', 'is_active',
     'last_synced_at', 'last_sync_error', 'created_by_user_id',
 ])]
 class AdAccount extends Model
@@ -47,6 +49,22 @@ class AdAccount extends Model
     public function metaConnection(): BelongsTo
     {
         return $this->belongsTo(MetaConnection::class);
+    }
+
+    /**
+     * @return BelongsTo<GoogleConnection, $this>
+     */
+    public function googleConnection(): BelongsTo
+    {
+        return $this->belongsTo(GoogleConnection::class);
+    }
+
+    /**
+     * The alert raised while its spend cannot be read from the platform.
+     */
+    public function syncAlertKey(): string
+    {
+        return 'ad_account.sync.'.$this->getKey();
     }
 
     /**

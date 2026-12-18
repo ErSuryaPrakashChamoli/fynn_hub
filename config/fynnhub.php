@@ -345,6 +345,7 @@ return [
             'https://www.googleapis.com/auth/analytics.readonly',
             'https://www.googleapis.com/auth/webmasters.readonly',
             'https://www.googleapis.com/auth/business.manage',
+            'https://www.googleapis.com/auth/adwords',
         ],
         'analytics_data_url' => env('FLI_GA4_DATA_URL', 'https://analyticsdata.googleapis.com/v1beta'),
         'analytics_admin_url' => env('FLI_GA4_ADMIN_URL', 'https://analyticsadmin.googleapis.com/v1beta'),
@@ -358,6 +359,9 @@ return [
         'business_profile_url' => env('FLI_GBP_URL', 'https://mybusiness.googleapis.com/v4'),
         // Days of reviews read the first time a source is connected.
         'business_review_days' => (int) env('FLI_GBP_REVIEW_DAYS', 90),
+        // Google Ads API (spend per ad): the version in the address must be
+        // one Google still serves (see its sunset dates).
+        'ads_url' => env('FLI_GOOGLE_ADS_URL', 'https://googleads.googleapis.com/v26'),
         'timeout' => (int) env('FLI_GOOGLE_TIMEOUT', 15),
     ],
 

@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * Calls Google's APIs (Analytics Data, Analytics Admin, Search Console,
- * Business Profile) as a connected Google account. Each call is logged
+ * Business Profile, Google Ads) as a connected Google account. Each call is logged
  * without its token; a refused token (401) is renewed on the next call.
  */
 class GoogleApi
@@ -24,12 +24,13 @@ class GoogleApi
 
     /**
      * @param  array<string, mixed>  $body
+     * @param  array<string, string>  $headers
      *
      * @throws GoogleOAuthException when the account cannot be used for the scope
      */
-    public function post(GoogleConnection $connection, string $scope, string $operation, string $url, array $body): RemoteResponse
+    public function post(GoogleConnection $connection, string $scope, string $operation, string $url, array $body, array $headers = []): RemoteResponse
     {
-        return $this->call($connection, $scope, $operation, 'POST', $url, $body);
+        return $this->call($connection, $scope, $operation, 'POST', $url, $body, $headers);
     }
 
     /**
@@ -73,16 +74,17 @@ class GoogleApi
 
     /**
      * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $headers
      *
      * @throws GoogleOAuthException
      */
-    private function call(GoogleConnection $connection, string $scope, string $operation, string $method, string $url, array $data): RemoteResponse
+    private function call(GoogleConnection $connection, string $scope, string $operation, string $method, string $url, array $data, array $headers = []): RemoteResponse
     {
         $token = $this->oauth->accessToken($connection, $scope);
         $started = hrtime(true);
 
         try {
-            $request = Http::withToken($token)->acceptJson()->timeout((int) config('fynnhub.google.timeout'))->connectTimeout(5)->withUserAgent('FynnHub/1.0');
+            $request = Http::withToken($token)->withHeaders($headers)->acceptJson()->timeout((int) config('fynnhub.google.timeout'))->connectTimeout(5)->withUserAgent('FynnHub/1.0');
             $response = match ($method) {
                 'GET' => $request->get($url, $data),
                 'PUT' => $request->put($url, $data),

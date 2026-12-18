@@ -8,6 +8,7 @@ use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Pages\AdPerformance;
 use App\Filament\Resources\AdAccounts\Pages\CreateAdAccount;
+use App\Filament\Resources\AdAccounts\Pages\EditAdAccount;
 use App\Filament\Resources\AdAccounts\Pages\ViewAdAccount;
 use App\Filament\Resources\AdSpendImports\Pages\CreateAdSpendImport;
 use App\Filament\Resources\AdSpendImports\Pages\ViewAdSpendImport;
@@ -15,12 +16,14 @@ use App\Models\AdAccount;
 use App\Models\AdSpendImport;
 use App\Models\AdSpendSnapshot;
 use App\Models\AuditLog;
+use App\Models\GoogleConnection;
 use App\Models\Lead;
 use App\Models\LeadSubmission;
 use App\Models\MetaConnection;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -48,17 +51,135 @@ it('sets up an ad account fed by spreadsheet imports', function () {
 });
 
 it('reads a Meta account\'s spend through the Marketing API only with a Meta Business token', function () {
-    $connection = MetaConnection::factory()->create();
+    $connection = MetaConnection::factory()->create(['name' => 'Acme Business token']);
 
     Livewire::actingAs($this->manager)
         ->test(CreateAdAccount::class)
         ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'google', 'name' => 'Acme', 'currency' => 'INR'])
+        ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import', 'google_ads_api'])
+        ->fillForm(['platform' => 'linkedin'])
         ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import'])
-        ->fillForm(['platform' => 'meta', 'source' => 'meta_api', 'external_id' => 'act_99', 'meta_connection_id' => $connection->id])
+        ->fillForm(['platform' => 'meta', 'source' => 'meta_api', 'external_id' => ' act_99 '])
+        ->assertFormFieldHidden('google_connection_id')
+        ->assertFormFieldHidden('login_customer_id')
+        ->call('create')
+        ->assertHasFormErrors(['meta_connection_id' => 'required'])
+        ->fillForm(['meta_connection_id' => $connection->id])
         ->call('create')
         ->assertHasNoFormErrors();
 
-    expect(AdAccount::query()->sole())->source->toBe(AdDataSource::MetaApi)->meta_connection_id->toBe($connection->id);
+    $account = AdAccount::query()->sole();
+
+    expect($account)->source->toBe(AdDataSource::MetaApi)->meta_connection_id->toBe($connection->id)->external_id->toBe('act_99');
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertSee('Acme Business token')
+        ->assertActionExists('syncSpend', fn ($action): bool => $action->getLabel() === 'Read spend from Meta');
+
+    $account->update(['is_active' => false]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertActionHidden('syncSpend');
+});
+
+it('keeps a Meta account read through its token when it is changed, and refuses an account ID already set up', function () {
+    $connection = MetaConnection::factory()->create();
+    $account = AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::Meta, 'name' => 'Acme Meta', 'external_id' => 'act_99', 'source' => AdDataSource::MetaApi, 'meta_connection_id' => $connection->id]);
+    AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::Meta, 'external_id' => 'act_100']);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditAdAccount::class, ['record' => $account->getRouteKey()])
+        ->fillForm(['external_id' => 'act_100'])
+        ->call('save')
+        ->assertHasFormErrors(['external_id' => 'This ad account is already set up.'])
+        ->fillForm(['external_id' => 'act_99', 'name' => 'Acme Meta India'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($account->fresh())->name->toBe('Acme Meta India')->source->toBe(AdDataSource::MetaApi)->meta_connection_id->toBe($connection->id);
+});
+
+it('reads a Google Ads account\'s spend through a Google account connected with Google Ads access', function () {
+    $ads = GoogleConnection::factory()->create(['google_email' => 'ads@agency.example']);
+    AdAccount::factory()->create(['platform' => AdPlatform::LinkedIn, 'external_id' => '123-456-7890']);
+    GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create(['google_email' => 'analytics@agency.example']);
+    GoogleConnection::factory()->inactive()->create(['google_email' => 'old@agency.example']);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'google', 'name' => 'Acme Google Ads', 'currency' => 'INR', 'source' => 'google_ads_api'])
+        ->assertFormFieldExists('google_connection_id', fn ($field): bool => $field->getOptions() === [$ads->id => 'ads@agency.example'])
+        ->assertFormFieldHidden('meta_connection_id')
+        ->fillForm(['external_id' => '1234567890', 'google_connection_id' => $ads->id, 'login_customer_id' => '987-654-3210'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(AdAccount::query()->where('platform', AdPlatform::Google)->sole())
+        ->source->toBe(AdDataSource::GoogleAdsApi)
+        ->external_id->toBe('123-456-7890')
+        ->google_connection_id->toBe($ads->id)
+        ->login_customer_id->toBe('9876543210')
+        ->meta_connection_id->toBeNull();
+});
+
+it('refuses a Google Ads account FLI could not read', function (array $fields, array $errors) {
+    $ads = GoogleConnection::factory()->create();
+    $analyticsOnly = GoogleConnection::factory()->onlyFor(GoogleConnection::AnalyticsScope)->create();
+    AdAccount::factory()->create(['platform' => AdPlatform::Google, 'external_id' => '111-222-3333']);
+    $fields = array_map(fn (mixed $value): mixed => match ($value) {
+        'ADS' => $ads->id,
+        'ANALYTICS_ONLY' => $analyticsOnly->id,
+        default => $value,
+    }, ['workspace_id' => $this->workspace->id, 'platform' => 'google', 'name' => 'Acme Google Ads', 'currency' => 'INR', 'source' => 'google_ads_api', 'external_id' => '123-456-7890', 'google_connection_id' => 'ADS', ...$fields]);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm($fields)
+        ->call('create')
+        ->assertHasFormErrors($errors);
+
+    expect(AdAccount::query()->count())->toBe(1);
+})->with([
+    'no Google account' => [['google_connection_id' => null], ['google_connection_id' => 'required']],
+    'a Google account without Google Ads access' => [['google_connection_id' => 'ANALYTICS_ONLY'], ['google_connection_id']],
+    'no customer ID' => [['external_id' => null], ['external_id' => 'required']],
+    'a customer ID too short' => [['external_id' => '123-456-789'], ['external_id' => 'The customer ID is the 10-digit number at the top of Google Ads, such as 123-456-7890.']],
+    'a manager account ID too long' => [['login_customer_id' => '987-654-32100'], ['login_customer_id' => 'max']],
+    'a manager account ID too short' => [['login_customer_id' => '98765'], ['login_customer_id' => 'The manager account ID is the 10-digit number of the manager account, such as 987-654-3210.']],
+    'an account already set up' => [['external_id' => '1112223333'], ['external_id' => 'This ad account is already set up.']],
+    'the Google Ads API for a LinkedIn account' => [['platform' => 'linkedin'], ['source']],
+]);
+
+it('reads a Google Ads account\'s spend on request and stops reading it when switched to imports', function () {
+    $this->travelTo(now()->setDate(2026, 12, 17));
+    $connection = GoogleConnection::factory()->create(['google_email' => 'ads@agency.example', 'access_token' => 'ya29.current', 'access_token_expires_at' => now()->addDay()]);
+    $account = AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::Google, 'name' => 'Acme Google Ads', 'external_id' => '123-456-7890', 'source' => AdDataSource::GoogleAdsApi, 'google_connection_id' => $connection->id, 'login_customer_id' => '9876543210']);
+    Http::preventStrayRequests();
+    Http::fake(['googleads.googleapis.com/*' => fn (Request $request) => Http::response(str_contains((string) $request['query'], 'FROM customer') ? jsonFixture('google/ads_customer') : jsonFixture('google/ads_ad_group_ads_page_2'))]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertSee(['Google Ads API', 'ads@agency.example, manager account 9876543210'])
+        ->assertActionExists('syncSpend', fn ($action): bool => $action->getLabel() === 'Read spend from Google Ads')
+        ->callAction('syncSpend')
+        ->assertNotified('1 campaign days read');
+
+    expect(AdSpendSnapshot::query()->sole()->source)->toBe(AdDataSource::GoogleAdsApi);
+    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], "BETWEEN '2026-11-18' AND '2026-12-17'"));
+
+    Livewire::actingAs($this->manager)
+        ->test(EditAdAccount::class, ['record' => $account->getRouteKey()])
+        ->fillForm(['source' => 'import'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($account->fresh())->source->toBe(AdDataSource::Import)->google_connection_id->toBeNull()->login_customer_id->toBeNull();
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertActionHidden('syncSpend');
 });
 
 it('imports a spend export: upload, map the columns, import', function () {

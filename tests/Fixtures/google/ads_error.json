@@ -1,0 +1,21 @@
+{
+    "error": {
+        "code": STATUS_CODE,
+        "message": "STATUS_MESSAGE",
+        "status": "STATUS",
+        "details": [
+            {
+                "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+                "errors": [
+                    {
+                        "errorCode": {
+                            "CATEGORY": "ERROR_CODE"
+                        },
+                        "message": "ERROR_MESSAGE"
+                    }
+                ],
+                "requestId": "Sxr7Dw3cH0Sb4vh3sXUzAg"
+            }
+        ]
+    }
+}

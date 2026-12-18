@@ -1,0 +1,34 @@
+{
+    "results": [
+        {
+            "campaign": {
+                "resourceName": "customers/1234567890/campaigns/20001",
+                "id": "20001",
+                "name": "Home loan search"
+            },
+            "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/30001",
+                "id": "30001",
+                "name": "Home loan rates"
+            },
+            "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/30001~40001",
+                "ad": {
+                    "resourceName": "customers/1234567890/ads/40001",
+                    "id": "40001"
+                }
+            },
+            "metrics": {
+                "clicks": "90",
+                "conversions": 2.6,
+                "costMicros": "800000000",
+                "impressions": "3100"
+            },
+            "segments": {
+                "date": "2026-12-02"
+            }
+        }
+    ],
+    "fieldMask": "segments.date,campaign.id,campaign.name,adGroup.id,adGroup.name,adGroupAd.ad.id,adGroupAd.ad.name,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions",
+    "requestId": "2qY0tGv7WiQ3xn1sY5d1Ig"
+}

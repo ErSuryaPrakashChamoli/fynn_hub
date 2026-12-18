@@ -61,7 +61,7 @@ it('keeps what was stored and raises an alert when Meta refuses, then resolves i
     expect($this->sync->sync($this->account, $this->since, $this->until))->toBeNull()
         ->and(AdSpendSnapshot::query()->sole()->spend)->toBe('500.00')
         ->and($this->account->fresh()->last_sync_error)->toContain('ads_read')
-        ->and(Alert::query()->where('key', MetaAdsInsightsSync::alertKey($this->account))->sole()->status)->toBe(AlertStatus::Open);
+        ->and(Alert::query()->where('key', 'ad_account.sync.'.$this->account->id)->sole()->status)->toBe(AlertStatus::Open);
 
     $failing = false;
 

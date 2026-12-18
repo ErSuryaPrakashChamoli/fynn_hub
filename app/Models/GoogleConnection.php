@@ -32,6 +32,8 @@ class GoogleConnection extends Model
 
     public const string BusinessProfileScope = 'https://www.googleapis.com/auth/business.manage';
 
+    public const string AdsScope = 'https://www.googleapis.com/auth/adwords';
+
     /**
      * The Google access FLI uses, by scope, as members know it.
      *
@@ -42,6 +44,7 @@ class GoogleConnection extends Model
         self::AnalyticsScope => 'Google Analytics',
         self::SearchConsoleScope => 'Search Console',
         self::BusinessProfileScope => 'Google Business Profile',
+        self::AdsScope => 'Google Ads spend',
     ];
 
     /**

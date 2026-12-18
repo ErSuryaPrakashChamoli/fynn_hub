@@ -2,12 +2,10 @@
 
 namespace App\Filament\Resources\AdAccounts\Pages;
 
-use App\Enums\AdDataSource;
 use App\Enums\AdPlatform;
 use App\Filament\Resources\AdAccounts\AdAccountResource;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\AdAccount;
-use App\Models\MetaConnection;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Validation\ValidationException;
@@ -29,20 +27,16 @@ class CreateAdAccount extends CreateRecord
             throw ValidationException::withMessages(['data.workspace_id' => 'Choose one of your clients.']);
         }
 
-        $isApi = ($data['source'] ?? null) === AdDataSource::MetaApi || ($data['source'] ?? null) === AdDataSource::MetaApi->value;
-        $isMeta = ($data['platform'] ?? null) === AdPlatform::Meta || ($data['platform'] ?? null) === AdPlatform::Meta->value;
+        $platform = $data['platform'] instanceof AdPlatform ? $data['platform'] : AdPlatform::from((string) $data['platform']);
+        $settings = AdAccountResource::sourceSettings($data, $platform);
 
-        if ($isApi && (! $isMeta || ! MetaConnection::query()->whereKey($data['meta_connection_id'] ?? null)->where('is_active', true)->exists())) {
-            throw ValidationException::withMessages(['data.meta_connection_id' => 'Choose an active Meta Business token.']);
-        }
-
-        if (AdAccount::query()->where('platform', $data['platform'])->where('external_id', $data['external_id'] ?? null)->whereNotNull('external_id')->exists()) {
+        if ($settings['external_id'] !== null && AdAccount::query()->where('platform', $platform)->where('external_id', $settings['external_id'])->exists()) {
             throw ValidationException::withMessages(['data.external_id' => 'This ad account is already set up.']);
         }
 
         return [
             ...$data,
-            'meta_connection_id' => $isApi ? $data['meta_connection_id'] : null,
+            ...$settings,
             'created_by_user_id' => Filament::auth()->id(),
         ];
     }

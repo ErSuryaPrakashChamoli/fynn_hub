@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  * last days picks up Meta's late corrections. A failure, or more rows than
  * one sync reads, keeps what was stored and raises an alert.
  */
-class MetaAdsInsightsSync
+class MetaAdsInsightsSync implements SpendSync
 {
     /**
      * Meta action types counted as leads.
@@ -108,7 +108,7 @@ class MetaAdsInsightsSync
 
     public static function alertKey(AdAccount $account): string
     {
-        return 'ad_account.sync.'.$account->getKey();
+        return $account->syncAlertKey();
     }
 
     /**

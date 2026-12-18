@@ -5,6 +5,7 @@ namespace App\Services\Google;
 use App\Models\GoogleConnection;
 use App\Models\User;
 use App\Services\Monitoring\AlertManager;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -31,7 +32,7 @@ class GoogleConnections
         $scopes = array_values(array_filter(explode(' ', (string) ($tokens['scope'] ?? ''))));
 
         if (array_intersect(array_keys(GoogleConnection::Uses), $scopes) === []) {
-            throw new GoogleOAuthException('Google did not give FLI access to anything it uses (Google Ads conversions, Google Analytics, Search Console or Google Business Profile). Connect again and leave the boxes ticked on Google\'s consent screen.');
+            throw new GoogleOAuthException('Google did not give FLI access to anything it uses ('.Arr::join(array_values(GoogleConnection::Uses), ', ', ' or ').'). Connect again and leave the boxes ticked on Google\'s consent screen.');
         }
 
         $identity = $this->identity((string) ($tokens['id_token'] ?? ''));

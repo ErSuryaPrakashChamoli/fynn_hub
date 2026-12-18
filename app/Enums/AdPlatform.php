@@ -6,7 +6,8 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * Where an ad account runs. Spend from any platform can be imported from
- * its exports; Meta spend can also be read through the Marketing API.
+ * its exports; Meta and Google Ads spend can also be read through their
+ * APIs (see `AdDataSource`).
  */
 enum AdPlatform: string implements HasLabel
 {
@@ -24,6 +25,20 @@ enum AdPlatform: string implements HasLabel
             self::LinkedIn => 'LinkedIn',
             self::Microsoft => 'Microsoft Advertising',
             self::Other => 'Other',
+        };
+    }
+
+    /**
+     * The platform's name in sentences, such as "Read spend from Google Ads".
+     */
+    public function shortName(): string
+    {
+        return match ($this) {
+            self::Meta => 'Meta',
+            self::Google => 'Google Ads',
+            self::LinkedIn => 'LinkedIn',
+            self::Microsoft => 'Microsoft Advertising',
+            self::Other => 'the platform',
         };
     }
 }
