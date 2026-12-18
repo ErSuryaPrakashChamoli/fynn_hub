@@ -148,10 +148,10 @@ it('requests the employee who has waited longest and records the LMS confirmatio
         ->lmsState->assignee_name->toBe('Ben');
 });
 
-it('asks for the next employee when the LMS refuses the requested one', function () {
-    connectSimulatedLms();
+it('asks for the next employee when the LMS refuses the requested one', function (DistributionPolicyFactory $policy, DistributionStrategy $strategy) {
+    connectSimulatedLms(['unavailable' => ['E-2']]);
     hireLmsEmployees('Ana', 'Ben');
-    DistributionPolicy::factory()->fcfs()->create();
+    $policy->create();
     $lead = Lead::factory()->create();
     routeLead($lead);
     markLmsEmployeesUnavailable('E-1');
@@ -161,15 +161,19 @@ it('asks for the next employee when the LMS refuses the requested one', function
     $retry = $lead->distributionDecisions()->latest('id')->first();
 
     expect(decisionTrail($lead))->toBe([
-        [DistributionStrategy::Fcfs, DecisionOutcome::Rejected, 'E-1'],
-        [DistributionStrategy::Fcfs, DecisionOutcome::Confirmed, 'E-2'],
+        [$strategy, DecisionOutcome::Rejected, 'E-1'],
+        [$strategy, DecisionOutcome::Confirmed, 'E-2'],
     ])
+        ->and(collect($retry->candidates)->pluck('excluded', 'lms_employee_id')->all())->toBe(['E-1' => true, 'E-2' => false])
         ->and(OutboundDelivery::query()->where('event', 'lead.assign')->sole())
         ->idempotency_key->toBe('fynnhub:'.$lead->central_lead_id.':assign:'.$retry->getKey())
         ->status->toBe(DeliveryStatus::Delivered)
         ->payload->toMatchArray(['mode' => 'requested', 'lms_employee_id' => 'E-2'])
         ->and($lead->fresh()->assignment_status)->toBe(AssignmentStatus::Confirmed);
-});
+})->with([
+    'first come first served' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->fcfs(), DistributionStrategy::Fcfs],
+    'the weighted draw' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->weighted(['capacity_headroom' => 100]), DistributionStrategy::Weighted],
+]);
 
 it('lets the LMS choose once the policy\'s attempts are used up', function () {
     connectSimulatedLms();
@@ -208,26 +212,52 @@ it('flags the lead and alerts when nobody can take it', function () {
         ->and(Alert::query()->where('key', 'distribution.unassigned')->exists())->toBeTrue();
 });
 
-it('publishes the lead to the fallback pool when nobody has capacity', function () {
+it('publishes the lead to the fallback pool when nobody has capacity', function (DistributionPolicyFactory $policy, DistributionStrategy $strategy) {
     connectSimulatedLms(['unavailable' => ['E-1']]);
     hireLmsEmployees('Ana');
-    DistributionPolicy::factory()->fcfs()->fallback(DistributionStrategy::OpenPool)->create();
+    $policy->fallback(DistributionStrategy::OpenPool)->create();
     $lead = Lead::factory()->create();
     $this->freezeSecond();
 
     $delivery = sendToLms(queueForLms($lead));
 
     expect(decisionTrail($lead))->toBe([
-        [DistributionStrategy::Fcfs, DecisionOutcome::NoCandidate, null],
+        [$strategy, DecisionOutcome::NoCandidate, null],
         [DistributionStrategy::OpenPool, DecisionOutcome::Pooled, null],
     ])
+        ->and(collect($lead->distributionDecisions()->oldest('id')->first()->candidates)->pluck('has_capacity', 'lms_employee_id')->all())->toBe(['E-1' => false])
         ->and($lead->poolEntries()->sole())
         ->status->toBe(PoolEntryStatus::Open)
         ->expires_at->toEqual(now()->addMinutes(15))
         ->and($delivery->payload['assignment'])->toMatchArray(['mode' => 'pool', 'pool_expires_at' => now()->addMinutes(15)->toIso8601String()]);
+})->with([
+    'first come first served' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->fcfs(), DistributionStrategy::Fcfs],
+    'the weighted draw' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->weighted(), DistributionStrategy::Weighted],
+]);
+
+it('lets the LMS assign when every free employee scores zero, keeping the list with who had room', function () {
+    connectLms()->update(['settings' => ['assignment_api' => true]]);
+    DistributionPolicy::factory()->weighted(['lms_rating' => 100])->state(fn (array $attributes): array => ['settings' => [...$attributes['settings'], 'minimum_score' => 0]])->create();
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://lms.example.test/api/fynnhub/v1/assignment-candidates*' => Http::response(['candidates' => [
+            ['lms_employee_id' => 'E-1', 'name' => 'Ana', 'rating' => 0, 'active_leads' => 0, 'max_active_leads' => 10],
+            ['lms_employee_id' => 'E-2', 'name' => 'Ben', 'rating' => 90, 'available' => false],
+        ]]),
+        'https://lms.example.test/api/fynnhub/v1/leads' => Http::response(['accepted' => true, 'lms_record_id' => '4513'], 201),
+    ]);
+    $lead = Lead::factory()->create();
+
+    sendToLms(queueForLms($lead));
+
+    expect($lead->distributionDecisions()->oldest('id')->first())
+        ->strategy->toBe(DistributionStrategy::Weighted)
+        ->outcome->toBe(DecisionOutcome::NoCandidate)
+        ->reason->toBe('Every eligible employee scored zero (full or not ramped up).')
+        ->and(collect($lead->distributionDecisions()->oldest('id')->first()->candidates)->pluck('has_capacity', 'lms_employee_id')->all())->toBe(['E-1' => true, 'E-2' => false]);
 });
 
-it('draws an employee by performance weight and keeps every chance it computed', function () {
+it('draws an employee by performance weight and keeps every chance it computed, with the employees who had no room', function () {
     connectLms()->update(['settings' => ['assignment_api' => true]]);
     DistributionPolicy::factory()->weighted(['lms_rating' => 100])->create();
     app()->instance(RandomSource::class, new class implements RandomSource
@@ -261,7 +291,8 @@ it('draws an employee by performance weight and keeps every chance it computed',
         ->outcome->toBe(DecisionOutcome::Confirmed)
         ->requested_lms_employee_id->toBe('E-2')
         ->and((float) $decision->probability)->toBe(20.0)
-        ->and(collect($decision->candidates)->pluck('probability', 'lms_employee_id')->all())->toEqual(['E-1' => 80, 'E-2' => 20]);
+        ->and(collect($decision->candidates)->pluck('probability', 'lms_employee_id')->all())->toEqual(['E-1' => 80, 'E-2' => 20, 'E-3' => null])
+        ->and(collect($decision->candidates)->pluck('has_capacity', 'lms_employee_id')->all())->toBe(['E-1' => true, 'E-2' => true, 'E-3' => false]);
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://lms.example.test/api/fynnhub/v1/leads'
         && $request['assignment']['mode'] === 'requested'

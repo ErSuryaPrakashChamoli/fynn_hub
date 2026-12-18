@@ -47,7 +47,7 @@
                     <thead class="text-xs text-gray-500 dark:text-gray-400">
                         <tr>
                             <th class="py-2 pe-3 font-medium">Employee</th>
-                            @foreach (['Requested', 'Confirmed', 'Refused', 'Assigned to someone else', 'Waiting', 'Confirmation rate', 'Pool claims'] as $heading)
+                            @foreach (['Requested', 'Confirmed', 'Refused', 'Assigned to someone else', 'Waiting', 'Confirmation rate', 'Median time to confirm', 'Pool claims'] as $heading)
                                 <th class="py-2 pe-3 text-end font-medium">{{ $heading }}</th>
                             @endforeach
                         </tr>
@@ -60,7 +60,76 @@
                                     <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$column]) }}</td>
                                 @endforeach
                                 <td class="py-2 pe-3 text-end tabular-nums">{{ $row['confirmation_rate'] === null ? '—' : number_format($row['confirmation_rate'], 1).'%' }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ $row['median_minutes_to_confirm'] === null ? '—' : number_format($row['median_minutes_to_confirm'], 1).' min' }}</td>
                                 <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['claims']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+
+    <x-filament::section heading="Capacity when leads were routed" description="From the lists of employees the LMS gave when FynnHub routed a lead in this period: how often each was listed, how often without room (away, or at the active-lead or daily limit), the average share of active-lead capacity in use, and the last figures reported">
+        @if ($capacity['capped'])
+            <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">Only the latest {{ number_format($capacity['decisions']) }} routing decisions in this period are counted.</p>
+        @endif
+
+        @if ($capacity['rows']->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">No lists of employees in this period.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Employee</th>
+                            @foreach (['Listed', 'Without room', 'Average active-lead use', 'Active leads, last reported', 'Assigned that day, last reported', 'Last reported'] as $heading)
+                                <th class="py-2 pe-3 text-end font-medium">{{ $heading }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($capacity['rows'] as $row)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['employee'] }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['listed']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['without_room']) }} ({{ number_format($row['without_room_rate'], 1) }}%)</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ $row['average_use'] === null ? 'No limit' : number_format($row['average_use'], 1).'%' }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['active_leads']) }} of {{ $row['max_active_leads'] === null ? 'no limit' : number_format($row['max_active_leads']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['assigned_today']) }} of {{ $row['daily_limit'] === null ? 'no limit' : number_format($row['daily_limit']) }}</td>
+                                <td class="py-2 pe-3 text-end whitespace-nowrap">{{ $row['reported_at']->format('d M Y, H:i') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-filament::section>
+
+    <x-filament::section heading="Sales outcomes by employee" description="Leads received in this period, by the employee the LMS has them with now, and how far they got">
+        @if ($sales->isEmpty())
+            <p class="text-sm text-gray-500 dark:text-gray-400">No leads received in this period are with an employee in the LMS.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Employee</th>
+                            @foreach (['Leads', 'Qualified or later', 'Approved or later', 'Disbursed', 'Amount disbursed', 'Not interested / not eligible', 'Disbursal rate'] as $heading)
+                                <th class="py-2 pe-3 text-end font-medium">{{ $heading }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($sales as $row)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['employee'] }}</td>
+                                @foreach (['leads', 'qualified', 'approved', 'disbursed'] as $column)
+                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$column]) }}</td>
+                                @endforeach
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ \Illuminate\Support\Number::currency($row['disbursed_amount'], 'INR', 'en_IN') }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['lost']) }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['disbursal_rate'], 1) }}%</td>
                             </tr>
                         @endforeach
                     </tbody>

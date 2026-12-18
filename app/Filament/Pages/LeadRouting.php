@@ -18,10 +18,12 @@ use Illuminate\Support\Facades\Gate;
 use UnitEnum;
 
 /**
- * How leads were routed in a period: decisions by strategy and outcome,
- * each employee's assignments and pool claims, and how pools fared. It
- * shows the organization's own staff and how they answer, so it is for
- * members who see LMS deliveries, never client users.
+ * How leads were routed in a period: decisions by strategy and outcome;
+ * per employee the assignments and pool claims, time to confirmation,
+ * capacity when leads were routed and the sales outcomes of the leads they
+ * hold; and how pools fared. It shows the organization's own staff and how
+ * they answer, so it is for members who see LMS deliveries, never client
+ * users.
  *
  * @property-read Schema $form
  */
@@ -87,6 +89,8 @@ class LeadRouting extends Page
             'strategies' => $report->byStrategy($filters),
             'outcomes' => DecisionOutcome::cases(),
             'employees' => $report->byEmployee($filters),
+            'capacity' => $report->capacity($filters),
+            'sales' => $report->salesOutcomes($filters),
             'pools' => $report->pools($filters),
             'range' => $filters->from->format('d M Y').' – '.$filters->until->format('d M Y'),
             'provenance' => app(DataFreshness::class)->describe([DataSource::Distribution]),

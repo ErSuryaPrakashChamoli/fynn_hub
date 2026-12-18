@@ -2,6 +2,7 @@
 
 use App\Enums\DecisionOutcome;
 use App\Enums\DistributionStrategy;
+use App\Enums\LmsMilestone;
 use App\Enums\MarketingMessageStatus;
 use App\Enums\MessagePurpose;
 use App\Enums\Plan;
@@ -12,14 +13,17 @@ use App\Filament\Pages\MarketingPerformance;
 use App\Models\Campaign;
 use App\Models\DistributionDecision;
 use App\Models\Lead;
+use App\Models\LeadLmsState;
 use App\Models\LmsEmployee;
 use App\Models\MarketingMessage;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Marketing\LinkTracker;
+use App\Services\Reports\DistributionReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
@@ -44,6 +48,53 @@ it('shows lead routing for the chosen period', function () {
         ->assertDontSee('Meera Shah')
         ->fillForm(['startDate' => now()->subDays(45)->toDateString()])
         ->assertSee('Meera Shah');
+});
+
+it('shows each employee\'s time to confirm, capacity and sales outcomes on lead routing', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00', 'UTC'));
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    LmsEmployee::query()->create(['lms_employee_id' => 'E1', 'name' => 'Ravi Kumar']);
+    $lead = Lead::factory()->create(['lms_milestone' => LmsMilestone::Disbursed]);
+    LeadLmsState::query()->create(['lead_id' => $lead->id, 'assignee_lms_id' => 'E1', 'disbursed_amount' => 500000]);
+    DistributionDecision::query()->create([
+        'lead_id' => $lead->id,
+        'strategy' => DistributionStrategy::Fcfs,
+        'outcome' => DecisionOutcome::Confirmed,
+        'requested_lms_employee_id' => 'E1',
+        'candidates' => [['lms_employee_id' => 'E1', 'active_leads' => 3, 'max_active_leads' => 10, 'assigned_today' => 1, 'daily_limit' => 5], ['lms_employee_id' => 'E2', 'name' => 'Asha Rao']],
+        'decided_at' => now(),
+        'resolved_at' => now()->addMinutes(12),
+    ]);
+
+    Livewire::test(LeadRouting::class)
+        ->assertSeeInOrder([
+            'Median time to confirm', '12.0 min',
+            'Capacity when leads were routed',
+            'Asha Rao', '0 (0.0%)', 'No limit', '0 of no limit', '0 of no limit', '15 Dec 2026, 17:30',
+            'Ravi Kumar', '0 (0.0%)', '30.0%', '3 of 10', '1 of 5', '15 Dec 2026, 17:30',
+            'Sales outcomes by employee', 'Ravi Kumar', '₹5,00,000.00', '100.0%',
+        ])
+        ->assertDontSee('Only the latest');
+});
+
+it('reads capacity from the latest routing decisions only, and says so', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $decision = DistributionDecision::query()->create([
+        'lead_id' => Lead::factory()->create()->id,
+        'strategy' => DistributionStrategy::Fcfs,
+        'outcome' => DecisionOutcome::Confirmed,
+        'candidates' => [['lms_employee_id' => 'E9', 'name' => 'Oldest']],
+        'decided_at' => now()->subDays(2),
+    ]);
+    $row = [...collect($decision->getAttributes())->except('id')->all(), 'candidates' => json_encode([['lms_employee_id' => 'E1', 'name' => 'Newer']]), 'decided_at' => now()->subDay()];
+
+    foreach (array_chunk(range(1, DistributionReport::MaxCapacityLists), 500) as $chunk) {
+        DB::table('distribution_decisions')->insert(array_fill(0, count($chunk), $row));
+    }
+
+    Livewire::test(LeadRouting::class)
+        ->assertSee('Only the latest 5,000 routing decisions in this period are counted.')
+        ->assertViewHas('capacity', fn (array $capacity): bool => $capacity['decisions'] === 5000 && $capacity['rows']->pluck('employee')->all() === ['Newer']);
 });
 
 it('puts each brand side by side for the chosen month', function () {

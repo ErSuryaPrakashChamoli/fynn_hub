@@ -35,19 +35,41 @@ class WeightedStrategy implements Strategy
         }
 
         $ranking = $this->rank($lookup->candidates, $context);
+        $snapshot = $this->snapshot($lookup->candidates, $ranking['snapshot'], $context);
 
         if ($ranking['eligible'] === []) {
-            return StrategyResult::noCandidate($lookup->nobodyFree(), array_map(fn (AssignmentCandidate $candidate): array => $candidate->toArray(), $lookup->candidates));
+            return StrategyResult::noCandidate($lookup->nobodyFree(), $snapshot);
         }
 
         $draw = $this->random->fraction() * 100;
         $chosen = self::draw($ranking['eligible'], $ranking['scores'], $draw);
 
         if ($chosen === null) {
-            return StrategyResult::noCandidate('Every eligible employee scored zero (full or not ramped up).', $ranking['snapshot']);
+            return StrategyResult::noCandidate('Every eligible employee scored zero (full or not ramped up).', $snapshot);
         }
 
-        return StrategyResult::assign($chosen, $ranking['snapshot'], $ranking['scores'][$chosen->lmsEmployeeId]['probability'], 'Weighted draw '.round($draw, 2).' of 100.');
+        return StrategyResult::assign($chosen, $snapshot, $ranking['scores'][$chosen->lmsEmployeeId]['probability'], 'Weighted draw '.round($draw, 2).' of 100.');
+    }
+
+    /**
+     * Every employee the LMS listed, in its order, as first come first
+     * served keeps them: the scored ones with their factors and chance, and
+     * whether each had room and was left out, so the decision shows who
+     * was full and capacity reports see the whole list.
+     *
+     * @param  list<AssignmentCandidate>  $candidates
+     * @param  list<array<string, mixed>>  $scored
+     * @return list<array<string, mixed>>
+     */
+    private function snapshot(array $candidates, array $scored, RoutingContext $context): array
+    {
+        $scored = array_column($scored, null, 'lms_employee_id');
+
+        return array_map(fn (AssignmentCandidate $candidate): array => [
+            ...($scored[$candidate->lmsEmployeeId] ?? $candidate->toArray()),
+            'has_capacity' => $candidate->hasCapacity(),
+            'excluded' => in_array($candidate->lmsEmployeeId, $context->excludedEmployeeIds, true),
+        ], $candidates);
     }
 
     /**
