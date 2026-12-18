@@ -17,7 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Where a client is reviewed or mentioned. Switched off, never deleted,
  * so its reviews stay. A Google source can read its reviews from a
  * Business Profile location (`gbp_location`) through a connected Google
- * account.
+ * account. A Facebook or Instagram source can read comments and mentions
+ * through a connected Meta Page (`meta_page_id`).
  */
 #[Fillable(['organization_id', 'workspace_id', 'platform', 'name', 'url', 'is_active', 'created_by_user_id'])]
 class ReputationSource extends Model
@@ -34,6 +35,7 @@ class ReputationSource extends Model
             'platform' => ReputationPlatform::class,
             'is_active' => 'boolean',
             'gbp_imported_at' => 'datetime',
+            'meta_imported_at' => 'datetime',
         ];
     }
 
@@ -53,6 +55,21 @@ class ReputationSource extends Model
     public function googleConnection(): BelongsTo
     {
         return $this->belongsTo(GoogleConnection::class);
+    }
+
+    /**
+     * The Meta Page its comments and mentions are read through.
+     *
+     * @return BelongsTo<MetaPage, $this>
+     */
+    public function metaPage(): BelongsTo
+    {
+        return $this->belongsTo(MetaPage::class);
+    }
+
+    public function importsMetaComments(): bool
+    {
+        return $this->meta_page_id !== null;
     }
 
     public function importsGoogleReviews(): bool

@@ -38,7 +38,9 @@ class MetaPage extends Model
      */
     public function graphToken(): ?string
     {
-        return $this->page_access_token ?: $this->connection?->access_token;
+        // Inside the model `$this->connection` is the database connection's
+        // name, so the relation is read by name.
+        return $this->page_access_token ?: $this->getRelationValue('connection')?->access_token;
     }
 
     /**

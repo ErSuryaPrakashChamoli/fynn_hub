@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\ReputationPlatform;
 use App\Models\GoogleConnection;
+use App\Models\MetaPage;
 use App\Models\ReputationSource;
 use App\Services\Platform\WorkspaceManager;
 use App\Support\Tenancy\TenantContext;
@@ -41,6 +42,19 @@ class ReputationSourceFactory extends Factory
             'google_connection_id' => $connection ?? GoogleConnection::factory(),
             'gbp_location' => $location,
             'gbp_location_title' => 'Acme Lending, Pune',
+        ]);
+    }
+
+    /**
+     * Its comments and mentions are read through a connected Meta Page of
+     * the same client.
+     */
+    public function metaComments(MetaPage $page, ReputationPlatform $platform = ReputationPlatform::Facebook): static
+    {
+        return $this->state(fn (): array => [
+            'workspace_id' => $page->workspace_id,
+            'platform' => $platform,
+            'meta_page_id' => $page->getKey(),
         ]);
     }
 }

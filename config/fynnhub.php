@@ -579,6 +579,9 @@ return [
         'graph_version' => env('META_GRAPH_VERSION', 'v27.0'),
         'timeout' => (int) env('META_TIMEOUT', 15),
         'token_warning_days' => (int) env('META_TOKEN_WARNING_DAYS', 10),
+        // Days of posts whose comments a Facebook or Instagram review source
+        // reads every hour.
+        'comment_days' => (int) env('FLI_META_COMMENT_DAYS', 14),
         'lead_fields' => 'id,created_time,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id,field_data,is_organic,platform,custom_disclaimer_responses',
     ],
 

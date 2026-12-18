@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "MESSAGE",
+    "type": "OAuthException",
+    "code": CODE,
+    "fbtrace_id": "AbCdEfGhIjKlMnOp"
+  }
+}

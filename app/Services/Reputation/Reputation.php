@@ -3,6 +3,7 @@
 namespace App\Services\Reputation;
 
 use App\Enums\Permission;
+use App\Enums\ReplyTarget;
 use App\Enums\ReputationKind;
 use App\Enums\ReputationStatus;
 use App\Enums\Sentiment;
@@ -38,9 +39,11 @@ class Reputation
     /**
      * Record a review or mention. Returns null when the same item was
      * already recorded from this source (same ID, or the same author, day
-     * and text). `channel` is where a listening tool found a mention.
+     * and text). `channel` is where a listening tool found a mention, or
+     * what kind of post or comment a platform's item is; `reply_target`
+     * marks a comment whose reply FLI can post.
      *
-     * @param  array{kind?: ReputationKind|string|null, external_id?: ?string, author_name?: ?string, rating?: mixed, title?: ?string, body?: ?string, url?: ?string, channel?: ?string, published_at?: mixed}  $data
+     * @param  array{kind?: ReputationKind|string|null, external_id?: ?string, author_name?: ?string, rating?: mixed, title?: ?string, body?: ?string, url?: ?string, channel?: ?string, reply_target?: ?ReplyTarget, published_at?: mixed}  $data
      */
     public function record(ReputationSource $source, array $data, ?User $actor = null): ?ReputationItem
     {
@@ -96,6 +99,7 @@ class Reputation
                 'body' => $body,
                 'url' => $url,
                 'channel' => filled($data['channel'] ?? null) ? mb_substr(trim((string) $data['channel']), 0, 100) : null,
+                'reply_target' => $data['reply_target'] ?? null,
                 'competitor' => $competitor,
                 'published_at' => $publishedAt,
                 'sentiment' => $sentiment,

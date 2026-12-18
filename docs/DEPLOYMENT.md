@@ -144,12 +144,21 @@ run `optimize` (step 5) or the listener will not run.
    `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement` and
    (for ad spend) `ads_read`, approved through App Review. Posting to Pages
    and Instagram needs `pages_manage_posts` and `instagram_content_publish`
-   (M1).
+   (M1). Reading comments and mentions into the review inbox needs
+   `pages_read_user_content` (Facebook) and `instagram_manage_comments`
+   (Instagram), and posting replies to them `pages_manage_engagement`
+   (M3-17); Pages connected before these are approved must be connected
+   again so their tokens carry them.
 3. Each organisation adds its Page under **Integrations → Meta
    connections** with a long-lived Page token; then run
    `php artisan fynnhub:meta-subscribe <page id>`.
 4. Tokens are checked daily; the organisation is alerted
-   `META_TOKEN_WARNING_DAYS` days before one expires.
+   `META_TOKEN_WARNING_DAYS` days before one expires. Facebook and
+   Instagram review sources connected to a Page under **Marketing → Review
+   sources** are read every hour at 50 past (`php artisan
+   fynnhub:meta-comments` runs it by hand), for posts of the last
+   `FLI_META_COMMENT_DAYS` days (14 by default); connecting a source reads
+   it at once on the `sync` queue.
 5. WhatsApp (Cloud API): add the WhatsApp product to the same Meta app.
    Under WhatsApp → Configuration set the callback URL
    `https://<host>/api/webhooks/whatsapp` with the same verify token, and

@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\Permission;
 use App\Enums\Plan;
+use App\Enums\ReplyTarget;
 use App\Enums\ReputationPlatform;
 use App\Enums\ReputationStatus;
 use App\Enums\Sentiment;
@@ -13,13 +15,17 @@ use App\Filament\Resources\ReputationItems\ReputationItemResource;
 use App\Filament\Resources\ReputationItems\Widgets\ReputationOverview;
 use App\Filament\Resources\ReputationSources\Pages\ManageReputationSources;
 use App\Jobs\ImportGoogleReviews;
+use App\Jobs\ImportMetaComments;
+use App\Models\CustomRole;
 use App\Models\GoogleConnection;
 use App\Models\Membership;
+use App\Models\MetaPage;
 use App\Models\ReputationItem;
 use App\Models\ReputationSource;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Ai\AiReply;
+use App\Services\Meta\MetaComments;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
@@ -347,4 +353,148 @@ it('posts an approved reply to a review read from Google', function () {
     $analyst = User::factory()->role(UserRole::Analyst)->create();
     $other = ReputationItem::factory()->create(['reputation_source_id' => $this->source->id, 'external_id' => 'R9', 'status' => ReputationStatus::Approved, 'reply_draft' => 'Thanks']);
     Livewire::actingAs($analyst)->test(ViewReputationItem::class, ['record' => $other->getRouteKey()])->assertActionHidden('postToGoogle');
+});
+
+it('reads a Facebook or Instagram source\'s comments through one of the client\'s Meta Pages, chosen by members who manage integrations', function () {
+    Bus::fake([ImportMetaComments::class]);
+    Http::preventStrayRequests();
+    config(['fynnhub.meta.app_id' => '1234', 'fynnhub.meta.app_secret' => 'meta-app-secret']);
+    $admin = User::factory()->role(UserRole::Admin)->create();
+    $acme = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'page_id' => '104857600000001', 'name' => 'Acme Lending', 'instagram_account_id' => '17841400000000001', 'instagram_username' => 'acmelending']);
+    $pune = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Pune']);
+    MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Closed', 'is_active' => false, 'instagram_account_id' => '17841400000000002']);
+    MetaPage::factory()->create(['workspace_id' => Workspace::factory()->create(['name' => 'Bright Homes'])->id, 'name' => 'Bright Homes', 'instagram_account_id' => '17841400000000003']);
+    $aurangabad = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Aurangabad']);
+    $noToken = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme No Token', 'page_access_token' => null, 'instagram_account_id' => '17841400000000004']);
+    $noToken->connection->forceFill(['access_token' => ''])->save();
+    $facebook = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Facebook, 'name' => 'Acme Facebook']);
+    $instagram = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Instagram, 'name' => 'Acme Instagram']);
+    $switchedOff = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Facebook, 'name' => 'Old Page', 'is_active' => false]);
+    Http::fake(['graph.facebook.com/*' => Http::response(['data' => []])]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ManageReputationSources::class)
+        ->assertActionHidden(TestAction::make('connectMeta')->table($facebook));
+
+    $integrationsOnly = CustomRole::factory()->create(['permissions' => [Permission::ViewMarketing, Permission::ManageIntegrations]]);
+
+    Livewire::actingAs(User::factory()->customRole($integrationsOnly)->create())
+        ->test(ManageReputationSources::class)
+        ->assertActionHidden(TestAction::make('connectMeta')->table($facebook));
+
+    Livewire::actingAs($admin)
+        ->test(ManageReputationSources::class)
+        ->assertActionHidden(TestAction::make('connectMeta')->table($this->source))
+        ->assertActionHidden(TestAction::make('connectMeta')->table($switchedOff))
+        ->mountAction(TestAction::make('connectMeta')->table($instagram))
+        ->assertFormFieldExists('meta_page_id', fn ($field): bool => $field->getOptions() === [$acme->id => '@acmelending (Acme Lending)'] && $field->getLabel() === 'Instagram account');
+
+    Livewire::actingAs($admin)
+        ->test(ManageReputationSources::class)
+        ->assertActionExists(TestAction::make('connectMeta')->table($facebook), fn ($action): bool => $action->getLabel() === 'Read comments from Facebook')
+        ->mountAction(TestAction::make('connectMeta')->table($facebook))
+        ->assertMountedActionModalSee('the Page\'s posts of the last 14 days')
+        ->fillForm(['meta_page_id' => null])
+        ->callMountedAction()
+        ->assertHasFormErrors(['meta_page_id' => 'required'])
+        ->assertFormFieldExists('meta_page_id', fn ($field): bool => $field->getOptions() === [$aurangabad->id => 'Acme Aurangabad', $acme->id => 'Acme Lending', $pune->id => 'Acme Pune'] && $field->getLabel() === 'Facebook Page')
+        ->fillForm(['meta_page_id' => $acme->id])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Reading comments from Facebook')
+        ->assertSee(['Acme Lending', 'Not read yet'])
+        ->assertActionExists(TestAction::make('connectMeta')->table($facebook), fn ($action): bool => $action->getLabel() === 'Change the Meta Page')
+        ->mountAction(TestAction::make('connectMeta')->table($facebook))
+        ->assertSchemaStateSet(['meta_page_id' => $acme->id]);
+
+    expect($facebook->fresh()->meta_page_id)->toBe($acme->id);
+    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://graph.facebook.com/v27.0/104857600000001/feed?'));
+    Bus::assertDispatched(ImportMetaComments::class, fn (ImportMetaComments $job): bool => $job->sourceId === $facebook->id);
+});
+
+it('says why a Meta Page was not connected', function () {
+    Bus::fake([ImportMetaComments::class]);
+    Http::preventStrayRequests();
+    config(['fynnhub.meta.app_id' => '1234', 'fynnhub.meta.app_secret' => 'meta-app-secret']);
+    $page = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Lending']);
+    $facebook = ReputationSource::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => ReputationPlatform::Facebook, 'name' => 'Acme Facebook']);
+    Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['message' => 'Permissions error', 'type' => 'OAuthException', 'code' => 200]], 403)]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ManageReputationSources::class)
+        ->mountAction(TestAction::make('connectMeta')->table($facebook))
+        ->fillForm(['meta_page_id' => $page->id])
+        ->callMountedAction()
+        ->assertNotified(Notification::make()->title('Not saved')->body('Meta refused FLI\'s access to Acme Lending (Meta answered 403: Permissions error). Reading comments needs the Page connected with pages_read_user_content, or instagram_manage_comments for Instagram: connect it again under Integrations → Meta connections.')->danger());
+
+    expect($facebook->fresh()->importsMetaComments())->toBeFalse();
+    Bus::assertNotDispatched(ImportMetaComments::class);
+});
+
+it('reads a source\'s comments again on request and stops reading them, only for sources read from Meta', function () {
+    Bus::fake([ImportMetaComments::class]);
+    $page = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Lending', 'instagram_account_id' => '17841400000000001', 'instagram_username' => 'acmelending']);
+    $facebook = ReputationSource::factory()->metaComments($page)->create(['name' => 'Acme Facebook']);
+    $facebook->forceFill(['meta_last_error' => 'Meta could not answer now (Meta answered 503: no message).'])->save();
+    $instagram = ReputationSource::factory()->metaComments($page, ReputationPlatform::Instagram)->create(['name' => 'Acme Instagram']);
+    $instagram->forceFill(['meta_imported_at' => '2026-12-16 03:30:00'])->save();
+    $switchedOff = ReputationSource::factory()->metaComments($page)->create(['name' => 'Old Page', 'is_active' => false]);
+
+    Livewire::actingAs(User::factory()->role(UserRole::Admin)->create())
+        ->test(ManageReputationSources::class)
+        ->assertSee(['Meta could not answer now (Meta answered 503: no message).', '@acmelending', 'Last read 16 Dec 2026, 09:00'])
+        ->assertActionHidden(TestAction::make('readMeta')->table($this->source))
+        ->assertActionHidden(TestAction::make('disconnectMeta')->table($this->source))
+        ->assertActionHidden(TestAction::make('readMeta')->table($switchedOff))
+        ->assertActionVisible(TestAction::make('disconnectMeta')->table($switchedOff));
+
+    Livewire::actingAs($this->manager)
+        ->test(ManageReputationSources::class)
+        ->callAction(TestAction::make('readMeta')->table($facebook))
+        ->assertNotified('Reading comments from Facebook')
+        ->callAction(TestAction::make('disconnectMeta')->table($facebook))
+        ->assertNotified('Comments are no longer read from Meta')
+        ->assertActionHidden(TestAction::make('readMeta')->table($facebook))
+        ->assertActionHidden(TestAction::make('disconnectMeta')->table($facebook));
+
+    Bus::assertDispatched(ImportMetaComments::class, fn (ImportMetaComments $job): bool => $job->sourceId === $facebook->id);
+    expect($facebook->fresh()->importsMetaComments())->toBeFalse();
+});
+
+it('posts an approved reply under a comment read from Facebook or Instagram', function () {
+    Http::preventStrayRequests();
+    config(['fynnhub.meta.app_id' => '1234', 'fynnhub.meta.app_secret' => 'meta-app-secret']);
+    $page = MetaPage::factory()->create(['workspace_id' => $this->workspace->id, 'name' => 'Acme Lending', 'instagram_account_id' => '17841400000000001', 'instagram_username' => 'acmelending']);
+    $facebook = ReputationSource::factory()->metaComments($page)->create(['name' => 'Acme Facebook']);
+    $instagram = ReputationSource::factory()->metaComments($page, ReputationPlatform::Instagram)->create(['name' => 'Acme Instagram']);
+    $comment = fn (ReputationSource $source, ?ReplyTarget $target, ReputationStatus $status = ReputationStatus::Approved): ReputationItem => ReputationItem::factory()->create([
+        'reputation_source_id' => $source->id, 'external_id' => 'C'.fake()->unique()->numberBetween(1, 9999), 'channel' => MetaComments::ChannelComments, 'reply_target' => $target, 'status' => $status, 'reply_draft' => 'Sorry, Ravi. We will call you today.',
+    ]);
+    $item = $comment($facebook, ReplyTarget::FacebookComment);
+    Http::fake(['graph.facebook.com/*' => Http::response(['id' => 'C1_R1'])]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewReputationItem::class, ['record' => $item->getRouteKey()])
+        ->assertActionExists('postToMeta', fn ($action): bool => $action->getLabel() === 'Post reply on Facebook')
+        ->mountAction('postToMeta')
+        ->assertMountedActionModalSee(['posted under the comment as Acme Lending', 'Sorry, Ravi. We will call you today.'])
+        ->callMountedAction()
+        ->assertNotified('Reply posted on Facebook');
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request->url() === 'https://graph.facebook.com/v27.0/'.$item->external_id.'/comments');
+    expect($item->fresh())->status->toBe(ReputationStatus::Responded)->responded_by_user_id->toBe($this->manager->id);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewReputationItem::class, ['record' => $comment($instagram, ReplyTarget::InstagramComment)->getRouteKey()])
+        ->assertActionExists('postToMeta', fn ($action): bool => $action->getLabel() === 'Post reply on Instagram')
+        ->mountAction('postToMeta')
+        ->assertMountedActionModalSee('posted under the comment as @acmelending');
+
+    Livewire::actingAs($this->manager)->test(ViewReputationItem::class, ['record' => $comment($facebook, null)->getRouteKey()])->assertActionHidden('postToMeta')->assertActionVisible('responded');
+    Livewire::actingAs($this->manager)->test(ViewReputationItem::class, ['record' => $comment($facebook, ReplyTarget::FacebookComment, ReputationStatus::Drafted)->getRouteKey()])->assertActionHidden('postToMeta');
+    Livewire::actingAs(User::factory()->role(UserRole::Analyst)->create())->test(ViewReputationItem::class, ['record' => $comment($facebook, ReplyTarget::FacebookComment)->getRouteKey()])->assertActionHidden('postToMeta');
+
+    $notReadFromMeta = $comment($facebook, ReplyTarget::FacebookComment);
+    $facebook->forceFill(['meta_page_id' => null])->save();
+    Livewire::actingAs($this->manager)->test(ViewReputationItem::class, ['record' => $notReadFromMeta->getRouteKey()])->assertActionHidden('postToMeta');
 });

@@ -1,0 +1,38 @@
+{
+  "data": [
+    {
+      "id": "17850000000000003",
+      "text": "Worst app ever, my EMI was debited twice",
+      "timestamp": "2026-12-16T09:00:00+0000",
+      "username": "karan.sethi",
+      "from": {"id": "17841400000000003", "username": "karan.sethi"},
+      "hidden": false,
+      "replies": {
+        "data": [
+          {"id": "17850000000000005", "text": "Thanks for waiting, Karan. The refund is on its way.", "timestamp": "2026-12-16T11:00:00+0000", "username": "acmelending", "from": {"id": "17841400000000001", "username": "acmelending"}},
+          {"id": "17850000000000004", "text": "Sorry Karan, we have refunded the extra EMI.", "timestamp": "2026-12-16T10:00:00+0000", "username": "AcmeLending", "from": {"id": "17841400000000001", "username": "AcmeLending"}},
+          {"id": "17850000000000006", "text": "Same thing happened to me", "timestamp": "2026-12-16T09:30:00+0000", "username": "meera.j", "from": {"id": "17841400000000006", "username": "meera.j"}}
+        ]
+      }
+    },
+    {
+      "id": "17850000000000002",
+      "text": "Cheap followers here, check my profile",
+      "timestamp": "2026-12-16T08:00:00+0000",
+      "username": "spam.account",
+      "from": {"id": "17841400000000002", "username": "spam.account"},
+      "hidden": true
+    },
+    {
+      "id": "17850000000000001",
+      "text": "Love the new offer!",
+      "timestamp": "2026-12-16T07:00:00+0000",
+      "username": "anita.rao",
+      "from": {"id": "17841400000000004", "username": "anita.rao"},
+      "hidden": false
+    }
+  ],
+  "paging": {
+    "cursors": {"before": "QVFIUcommentsBefore", "after": "QVFIUcommentsAfter"}
+  }
+}

@@ -6,6 +6,11 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ## Unreleased — commercial release (`fli/commercial-release`)
 
+### 2026-12-18 — Milestone M3, added tasks
+
+- Facebook and Instagram comments and mentions (M3-17, P5-06): a Facebook or Instagram review source can be read through one of the client's connected Meta Pages (chosen by members who manage integrations; for Instagram, a Page with a linked professional account). Every hour FLI reads the comments on the client's posts of the last 14 days (`FLI_META_COMMENT_DAYS`), posts by others on or tagging the Facebook Page, and Instagram posts tagging the account, into Reviews and mentions as mentions; an edited comment updates its text, and a reply the Page or account posted under a comment marks it answered. An approved reply can be posted under the comment from FLI ("Post reply on Facebook" or "Post reply on Instagram"), once; when Meta does not answer, the reply stays approved with a warning to look on the platform first. Refusals are shown on the source and raised as alerts. Contract-tested against Meta's documented request shapes only: live use needs Meta's approval of the comment permissions (O-06). Facebook recommendations (removed by Meta), Instagram @mentions (webhook only) and replies to tagged posts are not available.
+- Fixed: a Meta Page listed by Meta without a Page token of its own made lead fetching, form sync, publishing and account checks fail with an error instead of using the connection's token (M3-17).
+
 ### 2026-12-17 — Milestone M3, marketing features
 
 - Daily keyword positions (M3-05, P7-01): a member who can change an SEO project turns "Daily positions" on with the place (as the provider names it) and the language of the searches. Each active keyword is then looked up on Google once a day by the rank-check provider, and the site's and its competitors' positions from the same results are kept next to imported ones. DataForSEO's SERP API is built in and stays off until the owner opens an account (O-11); `fynnhub:seo-rankings` runs hourly; `FLI_RANK_DAILY_KEYWORDS` caps each organisation's checks a day. Refusals keep their reason on the project or the keyword and raise an alert. Imports keep working.

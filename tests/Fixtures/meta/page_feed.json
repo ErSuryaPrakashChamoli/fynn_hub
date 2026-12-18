@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "id": "104857600000001_200000000000003",
+      "from": {
+        "name": "Acme Lending",
+        "id": "104857600000001"
+      },
+      "message": "Two-wheeler loans approved in 24 hours this Diwali.",
+      "created_time": "2026-12-16T05:30:00+0000",
+      "permalink_url": "https://www.facebook.com/104857600000001/posts/200000000000003",
+      "is_published": true
+    },
+    {
+      "id": "104857600000001_200000000000002",
+      "message": "Still waiting for my loan papers after two weeks, very disappointed.",
+      "created_time": "2026-12-15T10:00:00+0000",
+      "permalink_url": "https://www.facebook.com/permalink.php?story_fbid=200000000000002&id=104857600000001",
+      "is_published": true,
+      "from": {
+        "name": "Rohan Mehta",
+        "id": "300000000000001"
+      }
+    },
+    {
+      "id": "104857600000001_200000000000001",
+      "from": {
+        "name": "Acme Lending",
+        "id": "104857600000001"
+      },
+      "message": "New year offer (draft)",
+      "created_time": "2026-12-14T05:30:00+0000",
+      "permalink_url": "https://www.facebook.com/104857600000001/posts/200000000000001",
+      "is_published": false
+    }
+  ],
+  "paging": {
+    "cursors": {
+      "before": "QVFIUmZAfeedBefore",
+      "after": "QVFIUmZAfeedAfter"
+    }
+  }
+}

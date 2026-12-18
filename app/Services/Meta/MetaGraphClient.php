@@ -11,12 +11,14 @@ use Illuminate\Support\Str;
 
 /**
  * The Meta Graph API calls FynnHub needs for Lead Ads, publishing,
- * insights and WhatsApp. Every call with a user, system-user or Page token
- * also sends `appsecret_proof`.
+ * insights, comments and WhatsApp. Every call with a user, system-user or
+ * Page token also sends `appsecret_proof`.
  *
  * Real use requires a Meta app with the leads_retrieval,
  * pages_manage_metadata, pages_show_list, pages_read_engagement and
- * ads_read permissions approved (see docs/DEPLOYMENT.md, Meta section).
+ * ads_read permissions approved, and for comments pages_read_user_content,
+ * pages_manage_engagement and instagram_manage_comments (see
+ * docs/DEPLOYMENT.md, Meta section).
  */
 class MetaGraphClient
 {
@@ -219,6 +221,90 @@ class MetaGraphClient
         return $this->request('GET', $id.'/insights', ['metric' => $metrics], $token, $operation);
     }
 
+    /**
+     * Posts on a Page's feed from `$since` (a Unix time): the Page's own,
+     * visitors' and public posts tagging it, one page of at most 25; pass
+     * the previous page's `after` cursor for more. Needs
+     * pages_read_engagement and pages_read_user_content.
+     */
+    public function pageFeed(string $pageId, int $since, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $pageId.'/feed', $this->withCursor([
+            'fields' => 'id,from,message,created_time,permalink_url,is_published',
+            'since' => $since,
+            'limit' => 25,
+        ], $after), $token, 'page_feed');
+    }
+
+    /**
+     * Comments on a Facebook post, replies included, oldest first, one page
+     * of at most 100.
+     */
+    public function postComments(string $postId, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $postId.'/comments', $this->withCursor([
+            'fields' => 'id,from,message,created_time,permalink_url,parent',
+            'filter' => 'stream',
+            'limit' => 100,
+        ], $after), $token, 'post_comments');
+    }
+
+    /**
+     * Answers a Facebook comment as the Page (needs pages_manage_engagement).
+     */
+    public function replyToComment(string $commentId, string $message, string $token): RemoteResponse
+    {
+        return $this->request('POST', $commentId.'/comments', ['message' => $message], $token, 'comment_reply');
+    }
+
+    /**
+     * Media of an Instagram professional account from `$since` (a Unix
+     * time), one page of at most 25.
+     */
+    public function instagramMedia(string $instagramAccountId, int $since, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $instagramAccountId.'/media', $this->withCursor([
+            'fields' => 'id,timestamp,permalink,comments_count',
+            'since' => $since,
+            'limit' => 25,
+        ], $after), $token, 'instagram_media');
+    }
+
+    /**
+     * Top-level comments on Instagram media with their replies, newest
+     * first, at most 50 a page (needs instagram_manage_comments).
+     */
+    public function instagramComments(string $mediaId, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $mediaId.'/comments', $this->withCursor([
+            'fields' => 'id,text,timestamp,username,from,hidden,replies{id,text,timestamp,username,from}',
+            'limit' => 50,
+        ], $after), $token, 'instagram_comments');
+    }
+
+    /**
+     * Media in which other Instagram users tagged the account, posted after
+     * `$postedAfter` (ISO 8601). Meta filters each page after choosing it,
+     * so a page can be short or empty while more follow.
+     */
+    public function instagramTags(string $instagramAccountId, string $postedAfter, string $token, ?string $after = null): RemoteResponse
+    {
+        return $this->request('GET', $instagramAccountId.'/tags', $this->withCursor([
+            'fields' => 'id,caption,timestamp,permalink,username',
+            'posted_after' => $postedAfter,
+            'limit' => 25,
+        ], $after), $token, 'instagram_tags');
+    }
+
+    /**
+     * Answers a top-level Instagram comment as the account (needs
+     * instagram_manage_comments).
+     */
+    public function replyToInstagramComment(string $commentId, string $message, string $token): RemoteResponse
+    {
+        return $this->request('POST', $commentId.'/replies', ['message' => $message], $token, 'instagram_comment_reply');
+    }
+
     public static function appSecretProof(string $token): string
     {
         return hash_hmac('sha256', $token, (string) config('fynnhub.meta.app_secret'));
@@ -269,6 +355,15 @@ class MetaGraphClient
         $this->logger->record(Integration::Meta, $operation, $method, $url.'?'.http_build_query($query), $result->status, $result->durationMs, $result->successful(), $result->error);
 
         return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array<string, mixed>
+     */
+    private function withCursor(array $query, ?string $after): array
+    {
+        return $after === null ? $query : $query + ['after' => $after];
     }
 
     private function elapsed(int $started): int

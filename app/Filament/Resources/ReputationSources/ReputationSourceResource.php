@@ -11,11 +11,13 @@ use App\Filament\Resources\ReputationItems\ReputationItemResource;
 use App\Filament\Resources\ReputationSources\Pages\ManageReputationSources;
 use App\Filament\Support\DomainRules;
 use App\Jobs\ImportGoogleReviews;
+use App\Jobs\ImportMetaComments;
 use App\Models\GoogleConnection;
 use App\Models\ReputationSource;
 use App\Models\User;
 use App\Services\Google\GoogleBusinessProfile;
 use App\Services\Google\GoogleBusinessReviews;
+use App\Services\Meta\MetaComments;
 use App\Services\Platform\Entitlements;
 use App\Services\Reputation\ReputationImporter;
 use App\Support\Tenancy\TenantContext;
@@ -47,7 +49,9 @@ use UnitEnum;
  * Where each client is reviewed or mentioned. Reviews come in by hand or
  * from the platform's export; a Google Business Profile source can also
  * read its location's reviews from Google every hour, through a connected
- * Google account. A listening source takes a listening tool's export, and
+ * Google account, and a Facebook or Instagram source its comments and
+ * mentions through one of the client's connected Meta Pages. A listening
+ * source takes a listening tool's export, and
  * the mentions the listening provider finds once one is chosen.
  */
 class ReputationSourceResource extends Resource
@@ -108,7 +112,7 @@ class ReputationSourceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('workspace')->withCount('items')->withAvg('items', 'rating'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['workspace', 'metaPage'])->withCount('items')->withAvg('items', 'rating'))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')->searchable()->description(fn (ReputationSource $record): string => $record->platform->getLabel())
@@ -123,6 +127,21 @@ class ReputationSourceResource extends Resource
                         ! $record->importsGoogleReviews() => null,
                         filled($record->gbp_last_error) => $record->gbp_last_error,
                         $record->gbp_imported_at !== null => 'Last read '.$record->gbp_imported_at->timezone(TenantContext::timezone())->format('d M Y, H:i'),
+                        default => 'Not read yet',
+                    })
+                    ->placeholder('—')
+                    ->wrap(),
+                TextColumn::make('metaPage.name')
+                    ->label('Read from Meta')
+                    ->state(fn (ReputationSource $record): ?string => match (true) {
+                        ! $record->importsMetaComments() => null,
+                        $record->platform === ReputationPlatform::Instagram && filled($record->metaPage?->instagram_username) => '@'.$record->metaPage->instagram_username,
+                        default => $record->metaPage?->name,
+                    })
+                    ->description(fn (ReputationSource $record): ?string => match (true) {
+                        ! $record->importsMetaComments() => null,
+                        filled($record->meta_last_error) => $record->meta_last_error,
+                        $record->meta_imported_at !== null => 'Last read '.$record->meta_imported_at->timezone(TenantContext::timezone())->format('d M Y, H:i'),
                         default => 'Not read yet',
                     })
                     ->placeholder('—')
@@ -147,6 +166,11 @@ class ReputationSourceResource extends Resource
                     self::readGoogleAction(),
                     self::disconnectGoogleAction(),
                 ])->label('Google')->icon(Heroicon::OutlinedGlobeAlt)->button()->color('gray'),
+                ActionGroup::make([
+                    self::connectMetaAction(),
+                    self::readMetaAction(),
+                    self::disconnectMetaAction(),
+                ])->label('Meta')->icon(Heroicon::OutlinedChatBubbleOvalLeftEllipsis)->button()->color('gray'),
             ])
             ->emptyStateHeading('No review sources yet')
             ->emptyStateDescription('Add where each client is reviewed or mentioned, then import the platform\'s export or add reviews by hand.');
@@ -259,6 +283,70 @@ class ReputationSourceResource extends Resource
                 app(GoogleBusinessReviews::class)->disconnect($record);
 
                 Notification::make()->title('Reviews are no longer read from Google')->success()->send();
+            });
+    }
+
+    /**
+     * Reads a Facebook or Instagram source's comments and mentions through
+     * one of the client's connected Meta Pages from now on. Choosing the
+     * Page needs permission to manage integrations, as the Page's access is
+     * used.
+     */
+    public static function connectMetaAction(): Action
+    {
+        return Action::make('connectMeta')
+            ->label(fn (ReputationSource $record): string => $record->importsMetaComments() ? 'Change the Meta Page' : 'Read comments from '.$record->platform->getLabel())
+            ->icon(Heroicon::OutlinedLink)
+            ->authorize(fn (ReputationSource $record): bool => Gate::allows('update', $record) && Gate::allows(Permission::ManageIntegrations->value))
+            ->visible(fn (ReputationSource $record): bool => MetaComments::reads($record->platform) && $record->is_active)
+            ->modalDescription(fn (ReputationSource $record): string => $record->platform === ReputationPlatform::Instagram
+                ? 'FLI reads, every hour, the comments on the account\'s posts of the last '.config('fynnhub.meta.comment_days').' days and posts in which others tagged it, as the Page the account is linked to. A reply the account posts counts as the response; an approved reply can be posted from FLI.'
+                : 'FLI reads, every hour, the comments on the Page\'s posts of the last '.config('fynnhub.meta.comment_days').' days and posts by others on or tagging the Page. A reply the Page posts counts as the response; an approved reply can be posted from FLI.')
+            ->fillForm(fn (ReputationSource $record): array => ['meta_page_id' => $record->meta_page_id])
+            ->schema([
+                Select::make('meta_page_id')
+                    ->label(fn (ReputationSource $record): string => $record->platform === ReputationPlatform::Instagram ? 'Instagram account' : 'Facebook Page')
+                    ->options(fn (ReputationSource $record): array => MetaComments::pageOptions($record))
+                    ->helperText('Pages of this client connected under Integrations → Meta connections.')
+                    ->required(),
+            ])
+            ->action(function (ReputationSource $record, array $data): void {
+                DomainRules::attempt(fn (): ReputationSource => app(MetaComments::class)->connect(
+                    $record,
+                    filled($data['meta_page_id'] ?? null) ? (int) $data['meta_page_id'] : null,
+                ));
+
+                Notification::make()->title('Reading comments from '.$record->platform->getLabel())->body('Recent comments are being read; then every hour.')->success()->send();
+            });
+    }
+
+    public static function readMetaAction(): Action
+    {
+        return Action::make('readMeta')
+            ->label('Read comments now')
+            ->icon(Heroicon::OutlinedArrowDownTray)
+            ->authorize('update')
+            ->visible(fn (ReputationSource $record): bool => $record->importsMetaComments() && $record->is_active)
+            ->action(function (ReputationSource $record): void {
+                ImportMetaComments::dispatch($record->getKey());
+
+                Notification::make()->title('Reading comments from '.$record->platform->getLabel())->body('New comments appear in a few minutes.')->success()->send();
+            });
+    }
+
+    public static function disconnectMetaAction(): Action
+    {
+        return Action::make('disconnectMeta')
+            ->label('Stop reading from Meta')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->authorize('update')
+            ->visible(fn (ReputationSource $record): bool => $record->importsMetaComments())
+            ->requiresConfirmation()
+            ->modalDescription('FLI stops reading the Page. Comments already read stay.')
+            ->action(function (ReputationSource $record): void {
+                app(MetaComments::class)->disconnect($record);
+
+                Notification::make()->title('Comments are no longer read from Meta')->success()->send();
             });
     }
 

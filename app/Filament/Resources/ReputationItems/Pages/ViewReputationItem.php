@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ReputationItems\Pages;
 
 use App\Enums\Permission;
+use App\Enums\ReplyTarget;
 use App\Enums\ReputationStatus;
 use App\Enums\Sentiment;
 use App\Filament\Resources\ReputationItems\ReputationItemResource;
@@ -11,6 +12,7 @@ use App\Models\ReputationItem;
 use App\Models\User;
 use App\Services\Ai\AiAssistant;
 use App\Services\Google\GoogleBusinessReviews;
+use App\Services\Meta\MetaComments;
 use App\Services\Reputation\Reputation;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -79,6 +81,15 @@ class ViewReputationItem extends ViewRecord
                 ->modalDescription(fn (): string => "The approved reply is posted on Google as {$this->record->source->googleConnection?->label()}. Google may check it before showing it.\n\n".$this->record->reply_draft)
                 ->modalSubmitActionLabel('Post')
                 ->action(fn () => $this->run(fn (Reputation $reputation, User $user) => app(GoogleBusinessReviews::class)->reply($this->record, $user), 'Reply posted on Google')),
+            Action::make('postToMeta')
+                ->label(fn (): string => 'Post reply on '.($this->record->reply_target?->platformName() ?? 'Meta'))
+                ->icon(Heroicon::OutlinedPaperAirplane)
+                ->color('success')
+                ->visible(fn (): bool => $this->record->status === ReputationStatus::Approved && $this->canManage() && $this->record->reply_target !== null && $this->record->source->importsMetaComments())
+                ->requiresConfirmation()
+                ->modalDescription(fn (): string => 'The approved reply is posted under the comment as '.($this->record->reply_target === ReplyTarget::InstagramComment && filled($this->record->source->metaPage?->instagram_username) ? '@'.$this->record->source->metaPage->instagram_username : $this->record->source->metaPage?->name).". It appears at once.\n\n".$this->record->reply_draft)
+                ->modalSubmitActionLabel('Post')
+                ->action(fn () => $this->run(fn (Reputation $reputation, User $user) => app(MetaComments::class)->reply($this->record, $user), 'Reply posted on '.$this->record->reply_target?->platformName())),
             Action::make('responded')
                 ->label('Record as posted')
                 ->icon(Heroicon::OutlinedPaperAirplane)
