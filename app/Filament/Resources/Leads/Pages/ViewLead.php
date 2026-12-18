@@ -20,6 +20,7 @@ use App\Services\Distribution\DistributionEngine;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Leads\SalesOutcomeRecorder;
 use App\Services\Privacy\PersonalDataRequests;
+use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DateTimePicker;
@@ -160,7 +161,8 @@ class ViewLead extends ViewRecord
                     ->placeholder('No change')
                     ->live(),
                 TextInput::make('amount')
-                    ->label(fn (Get $get): string => $get('milestone') === LmsMilestone::Disbursed->value ? 'Disbursed amount (₹)' : 'Approved amount (₹)')
+                    ->label(fn (Get $get): string => $get('milestone') === LmsMilestone::Disbursed->value ? 'Disbursed amount' : 'Approved amount')
+                    ->prefix(TenantContext::currency())
                     ->numeric()
                     ->minValue(0)
                     ->maxValue(99_999_999_999)

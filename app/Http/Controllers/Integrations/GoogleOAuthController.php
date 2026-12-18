@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Google\GoogleConnections;
 use App\Services\Google\GoogleOAuth;
 use App\Services\Google\GoogleOAuthException;
+use App\Services\Platform\OrganizationSecurity;
 use App\Support\Tenancy\TenantContext;
 use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +30,8 @@ class GoogleOAuthController extends Controller
      */
     private const int StateLifetimeMinutes = 15;
 
+    public function __construct(private OrganizationSecurity $security) {}
+
     public function connect(Request $request, Organization $organization, GoogleOAuth $oauth): RedirectResponse
     {
         $user = $request->user();
@@ -38,6 +41,10 @@ class GoogleOAuthController extends Controller
         }
 
         abort_unless($this->mayConnect($user, $organization), 403);
+
+        if (($refusal = $this->security->enforce($user, $organization)) !== null) {
+            return $refusal;
+        }
 
         if (! $oauth->isConfigured()) {
             Notification::make()->title('Google sign-in is not set up')->body('FLI\'s Google OAuth client is not configured on this server (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET).')->danger()->send();
@@ -73,6 +80,10 @@ class GoogleOAuthController extends Controller
         $organization = Organization::query()->find($pending['organization_id'] ?? null);
 
         abort_unless($organization instanceof Organization && $this->mayConnect($user, $organization), 403);
+
+        if (($refusal = $this->security->enforce($user, $organization)) !== null) {
+            return $refusal;
+        }
 
         TenantContext::run($organization, function () use ($request, $connections, $pending, $user): void {
             $error = $request->query('error');

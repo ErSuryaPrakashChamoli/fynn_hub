@@ -48,6 +48,15 @@ final class TenantContext
         return self::organization()?->timezone ?? (string) config('app.timezone');
     }
 
+    /**
+     * The currency the current organization's leads and loans are in; the
+     * platform's default outside an organization.
+     */
+    public static function currency(): string
+    {
+        return self::organization()?->currency() ?? (string) config('fynnhub.default_currency');
+    }
+
     public static function has(): bool
     {
         return self::id() !== null;

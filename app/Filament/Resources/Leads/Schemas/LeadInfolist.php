@@ -8,6 +8,7 @@ use App\Enums\ConsentStatus;
 use App\Models\Lead;
 use App\Services\Consent\ConsentLedger;
 use App\Services\Distribution\EligibilityPolicy;
+use App\Support\Tenancy\TenantContext;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -20,6 +21,8 @@ class LeadInfolist
 {
     public static function configure(Schema $schema): Schema
     {
+        $currency = TenantContext::currency();
+
         return $schema
             ->columns(3)
             ->components([
@@ -34,7 +37,7 @@ class LeadInfolist
                             ->label('Loan product')
                             ->state(fn (Lead $record): ?string => $record->product?->name ?? $record->product_name)
                             ->placeholder('Not specified'),
-                        TextEntry::make('requested_amount')->label('Requested amount')->money('INR')->placeholder('-'),
+                        TextEntry::make('requested_amount')->label('Requested amount')->money($currency)->placeholder('-'),
                         TextEntry::make('submissions_count')->label('Submissions'),
                         TextEntry::make('last_submission_at')->label('Last submission')->dateTime()->placeholder('-'),
                     ])
@@ -103,7 +106,7 @@ class LeadInfolist
                         TextEntry::make('state')->placeholder('-'),
                         TextEntry::make('pincode')->placeholder('-'),
                         TextEntry::make('employment_type')->label('Employment')->placeholder('-'),
-                        TextEntry::make('monthly_income')->money('INR')->placeholder('-'),
+                        TextEntry::make('monthly_income')->money($currency)->placeholder('-'),
                         TextEntry::make('company_name')->placeholder('-'),
                         TextEntry::make('business_name')->placeholder('-'),
                     ])
@@ -136,9 +139,9 @@ class LeadInfolist
                         TextEntry::make('lmsState.team_leader_name')->label('Team leader')->placeholder('-'),
                         TextEntry::make('lmsState.caller_name')->label('Caller / ARO')->placeholder('-'),
                         TextEntry::make('lmsState.lender')->label('Lender')->placeholder('-'),
-                        TextEntry::make('lmsState.approved_amount')->label('Approved amount')->money('INR')->placeholder('-'),
+                        TextEntry::make('lmsState.approved_amount')->label('Approved amount')->money($currency)->placeholder('-'),
                         TextEntry::make('lmsState.approved_at')->label('Approved')->dateTime()->placeholder('-'),
-                        TextEntry::make('lmsState.disbursed_amount')->label('Disbursed amount')->money('INR')->placeholder('-'),
+                        TextEntry::make('lmsState.disbursed_amount')->label('Disbursed amount')->money($currency)->placeholder('-'),
                         TextEntry::make('lmsState.disbursed_at')->label('Disbursed')->dateTime()->placeholder('-'),
                         TextEntry::make('lmsState.last_event_type')->label('Last LMS event')->placeholder('-'),
                         TextEntry::make('lms_synced_at')->label('Last synchronised')->since()->placeholder('Never'),

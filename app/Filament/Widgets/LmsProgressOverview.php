@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Enums\Permission;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
+use App\Support\Tenancy\TenantContext;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -61,7 +62,7 @@ class LmsProgressOverview extends StatsOverviewWidget
                 ->description($share($totals['approved']))
                 ->color('success'),
             Stat::make('Disbursed', number_format($totals['disbursed']))
-                ->description(Number::currency($this->report()->disbursedAmount($filters), 'INR', 'en_IN'))
+                ->description(Number::currency($this->report()->disbursedAmount($filters), TenantContext::currency(), 'en_IN'))
                 ->color('success'),
         ];
     }

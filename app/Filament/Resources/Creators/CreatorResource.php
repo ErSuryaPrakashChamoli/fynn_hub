@@ -15,7 +15,6 @@ use App\Models\Creator;
 use App\Services\Creators\CreatorProfiles;
 use App\Services\Finance\BillingProfile;
 use App\Services\Platform\Entitlements;
-use App\Support\Tenancy\TenantContext;
 use BackedEnum;
 use Closure;
 use Filament\Actions\EditAction;
@@ -64,9 +63,7 @@ class CreatorResource extends Resource
 
     public static function currency(): string
     {
-        $organization = TenantContext::organization();
-
-        return $organization === null ? 'INR' : BillingProfile::for($organization)->currency;
+        return BillingProfile::currentCurrency();
     }
 
     public static function form(Schema $schema): Schema

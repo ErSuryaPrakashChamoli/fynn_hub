@@ -14,6 +14,7 @@ use App\Models\OutboundDelivery;
 use App\Services\Consent\ConsentLedger;
 use App\Services\Monitoring\AlertManager;
 use App\Support\PhoneNumber;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\Container;
 
@@ -110,7 +111,7 @@ class ConversionForwarder
                 leadReceivedAt: CarbonImmutable::parse($lead->received_at ?? $lead->created_at),
                 leadKey: (string) $lead->central_lead_id,
                 value: $destination->send_values ? $this->value($lead, $stage) : null,
-                currency: (string) config('fynnhub.lms.amount_currency', 'INR'),
+                currency: TenantContext::currency(),
                 email: is_string($contact->email) && $contact->email !== '' ? $contact->email : null,
                 mobile: PhoneNumber::normalise($contact->mobile),
                 clickIds: $lead->clickIds(),

@@ -19,7 +19,7 @@
                     <div class="mt-1 text-2xl font-semibold tabular-nums">{{ number_format($totals[$column]) }}</div>
                     <div class="text-xs text-gray-500 dark:text-gray-400">
                         @if ($column === 'disbursed')
-                            {{ \Illuminate\Support\Number::currency($disbursedAmount, 'INR', 'en_IN') }}
+                            {{ \Illuminate\Support\Number::currency($disbursedAmount, \App\Support\Tenancy\TenantContext::currency(), 'en_IN') }}
                         @elseif ($column !== 'received')
                             {{ $percent($totals[$column]) }} of received
                         @else

@@ -7,6 +7,7 @@ use App\Enums\OperatingMode;
 use App\Enums\OrganizationStatus;
 use App\Enums\Plan;
 use App\Enums\SuspensionReason;
+use App\Services\Distribution\PolicyResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\OrganizationFactory;
@@ -68,6 +69,48 @@ class Organization extends Model implements HasCurrentTenantLabel
         $date = CarbonImmutable::instance($moment)->setTimezone($this->timezone ?? config('app.timezone'))->toDateString();
 
         return in_array($date, array_map(strval(...), (array) ($this->settings['holidays'] ?? [])), true);
+    }
+
+    /**
+     * The organization's working week (`settings.working_hours`): days from
+     * 1 (Monday) to 7 (Sunday) and the hours worked on them, in its
+     * timezone. Hours ending before they start run past midnight. Null
+     * until all of it is set.
+     *
+     * @return array{days: list<int>, from: string, to: string}|null
+     */
+    public function workingHours(): ?array
+    {
+        $hours = (array) ($this->settings['working_hours'] ?? []);
+        $days = array_values(array_intersect([1, 2, 3, 4, 5, 6, 7], array_map(intval(...), (array) ($hours['days'] ?? []))));
+        $from = PolicyResolver::minutes($hours['from'] ?? null);
+        $to = PolicyResolver::minutes($hours['to'] ?? null);
+
+        return $days === [] || $from === null || $to === null || $from === $to ? null : ['days' => $days, 'from' => $hours['from'], 'to' => $hours['to']];
+    }
+
+    /**
+     * Whether the organization works on the local date: one of its working
+     * days (or of `$unlessSet` while it has set none) and not a holiday.
+     *
+     * @param  list<int>  $unlessSet
+     */
+    public function isWorkingDay(CarbonInterface $moment, array $unlessSet = [1, 2, 3, 4, 5, 6, 7]): bool
+    {
+        $local = CarbonImmutable::instance($moment)->setTimezone($this->timezone ?? config('app.timezone'));
+
+        return in_array($local->dayOfWeekIso, $this->workingHours()['days'] ?? $unlessSet, true) && ! $this->isHoliday($local);
+    }
+
+    /**
+     * The currency of the organization's leads and loans
+     * (`settings.currency`), and of its billing until that has its own.
+     */
+    public function currency(): string
+    {
+        $currency = $this->settings['currency'] ?? null;
+
+        return is_string($currency) && preg_match('/^[A-Z]{3}$/', $currency) === 1 ? $currency : (string) config('fynnhub.default_currency');
     }
 
     /**

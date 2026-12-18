@@ -12,6 +12,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Reports\CustomReportBuilder;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportTables;
+use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -44,6 +45,8 @@ class ViewCustomReport extends ViewRecord
      */
     private ?array $result = null;
 
+    private ?string $currency = null;
+
     public function reportFilters(): ReportFilters
     {
         return $this->record->reportFilters($this->startDate, $this->endDate);
@@ -67,14 +70,14 @@ class ViewCustomReport extends ViewRecord
     }
 
     /**
-     * A metric as shown on screen: amounts in the LMS currency, rates as
-     * percentages, nothing as a dash.
+     * A metric as shown on screen: amounts in the organization's currency,
+     * rates as percentages, nothing as a dash.
      */
     public function display(ReportMetric $metric, int|float|null $value): string
     {
         return match (true) {
             $value === null => '—',
-            $metric->isAmount() => config('fynnhub.lms.amount_currency').' '.number_format((float) $value, 2),
+            $metric->isAmount() => ($this->currency ??= TenantContext::currency()).' '.number_format((float) $value, 2),
             $metric === ReportMetric::AverageQualityScore => number_format((float) $value, 1),
             $metric->isRate() => number_format((float) $value, 1).'%',
             default => number_format((float) $value),

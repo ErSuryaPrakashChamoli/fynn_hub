@@ -9,16 +9,18 @@ use Carbon\CarbonImmutable;
 
 /**
  * Outside working hours: publishes the lead to the odd-hour pool until the
- * next `release_at` time (default 09:30) in the organization's timezone
- * that is not one of its holidays, when unclaimed leads go to the fallback
- * strategy.
+ * next `release_at` time (else when its working hours start, else 09:30) in
+ * the organization's timezone on one of its working days, when unclaimed
+ * leads go to the fallback strategy.
  */
 class OddHourPoolStrategy implements Strategy
 {
     public function decide(RoutingContext $context): StrategyResult
     {
-        $timezone = TenantContext::organization()?->timezone ?? config('app.timezone');
-        [$hour, $minute] = array_map(intval(...), explode(':', (string) $context->setting('release_at', '09:30')) + [0, 0]);
+        $organization = TenantContext::organization();
+        $timezone = $organization?->timezone ?? config('app.timezone');
+        $releaseAt = $context->setting('release_at') ?? $organization?->workingHours()['from'] ?? '09:30';
+        [$hour, $minute] = array_map(intval(...), explode(':', (string) $releaseAt) + [0, 0]);
 
         $now = CarbonImmutable::now($timezone);
         $release = $now->setTime($hour, $minute);
@@ -27,7 +29,7 @@ class OddHourPoolStrategy implements Strategy
             $release = $release->addDay();
         }
 
-        for ($day = 0; $day < 31 && TenantContext::organization()?->isHoliday($release) === true; $day++) {
+        for ($day = 0; $day < 31 && $organization?->isWorkingDay($release) === false; $day++) {
             $release = $release->addDay();
         }
 

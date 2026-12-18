@@ -6,12 +6,13 @@ use App\Enums\TaxMode;
 use App\Models\Organization;
 use App\Support\Finance\Gstin;
 use App\Support\Finance\GstStates;
+use App\Support\Tenancy\TenantContext;
 
 /**
  * The organization's billing details, kept in `settings.billing`: who
  * invoices (legal name, address, tax ID, state), how invoices are taxed
  * and numbered, how credit notes are numbered (their own series, "CN"
- * unless set), payment terms and payment instructions, and whether clients
+ * unless set), the currency (the organization's unless set), payment terms and payment instructions, and whether clients
  * are reminded of overdue invoices.
  */
 final readonly class BillingProfile
@@ -51,9 +52,17 @@ final readonly class BillingProfile
             creditNotePrefix: self::prefix($billing['credit_note_prefix'] ?? null) ?: 'CN',
             paymentTermsDays: is_numeric($billing['payment_terms_days'] ?? null) ? max(0, min(365, (int) $billing['payment_terms_days'])) : 15,
             paymentInstructions: $text('payment_instructions', 2000),
-            currency: preg_match('/^[A-Z]{3}$/', (string) ($billing['currency'] ?? '')) === 1 ? (string) $billing['currency'] : 'INR',
+            currency: preg_match('/^[A-Z]{3}$/', (string) ($billing['currency'] ?? '')) === 1 ? (string) $billing['currency'] : ($organization?->currency() ?? (string) config('fynnhub.default_currency')),
             sendsOverdueReminders: (bool) ($billing['overdue_reminders'] ?? false),
         );
+    }
+
+    /**
+     * The currency the current organization charges its clients in.
+     */
+    public static function currentCurrency(): string
+    {
+        return self::for(TenantContext::organization())->currency;
     }
 
     /**

@@ -87,6 +87,54 @@ it('applies a policy all day or never on the organization\'s holidays, as config
     'does not apply' => ['exclude', false],
 ]);
 
+it('follows the organization\'s working hours, holidays being outside them', function (string $localTime, bool $worked) {
+    $this->organization->update(['timezone' => 'Asia/Kolkata', 'settings' => ['holidays' => ['2026-12-25'], 'working_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'from' => '09:30', 'to' => '18:30']]]);
+    $at = CarbonImmutable::parse($localTime, 'Asia/Kolkata')->utc();
+
+    expect(app(PolicyResolver::class)->inSchedule(['hours' => 'during'], $at))->toBe($worked)
+        ->and(app(PolicyResolver::class)->inSchedule(['hours' => 'outside'], $at))->toBe(! $worked);
+})->with([
+    'Friday noon' => ['2026-12-18 12:00', true],
+    'Friday at closing time' => ['2026-12-18 18:30', false],
+    'Sunday noon' => ['2026-12-20 12:00', false],
+    'noon on a Friday holiday' => ['2026-12-25 12:00', false],
+]);
+
+it('matches no lead by working hours while the organization has set none', function (string $hours) {
+    expect(app(PolicyResolver::class)->inSchedule(['hours' => $hours], now()))->toBeFalse()
+        ->and(app(PolicyResolver::class)->conditionsOverlap(['schedule' => ['hours' => $hours]], []))->toBeFalse();
+})->with(['during', 'outside']);
+
+it('tells whether policies following the working hours can take the same leads', function (array $first, array $second, bool $overlap) {
+    $this->organization->update(['settings' => ['working_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'from' => '09:30', 'to' => '18:30']]]);
+    $resolver = app(PolicyResolver::class);
+
+    expect($resolver->conditionsOverlap(['schedule' => $first], ['schedule' => $second]))->toBe($overlap)
+        ->and($resolver->conditionsOverlap(['schedule' => $second], ['schedule' => $first]))->toBe($overlap);
+})->with([
+    'during and outside' => [['hours' => 'during'], ['hours' => 'outside'], false],
+    'both outside' => [['hours' => 'outside'], ['hours' => 'outside'], true],
+    'during, and a window inside it' => [['hours' => 'during'], ['days' => [6], 'from' => '18:00', 'to' => '20:00'], true],
+    'during, and a window after it' => [['hours' => 'during'], ['days' => [6], 'from' => '18:30', 'to' => '20:00'], false],
+    'outside, and Sunday daytime' => [['hours' => 'outside'], ['days' => [7], 'from' => '10:00', 'to' => '12:00', 'holidays' => 'exclude'], true],
+    'outside, and Monday before opening' => [['hours' => 'outside'], ['days' => [1], 'from' => '08:00', 'to' => '09:00', 'holidays' => 'exclude'], true],
+    'outside, and a window within working hours that skips holidays' => [['hours' => 'outside'], ['days' => [1], 'from' => '10:00', 'to' => '12:00', 'holidays' => 'exclude'], false],
+    'outside, and a window within working hours that may fall on a holiday' => [['hours' => 'outside'], ['days' => [1], 'from' => '10:00', 'to' => '12:00'], true],
+    'during, and one applying all day on holidays' => [['hours' => 'during'], ['days' => [7], 'holidays' => 'include'], false],
+]);
+
+it('covers the whole rest of the week when working hours run past midnight', function (array $window, bool $overlap) {
+    $this->organization->update(['settings' => ['working_hours' => ['days' => [1, 7], 'from' => '22:00', 'to' => '06:00']]]);
+
+    expect(app(PolicyResolver::class)->conditionsOverlap(['schedule' => ['hours' => 'outside']], ['schedule' => [...$window, 'holidays' => 'exclude']]))->toBe($overlap);
+})->with([
+    'Monday before six, worked since Sunday night' => [['days' => [1], 'from' => '02:00', 'to' => '06:00'], false],
+    'Monday morning after it' => [['days' => [1], 'from' => '06:00', 'to' => '07:00'], true],
+    'Tuesday before six, worked since Monday night' => [['days' => [2], 'from' => '02:00', 'to' => '06:00'], false],
+    'Sunday evening before it' => [['days' => [7], 'from' => '21:00', 'to' => '22:00'], true],
+    'Sunday late evening' => [['days' => [7], 'from' => '22:00', 'to' => '23:59'], false],
+]);
+
 it('tells whether one lead can meet two sets of conditions', function (array $first, array $second, bool $overlap) {
     $resolver = app(PolicyResolver::class);
 

@@ -380,6 +380,20 @@ it('holds odd-hour leads until the next working morning that is not a holiday', 
         ->expires_at->toEqual(CarbonImmutable::parse('2026-12-26 09:30', 'Asia/Kolkata'));
 });
 
+it('releases odd-hour leads on the next working day, when work starts unless the policy says otherwise', function (array $settings, string $release) {
+    $this->organization->update(['timezone' => 'Asia/Kolkata', 'settings' => ['working_hours' => ['days' => [1, 2, 3, 4, 5], 'from' => '10:00', 'to' => '19:00']]]);
+    DistributionPolicy::factory()->create(['strategy' => DistributionStrategy::OddHourPool, 'settings' => ['max_attempts' => 3, 'claim_window_minutes' => 15, 'max_pending_claims' => 3, ...$settings]]);
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 22:10', 'Asia/Kolkata'));
+    $lead = Lead::factory()->create();
+
+    routeLead($lead);
+
+    expect($lead->poolEntries()->sole()->expires_at)->toEqual(CarbonImmutable::parse($release, 'Asia/Kolkata'));
+})->with([
+    'the policy\'s own time' => [['release_at' => '08:15'], '2026-12-21 08:15'],
+    'no time of its own' => [[], '2026-12-21 10:00'],
+]);
+
 it('asks the LMS for the employee a member chose and records the request and its reason', function () {
     connectSimulatedLms();
     hireLmsEmployees('Ana', 'Ben');

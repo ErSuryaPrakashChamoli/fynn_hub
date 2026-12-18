@@ -32,6 +32,9 @@ return [
         'slug' => env('FLI_DEFAULT_ORGANIZATION_SLUG', 'fynnedge'),
     ],
 
+    // The currency of an organization that has not chosen one in its settings.
+    'default_currency' => 'INR',
+
     'invitations' => [
         'expire_after_days' => (int) env('FLI_INVITATION_EXPIRY_DAYS', 7),
     ],
@@ -644,8 +647,6 @@ return [
         // Held LMS events wait this long for a missing sequence before FynnHub
         // pulls the lead's state instead.
         'event_gap_wait_minutes' => (int) env('FYNNHUB_LMS_EVENT_GAP_WAIT', 10),
-        // The currency the LMS reports approved and disbursed amounts in.
-        'amount_currency' => 'INR',
     ],
 
     /*

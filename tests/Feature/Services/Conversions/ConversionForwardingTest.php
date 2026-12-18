@@ -316,6 +316,18 @@ it('sends the approved amount only when the destination is set to send amounts',
     'amounts off' => [false, 2500000, null],
 ]);
 
+it('reports amounts in the organization\'s currency', function () {
+    $this->organization->update(['settings' => ['currency' => 'AED']]);
+    ConversionDestination::factory()->meta()->create(['send_values' => true]);
+    answerMeta('meta_events_received');
+    $lead = measuredLead();
+    LeadLmsState::query()->create(['lead_id' => $lead->id, 'approved_amount' => 2500000]);
+
+    reachStage($lead, ConversionStage::Approved);
+
+    Http::assertSent(fn (Request $request): bool => ($request['data'][0]['custom_data'] ?? null) === ['value' => 2500000.0, 'currency' => 'AED']);
+});
+
 it('reads each Meta answer: received, refused, worth retrying, or a dead token', function (int $status, array $replace, DeliveryStatus $outcome, ?string $error) {
     ConversionDestination::factory()->meta()->create();
     answerMeta($status === 200 ? 'meta_events_received' : 'meta_error', $status, $replace);

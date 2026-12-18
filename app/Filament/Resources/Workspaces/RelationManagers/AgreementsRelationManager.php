@@ -40,7 +40,7 @@ class AgreementsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('service.name')->label('Service')->description(fn (ServiceAgreement $record): ?string => $record->package_name),
                 TextColumn::make('status')->badge(),
-                TextColumn::make('monthly_fee')->label('Monthly fee')->money('INR')->placeholder('—'),
+                TextColumn::make('monthly_fee')->label('Monthly fee')->money(fn (ServiceAgreement $record): string => $record->currency)->placeholder('—'),
                 TextColumn::make('commitments')
                     ->label('Per month')
                     ->state(fn (ServiceAgreement $record): string => array_sum($record->committedQuantities()).' deliverables'),

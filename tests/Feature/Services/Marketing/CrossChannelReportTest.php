@@ -201,6 +201,16 @@ it('keeps spend in other currencies apart and applies the share of disbursed amo
     ]);
 });
 
+it('counts the share of disbursed amounts when the organization\'s loans are in the campaign\'s currency', function () {
+    $this->organization->update(['settings' => ['currency' => 'USD']]);
+    $this->campaign->update(['currency' => 'USD', 'outcome_value_fixed' => null]);
+    adSpend('2026-12-02', '130001', 1000);
+    linkPart(MarketingChannelKind::AdCampaign, ['ad' => json_encode([$this->account->id, '120001', '', ''])]);
+    campaignLead(['campaign_id' => '120001'], LmsMilestone::Disbursed, disbursed: 100000);
+
+    expect(app(CrossChannelReport::class)->summary($this->campaign)['outcome_value'])->toBe(500.0);
+});
+
 it('adds creator fees, messages sent and clicked, and posts published', function () {
     $creators = CreatorCampaign::factory()->create(['workspace_id' => $this->workspace->id, 'tracking_code' => 'diwali-creators']);
     CreatorCollaboration::factory()->contracted('12000.00')->create(['creator_campaign_id' => $creators->id]);

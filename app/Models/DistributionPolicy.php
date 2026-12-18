@@ -21,7 +21,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * `marketing_campaign_ids` (each empty means any; a campaign takes the
  * leads its report counts) and `schedule` (`days` 1–7, `from`/`to`
  * "HH:MM", in the organization's timezone; `to` earlier than `from` spans
- * midnight). Settings of first come first served and the weighted draw may
+ * midnight; or only `hours`, `during` or `outside` the organization's
+ * working hours). Settings of first come first served and the weighted draw may
  * hold `teams`: only employees the LMS lists in them are chosen.
  */
 #[Fillable(['organization_id', 'name', 'description', 'priority', 'is_active', 'strategy', 'settings', 'conditions', 'fallback_strategy', 'current_version', 'created_by'])]

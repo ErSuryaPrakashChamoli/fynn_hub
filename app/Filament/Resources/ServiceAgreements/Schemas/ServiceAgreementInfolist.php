@@ -28,7 +28,7 @@ class ServiceAgreementInfolist
                         TextEntry::make('status')->badge(),
                         TextEntry::make('starts_on')->label('From')->date('d M Y'),
                         TextEntry::make('ends_on')->label('Until')->date('d M Y')->placeholder('Ongoing'),
-                        TextEntry::make('monthly_fee')->label('Monthly fee')->money('INR')->placeholder('—'),
+                        TextEntry::make('monthly_fee')->label('Monthly fee')->money(fn (ServiceAgreement $record): string => $record->currency)->placeholder('—'),
                         TextEntry::make('contract.title')->label('Signed contract')->placeholder('None recorded'),
                         TextEntry::make('commitments')
                             ->label('Monthly deliverables')
@@ -51,7 +51,7 @@ class ServiceAgreementInfolist
                         TextEntry::make('additional_charges')
                             ->label('Additional charges')
                             ->state(fn (ServiceAgreement $record): array => collect($record->additional_charges ?? [])
-                                ->map(fn (array $charge): string => ($charge['description'] ?? '').': '.Number::currency((float) ($charge['amount'] ?? 0), 'INR', precision: 0))
+                                ->map(fn (array $charge): string => ($charge['description'] ?? '').': '.Number::currency((float) ($charge['amount'] ?? 0), $record->currency, precision: 0))
                                 ->all())
                             ->listWithLineBreaks()
                             ->placeholder('None'),

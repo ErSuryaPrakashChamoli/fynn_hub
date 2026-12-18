@@ -100,7 +100,7 @@ class MarketingCampaignResource extends Resource
                     ->minValue(0)
                     ->maxValue(100)
                     ->suffix('%')
-                    ->helperText(fn (): string => 'Such as a commission on the loan. The LMS reports amounts in '.config('fynnhub.lms.amount_currency').'.'),
+                    ->helperText(fn (): string => 'Such as a commission on the loan. The LMS reports amounts in '.TenantContext::currency().'.'),
                 Textarea::make('objective')->maxLength(500)->columnSpanFull(),
             ])
             ->columns(2);
@@ -147,7 +147,7 @@ class MarketingCampaignResource extends Resource
                             ->label('Disbursed loans')
                             ->state(fn (ViewMarketingCampaign $livewire): int => $livewire->summary()['outcomes'])
                             ->numeric()
-                            ->helperText(fn (ViewMarketingCampaign $livewire): ?string => $livewire->summary()['disbursed'] > 0 ? config('fynnhub.lms.amount_currency').' '.number_format($livewire->summary()['disbursed'], 2).' disbursed' : null),
+                            ->helperText(fn (ViewMarketingCampaign $livewire): ?string => $livewire->summary()['disbursed'] > 0 ? TenantContext::currency().' '.number_format($livewire->summary()['disbursed'], 2).' disbursed' : null),
                         $money('outcome_value')->label('Outcome value'),
                         TextEntry::make('roas')
                             ->label('ROAS')

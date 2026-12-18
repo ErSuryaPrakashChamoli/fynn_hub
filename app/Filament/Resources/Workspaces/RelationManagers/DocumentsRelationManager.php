@@ -5,12 +5,14 @@ namespace App\Filament\Resources\Workspaces\RelationManagers;
 use App\Enums\AssetScanStatus;
 use App\Enums\ClientDocumentStatus;
 use App\Enums\ClientDocumentType;
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Support\DomainRules;
 use App\Models\ClientDocument;
 use App\Models\Prospect;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Clients\ClientDocumentStore;
+use App\Services\Finance\BillingProfile;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -109,7 +111,8 @@ class DocumentsRelationManager extends RelationManager
                     ->minValue(1)
                     ->maxValue(365)
                     ->placeholder((string) config('fynnhub.clients.renewal_notice_days')),
-                TextInput::make('value')->label('Value (INR)')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                TextInput::make('value')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                Select::make('currency')->options(InvoiceResource::Currencies)->default(fn (): string => BillingProfile::currentCurrency())->required()->selectablePlaceholder(false),
                 Toggle::make('shared_with_client')
                     ->label('Visible to the client in the portal')
                     ->visible($forClient),
@@ -135,7 +138,7 @@ class DocumentsRelationManager extends RelationManager
                     ->placeholder('—')
                     ->sortable()
                     ->color(fn (ClientDocument $record): ?string => self::expiryColor($record)),
-                TextColumn::make('value')->money('INR')->placeholder('—')->toggleable(),
+                TextColumn::make('value')->money(fn (ClientDocument $record): string => $record->currency)->placeholder('—')->toggleable(),
                 TextColumn::make('scan_status')
                     ->label('Malware scan')
                     ->badge()

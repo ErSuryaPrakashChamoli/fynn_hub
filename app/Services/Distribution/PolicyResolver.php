@@ -86,12 +86,22 @@ class PolicyResolver
      * timezone. A window whose `to` is earlier than its `from` runs past
      * midnight and belongs to the day it starts. On the organization's
      * holidays, `holidays: include` matches all day and `exclude` never.
+     * `hours: during` or `outside` follows the organization's working hours
+     * instead, holidays being outside them; neither matches while it has
+     * set none.
      *
-     * @param  array{days?: list<int|string>, from?: ?string, to?: ?string, holidays?: ?string}  $schedule
+     * @param  array{days?: list<int|string>, from?: ?string, to?: ?string, holidays?: ?string, hours?: ?string}  $schedule
      */
     public function inSchedule(array $schedule, CarbonInterface $at): bool
     {
         $organization = TenantContext::organization();
+
+        if (isset($schedule['hours'])) {
+            $workingHours = $organization?->workingHours();
+
+            return $workingHours !== null && $this->inSchedule([...$workingHours, 'holidays' => 'exclude'], $at) === ($schedule['hours'] === 'during');
+        }
+
         $timezone = $organization?->timezone ?? config('app.timezone');
         $local = CarbonImmutable::instance($at)->setTimezone($timezone);
         $holidays = $schedule['holidays'] ?? null;
@@ -175,14 +185,22 @@ class PolicyResolver
 
         $firstSchedule = (array) ($first['schedule'] ?? []);
         $secondSchedule = (array) ($second['schedule'] ?? []);
-        $holidayRules = [$firstSchedule['holidays'] ?? null, $secondSchedule['holidays'] ?? null];
+        $workingHours = isset($firstSchedule['hours']) || isset($secondSchedule['hours']) ? TenantContext::organization()?->workingHours() : null;
+        $firstIntervals = self::weeklyIntervals($firstSchedule, $workingHours);
+        $secondIntervals = self::weeklyIntervals($secondSchedule, $workingHours);
+
+        if ($firstIntervals === [] || $secondIntervals === []) {
+            return false;
+        }
+
+        $holidayRules = [self::holidayRule($firstSchedule), self::holidayRule($secondSchedule)];
 
         if (in_array('include', $holidayRules, true) && ! in_array('exclude', $holidayRules, true)) {
             return true;
         }
 
-        foreach (self::weeklyIntervals($firstSchedule) as [$start, $end]) {
-            foreach (self::weeklyIntervals($secondSchedule) as [$otherStart, $otherEnd]) {
+        foreach ($firstIntervals as [$start, $end]) {
+            foreach ($secondIntervals as [$otherStart, $otherEnd]) {
                 if ($start < $otherEnd && $otherStart < $end) {
                     return true;
                 }
@@ -217,13 +235,22 @@ class PolicyResolver
     /**
      * The minutes of the week a schedule covers, counted from Monday 00:00,
      * as [start, end) pairs. A window past midnight belongs to the day it
-     * starts; Sunday's runs on into Monday morning.
+     * starts; Sunday's runs on into Monday morning. A schedule following
+     * the working hours covers them or the rest of the week, and nothing
+     * while none are set.
      *
-     * @param  array{days?: list<int|string>, from?: ?string, to?: ?string}  $schedule
+     * @param  array{days?: list<int|string>, from?: ?string, to?: ?string, hours?: ?string}  $schedule
+     * @param  array{days: list<int>, from: string, to: string}|null  $workingHours
      * @return list<array{int, int}>
      */
-    private static function weeklyIntervals(array $schedule): array
+    private static function weeklyIntervals(array $schedule, ?array $workingHours): array
     {
+        if (isset($schedule['hours'])) {
+            $worked = $workingHours === null ? [] : self::weeklyIntervals($workingHours, null);
+
+            return $schedule['hours'] === 'during' || $worked === [] ? $worked : self::restOfWeek($worked);
+        }
+
         $days = array_map(intval(...), (array) ($schedule['days'] ?? [])) ?: [1, 2, 3, 4, 5, 6, 7];
         $from = self::minutes($schedule['from'] ?? null);
         $to = self::minutes($schedule['to'] ?? null);
@@ -246,6 +273,48 @@ class PolicyResolver
         }
 
         return $intervals;
+    }
+
+    /**
+     * The parts of the week outside these intervals, which do not overlap.
+     *
+     * @param  list<array{int, int}>  $intervals
+     * @return list<array{int, int}>
+     */
+    private static function restOfWeek(array $intervals): array
+    {
+        sort($intervals);
+        $rest = [];
+        $covered = 0;
+
+        foreach ($intervals as [$start, $end]) {
+            if ($start > $covered) {
+                $rest[] = [$covered, $start];
+            }
+
+            $covered = $end;
+        }
+
+        if ($covered < 7 * 1440) {
+            $rest[] = [$covered, 7 * 1440];
+        }
+
+        return $rest;
+    }
+
+    /**
+     * What a schedule does on holidays: those following the working hours
+     * always count holidays as outside them.
+     *
+     * @param  array<string, mixed>  $schedule
+     */
+    private static function holidayRule(array $schedule): ?string
+    {
+        return match ($schedule['hours'] ?? null) {
+            'during' => 'exclude',
+            'outside' => 'include',
+            default => $schedule['holidays'] ?? null,
+        };
     }
 
     public static function minutes(mixed $time): ?int

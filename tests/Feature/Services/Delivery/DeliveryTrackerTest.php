@@ -82,6 +82,17 @@ it('makes revised work due again within the agreed turnaround, in working days',
         ->and($withoutTurnaround->fresh()->due_on->toDateString())->toBe('2026-12-31');
 });
 
+it('counts the turnaround of revised work in the organization\'s own working days', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 10:00', 'Asia/Kolkata'));
+    $this->organization->update(['settings' => ['working_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'from' => '09:30', 'to' => '18:30']]]);
+    $this->agreement->update(['turnaround_days' => 2]);
+    $this->deliverable->update(['status' => DeliverableStatus::Completed, 'due_on' => '2026-12-31']);
+
+    $this->tracker->requestRevision($this->deliverable->fresh(), $this->client, 'Bigger logo');
+
+    expect($this->deliverable->fresh()->due_on->toDateString())->toBe('2026-12-21');
+});
+
 it('refuses a move the workflow does not allow', function (DeliverableStatus $from, Closure $move) {
     $this->deliverable->update(['status' => $from]);
 

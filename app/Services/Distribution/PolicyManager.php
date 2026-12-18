@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\AuditLogger;
 use App\Services\Distribution\Factors\FactorRegistry;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -172,7 +173,7 @@ class PolicyManager
         }
 
         if ($strategy === DistributionStrategy::OddHourPool) {
-            $releaseAt = $settings['release_at'] ?? '09:30';
+            $releaseAt = $settings['release_at'] ?? TenantContext::organization()?->workingHours()['from'] ?? '09:30';
 
             if (PolicyResolver::minutes($releaseAt) === null) {
                 throw ValidationException::withMessages(['settings.release_at' => 'Use a 24-hour time such as 09:30.']);
@@ -218,6 +219,20 @@ class PolicyManager
         }
 
         $schedule = (array) ($conditions['schedule'] ?? []);
+
+        if (filled($schedule['hours'] ?? null)) {
+            if (! in_array($schedule['hours'], ['during', 'outside'], true)) {
+                throw ValidationException::withMessages(['conditions.schedule.hours' => 'Choose during or outside working hours.']);
+            }
+
+            if (TenantContext::organization()?->workingHours() === null) {
+                throw ValidationException::withMessages(['conditions.schedule.hours' => 'Set the working hours in Organization settings first.']);
+            }
+
+            $schedule = [];
+            $hours = $conditions['schedule']['hours'];
+        }
+
         $days = array_values(array_unique(array_map(intval(...), array_filter((array) ($schedule['days'] ?? [])))));
         $from = blank($schedule['from'] ?? null) ? null : $schedule['from'];
         $to = blank($schedule['to'] ?? null) ? null : $schedule['to'];
@@ -241,7 +256,7 @@ class PolicyManager
             'product_ids' => $productIds,
             'workspace_ids' => $workspaceIds,
             'marketing_campaign_ids' => $campaignIds,
-            'schedule' => $days === [] && $from === null && $holidays === null ? [] : array_filter(['days' => $days, 'from' => $from, 'to' => $to, 'holidays' => $holidays], fn (mixed $value): bool => $value !== null && $value !== []),
+            'schedule' => array_filter(['hours' => $hours ?? null, 'days' => $days, 'from' => $from, 'to' => $to, 'holidays' => $holidays], fn (mixed $value): bool => $value !== null && $value !== []),
         ], fn (array $value): bool => $value !== []);
     }
 

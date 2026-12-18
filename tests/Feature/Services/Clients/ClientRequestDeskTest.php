@@ -147,6 +147,14 @@ it('brings changes and new work forward to the shortest agreed turnaround, in wo
         ->and(raisedByClient(['category' => 'question', 'priority' => 'low'])->due_at->equalTo(now()->addHours(120)))->toBeTrue();
 });
 
+it('counts the turnaround of a change in the organization\'s own working days', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-18 10:00', 'Asia/Kolkata'));
+    $this->organization->update(['timezone' => 'Asia/Kolkata', 'settings' => ['working_hours' => ['days' => [1, 2, 3, 4, 5, 6], 'from' => '09:30', 'to' => '18:30']]]);
+    ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'turnaround_days' => 1]);
+
+    expect(raisedByClient(['priority' => 'low'])->due_at->equalTo(CarbonImmutable::parse('2026-12-19 10:00', 'Asia/Kolkata')))->toBeTrue();
+});
+
 it('sets no response deadline when no agreement in force names a response time', function () {
     ServiceAgreement::factory()->create(['workspace_id' => $this->workspace->id, 'response_hours' => null]);
 

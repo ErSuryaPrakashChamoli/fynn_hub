@@ -17,6 +17,7 @@ use App\Filament\Resources\Workspaces\RelationManagers\DocumentsRelationManager;
 use App\Filament\Support\TeamMembers;
 use App\Models\Prospect;
 use App\Rules\SafeOutboundUrl;
+use App\Services\Finance\BillingProfile;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -106,7 +107,7 @@ class ProspectResource extends Resource
                     ->columns(2),
                 Section::make('Opportunity')
                     ->schema([
-                        TextInput::make('estimated_monthly_value')->label('Expected monthly fee (INR)')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                        TextInput::make('estimated_monthly_value')->label('Expected monthly fee')->prefix(BillingProfile::currentCurrency())->numeric()->minValue(0)->maxValue(999_999_999_999),
                         TagsInput::make('services_of_interest')->label('Services of interest')->placeholder('SEO, Meta ads, content…'),
                         Select::make('owner_user_id')
                             ->label('Owner')
@@ -133,7 +134,7 @@ class ProspectResource extends Resource
             ->columns([
                 TextColumn::make('company_name')->label('Company')->searchable()->sortable()->description(fn (Prospect $record): ?string => $record->contact_name),
                 TextColumn::make('stage')->badge()->sortable(),
-                TextColumn::make('estimated_monthly_value')->label('Monthly fee')->money('INR')->placeholder('—')->sortable(),
+                TextColumn::make('estimated_monthly_value')->label('Monthly fee')->money(BillingProfile::currentCurrency())->placeholder('—')->sortable(),
                 TextColumn::make('owner.name')->label('Owner')->placeholder('—'),
                 TextColumn::make('next_follow_up_at')
                     ->label('Next follow-up')

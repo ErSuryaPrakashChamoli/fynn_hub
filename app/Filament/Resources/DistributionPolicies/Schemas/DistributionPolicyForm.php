@@ -10,6 +10,7 @@ use App\Models\MarketingCampaign;
 use App\Models\Workspace;
 use App\Services\Distribution\Factors\FactorRegistry;
 use App\Services\Distribution\Factors\PerformanceFactor;
+use App\Support\Tenancy\TenantContext;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -29,8 +30,12 @@ class DistributionPolicyForm
 {
     public const string TimePattern = '/^([01]\d|2[0-3]):([0-5]\d)$/';
 
+    public const array Days = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
+
     public static function configure(Schema $schema): Schema
     {
+        $ownWindow = fn (Get $get): bool => blank($get('conditions.schedule.hours'));
+
         return $schema
             ->components([
                 Section::make('Policy')
@@ -112,7 +117,8 @@ class DistributionPolicyForm
                             ->label('Release unclaimed odd-hour leads at')
                             ->placeholder('09:30')
                             ->regex(self::TimePattern)
-                            ->default('09:30')
+                            ->default(fn (): string => TenantContext::organization()?->workingHours()['from'] ?? '09:30')
+                            ->helperText('On the next working day. Working days and holidays are set in Organization settings.')
                             ->visible(fn (Get $get): bool => self::strategyOf($get('strategy')) === DistributionStrategy::OddHourPool),
                         TextInput::make('settings.daily_claim_limit')->label('Claims per employee per day')->integer()->minValue(1)->maxValue(500)->placeholder('No limit'),
                         TextInput::make('settings.max_pending_claims')->label('Claims waiting for the LMS per employee')->integer()->minValue(1)->maxValue(100)->default(3),
@@ -140,19 +146,30 @@ class DistributionPolicyForm
                                 ->mapWithKeys(fn (MarketingCampaign $campaign): array => [$campaign->id => "{$campaign->name} ({$campaign->workspace?->name})"])
                                 ->all())
                             ->helperText('The leads each campaign\'s report counts: from its linked ads, UTM campaigns and creator codes, received between its start and end dates.'),
+                        Select::make('conditions.schedule.hours')
+                            ->label('Working hours')
+                            ->options(['during' => 'Only during working hours', 'outside' => 'Only outside working hours and on holidays'])
+                            ->placeholder('Any time, or the days and times below')
+                            ->live()
+                            ->disabled(fn (): bool => TenantContext::organization()?->workingHours() === null)
+                            ->helperText(fn (): string => self::workingHoursText())
+                            ->columnSpanFull(),
                         CheckboxList::make('conditions.schedule.days')
                             ->label('Days')
-                            ->options([1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'])
+                            ->options(self::Days)
                             ->columns(7)
-                            ->columnSpanFull(),
-                        TextInput::make('conditions.schedule.from')->label('From')->placeholder('20:00')->regex(self::TimePattern),
+                            ->columnSpanFull()
+                            ->visible($ownWindow),
+                        TextInput::make('conditions.schedule.from')->label('From')->placeholder('20:00')->regex(self::TimePattern)->visible($ownWindow),
                         TextInput::make('conditions.schedule.to')->label('Until')->placeholder('09:30')->regex(self::TimePattern)
-                            ->helperText('In the organization\'s timezone. An end before the start runs past midnight.'),
+                            ->helperText('In the organization\'s timezone. An end before the start runs past midnight.')
+                            ->visible($ownWindow),
                         Select::make('conditions.schedule.holidays')
                             ->label('On holidays')
                             ->options(['include' => 'Applies all day', 'exclude' => 'Does not apply'])
                             ->placeholder('No special rule')
-                            ->helperText('Holidays are set in Organization settings.'),
+                            ->helperText('Holidays are set in Organization settings.')
+                            ->visible($ownWindow),
                     ]),
             ]);
     }
@@ -160,6 +177,18 @@ class DistributionPolicyForm
     public static function strategyOf(mixed $value): ?DistributionStrategy
     {
         return $value instanceof DistributionStrategy ? $value : DistributionStrategy::tryFrom((string) $value);
+    }
+
+    /**
+     * The organization's working hours, such as "Mon, Tue, Wed 09:30–18:30".
+     */
+    private static function workingHoursText(): string
+    {
+        $hours = TenantContext::organization()?->workingHours();
+
+        return $hours === null
+            ? 'Set the working hours in Organization settings to use them here.'
+            : collect($hours['days'])->map(fn (int $day): string => self::Days[$day])->implode(', ')." {$hours['from']}–{$hours['to']}, as set in Organization settings. The policy follows them when they change.";
     }
 
     /**

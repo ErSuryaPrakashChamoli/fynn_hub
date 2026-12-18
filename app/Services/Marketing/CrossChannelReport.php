@@ -424,7 +424,8 @@ class CrossChannelReport
         $budget = $campaign->budget === null ? null : (float) $campaign->budget;
         $fixed = $campaign->outcome_value_fixed === null ? null : (float) $campaign->outcome_value_fixed;
         $percent = $campaign->outcome_value_percent === null ? null : (float) $campaign->outcome_value_percent;
-        $percentApplies = $percent !== null && $currency === strtoupper((string) config('fynnhub.lms.amount_currency'));
+        $lmsCurrency = TenantContext::currency();
+        $percentApplies = $percent !== null && $currency === $lmsCurrency;
         $outcomeValue = $fixed === null && ! $percentApplies ? null : round(($fixed ?? 0) * $leads['outcomes'] + ($percentApplies ? $percent / 100 * $leads['disbursed'] : 0), 2);
 
         if ($other !== []) {
@@ -432,7 +433,7 @@ class CrossChannelReport
         }
 
         if ($percent !== null && ! $percentApplies) {
-            $notes[] = 'The LMS reports disbursed amounts in '.config('fynnhub.lms.amount_currency').", so the percentage of them is not counted for a campaign in {$currency}.";
+            $notes[] = 'The LMS reports disbursed amounts in '.$lmsCurrency.", so the percentage of them is not counted for a campaign in {$currency}.";
         }
 
         return [

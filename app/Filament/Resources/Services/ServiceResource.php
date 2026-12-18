@@ -7,6 +7,7 @@ use App\Enums\Feature;
 use App\Enums\ServiceCategory;
 use App\Filament\Resources\Services\Pages\ManageServices;
 use App\Models\Service;
+use App\Services\Finance\BillingProfile;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -54,7 +55,7 @@ class ServiceResource extends Resource
             ->components([
                 TextInput::make('name')->required()->maxLength(150)->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('organization_id', TenantContext::id())),
                 Select::make('category')->options(ServiceCategory::class)->required(),
-                TextInput::make('default_monthly_fee')->label('Usual monthly fee (INR)')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                TextInput::make('default_monthly_fee')->label('Usual monthly fee')->prefix(BillingProfile::currentCurrency())->numeric()->minValue(0)->maxValue(999_999_999_999),
                 Toggle::make('is_active')->label('Offered')->default(true)->inline(false),
                 Textarea::make('description')->rows(2)->maxLength(2000)->columnSpanFull(),
                 self::commitmentsRepeater('default_commitments')->label('Usual monthly deliverables'),
@@ -86,7 +87,7 @@ class ServiceResource extends Resource
             ->columns([
                 TextColumn::make('name')->searchable()->sortable(),
                 TextColumn::make('category')->badge()->color('gray'),
-                TextColumn::make('default_monthly_fee')->label('Usual fee')->money('INR')->placeholder('—'),
+                TextColumn::make('default_monthly_fee')->label('Usual fee')->money(BillingProfile::currentCurrency())->placeholder('—'),
                 TextColumn::make('default_commitments')
                     ->label('Usual deliverables')
                     ->state(fn (Service $record): string => collect($record->default_commitments ?? [])

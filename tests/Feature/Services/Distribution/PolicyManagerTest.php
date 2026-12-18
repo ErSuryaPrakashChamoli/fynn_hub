@@ -106,6 +106,24 @@ it('refuses a schedule with only one end of its time window', function () {
         ->toBe(['conditions.schedule.from' => ['Give both times of the window as HH:MM, or neither.']]);
 });
 
+it('keeps only the working-hours rule of a schedule that follows them', function () {
+    $this->organization->update(['settings' => ['working_hours' => ['days' => [1, 2], 'from' => '10:00', 'to' => '19:00']]]);
+
+    $policy = savePolicy(['strategy' => 'odd_hour_pool', 'conditions' => ['schedule' => ['hours' => 'outside', 'days' => [3], 'from' => '20:00', 'to' => '09:30', 'holidays' => 'exclude']]]);
+
+    expect($policy->conditions)->toBe(['schedule' => ['hours' => 'outside']])
+        ->and($policy->currentVersion->setting('release_at'))->toBe('10:00');
+});
+
+it('refuses a working-hours rule it cannot follow', function (?array $workingHours, string $rule, string $message) {
+    $this->organization->update(['settings' => ['working_hours' => $workingHours]]);
+
+    expect(policyErrors(['strategy' => 'fcfs', 'conditions' => ['schedule' => ['hours' => $rule]]]))->toBe(['conditions.schedule.hours' => [$message]]);
+})->with([
+    'no working hours set' => [null, 'during', 'Set the working hours in Organization settings first.'],
+    'an unknown rule' => [['days' => [1], 'from' => '10:00', 'to' => '19:00'], 'sometimes', 'Choose during or outside working hours.'],
+]);
+
 it('restores an earlier version as a new version', function () {
     $policy = savePolicy(['strategy' => 'fcfs', 'settings' => ['max_attempts' => 2]]);
     savePolicy(['strategy' => 'open_pool'], $policy);

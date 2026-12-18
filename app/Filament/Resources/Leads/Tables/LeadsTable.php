@@ -10,6 +10,7 @@ use App\Enums\ReviewStatus;
 use App\Models\Lead;
 use App\Support\BlindIndex;
 use App\Support\PhoneNumber;
+use App\Support\Tenancy\TenantContext;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\TextColumn;
@@ -41,7 +42,7 @@ class LeadsTable
                     ->state(fn (Lead $record): ?string => $record->product?->name ?? $record->product_name)
                     ->placeholder('-')
                     ->toggleable(),
-                TextColumn::make('requested_amount')->label('Amount')->money('INR')->sortable()->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('requested_amount')->label('Amount')->money(TenantContext::currency())->sortable()->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('distribution_status')->label('Distribution')->badge(),
                 TextColumn::make('assignment_status')->label('Assignment')->badge()->placeholder('-')->toggleable(),
                 TextColumn::make('lms_milestone')->label('LMS milestone')->badge()->placeholder('-'),

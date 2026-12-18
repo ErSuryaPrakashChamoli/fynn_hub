@@ -68,6 +68,35 @@ it('does not save weights that miss 100 and says why', function () {
     expect(DistributionPolicy::query()->count())->toBe(0);
 });
 
+it('makes a policy for outside working hours, and starts its release when work starts', function () {
+    $this->organization->update(['settings' => ['working_hours' => ['days' => [1, 2, 6], 'from' => '10:00', 'to' => '19:00']]]);
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+
+    Livewire::test(CreateDistributionPolicy::class)
+        ->assertSee('Mon, Tue, Sat 10:00–19:00, as set in Organization settings.')
+        ->assertFormFieldVisible('conditions.schedule.days')
+        ->fillForm(['name' => 'Night pool', 'priority' => 10, 'strategy' => DistributionStrategy::OddHourPool->value, 'conditions.schedule.hours' => 'outside'])
+        ->assertFormFieldHidden('conditions.schedule.days')
+        ->assertFormFieldHidden('conditions.schedule.from')
+        ->assertFormFieldHidden('conditions.schedule.to')
+        ->assertFormFieldHidden('conditions.schedule.holidays')
+        ->assertSchemaStateSet(['settings.release_at' => '10:00'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(DistributionPolicy::query()->sole())
+        ->conditions->toBe(['schedule' => ['hours' => 'outside']])
+        ->and(DistributionPolicy::query()->sole()->currentVersion->setting('release_at'))->toBe('10:00');
+});
+
+it('offers the working-hours rule only once the organization has set working hours', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+
+    Livewire::test(CreateDistributionPolicy::class)
+        ->assertFormFieldDisabled('conditions.schedule.hours')
+        ->assertSee('Set the working hours in Organization settings to use them here.');
+});
+
 it('records a new version when the routing rules change', function () {
     $this->actingAs(User::factory()->role(UserRole::Admin)->create());
     $policy = DistributionPolicy::factory()->fcfs()->create();

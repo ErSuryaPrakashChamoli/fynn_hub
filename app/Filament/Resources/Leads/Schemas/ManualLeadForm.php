@@ -80,9 +80,9 @@ class ManualLeadForm
                         ->label('Loan product')
                         ->options(fn (): array => LoanProduct::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->pluck('name', 'code')->all())
                         ->placeholder('Not known yet'),
-                    TextInput::make('amount')->label('Amount (₹)')->numeric()->minValue(0)->maxValue(99_999_999_999),
+                    TextInput::make('amount')->label('Amount ('.TenantContext::currency().')')->numeric()->minValue(0)->maxValue(99_999_999_999),
                     TextInput::make('employment_type')->label('Employment')->maxLength(40)->placeholder('Salaried, self-employed…'),
-                    TextInput::make('monthly_income')->label('Monthly income (₹)')->numeric()->minValue(0)->maxValue(99_999_999_999),
+                    TextInput::make('monthly_income')->label('Monthly income ('.TenantContext::currency().')')->numeric()->minValue(0)->maxValue(99_999_999_999),
                     TextInput::make('company_name')->label('Employer or business')->maxLength(191),
                     Textarea::make('notes')->rows(3)->maxLength(5000)->columnSpanFull(),
                 ])

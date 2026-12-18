@@ -8,6 +8,7 @@ use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Enums\ReportingFrequency;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\ServiceAgreements\Pages\CreateServiceAgreement;
 use App\Filament\Resources\ServiceAgreements\Pages\EditServiceAgreement;
 use App\Filament\Resources\ServiceAgreements\Pages\ListServiceAgreements;
@@ -19,6 +20,7 @@ use App\Filament\Support\TeamMembers;
 use App\Models\ClientDocument;
 use App\Models\Service;
 use App\Models\ServiceAgreement;
+use App\Services\Finance\BillingProfile;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -102,7 +104,8 @@ class ServiceAgreementResource extends Resource
                         Select::make('status')->options(AgreementStatus::class)->default(AgreementStatus::Active)->required(),
                         DatePicker::make('starts_on')->label('Starts on')->default(now()->startOfMonth())->required(),
                         DatePicker::make('ends_on')->label('Ends on')->afterOrEqual('starts_on'),
-                        TextInput::make('monthly_fee')->label('Monthly fee (INR)')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                        TextInput::make('monthly_fee')->label('Monthly fee')->numeric()->minValue(0)->maxValue(999_999_999_999),
+                        Select::make('currency')->options(InvoiceResource::Currencies)->default(fn (): string => BillingProfile::currentCurrency())->required()->selectablePlaceholder(false),
                         Select::make('client_document_id')
                             ->label('Signed contract')
                             ->options(fn (Get $get): array => ClientDocument::query()
@@ -173,7 +176,7 @@ class ServiceAgreementResource extends Resource
                     ->sortable(),
                 TextColumn::make('service.name')->label('Service')->description(fn (ServiceAgreement $record): ?string => $record->package_name),
                 TextColumn::make('status')->badge(),
-                TextColumn::make('monthly_fee')->label('Monthly fee')->money('INR')->placeholder('—')->sortable(),
+                TextColumn::make('monthly_fee')->label('Monthly fee')->money(fn (ServiceAgreement $record): string => $record->currency)->placeholder('—')->sortable(),
                 TextColumn::make('commitments')
                     ->label('Per month')
                     ->state(fn (ServiceAgreement $record): string => array_sum($record->committedQuantities()).' deliverables'),

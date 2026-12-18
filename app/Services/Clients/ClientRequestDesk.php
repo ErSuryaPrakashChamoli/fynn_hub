@@ -339,7 +339,7 @@ class ClientRequestDesk
             return $byPriority;
         }
 
-        $byTurnaround = WorkingDays::add(CarbonImmutable::now(TenantContext::timezone()), (int) $days)->setTimezone((string) config('app.timezone'));
+        $byTurnaround = WorkingDays::add(CarbonImmutable::now(TenantContext::timezone()), (int) $days, TenantContext::organization())->setTimezone((string) config('app.timezone'));
 
         return $byTurnaround->lt($byPriority) ? $byTurnaround : $byPriority;
     }

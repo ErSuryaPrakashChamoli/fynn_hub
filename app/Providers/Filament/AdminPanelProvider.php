@@ -8,6 +8,7 @@ use App\Filament\Pages\Auth\RequestSignup;
 use App\Filament\Pages\Tenancy\EditOrganizationProfile;
 use App\Filament\Pages\Tenancy\RegisterOrganization;
 use App\Filament\Support\SubscriptionBanner;
+use App\Http\Middleware\EnforceOrganizationSecurity;
 use App\Http\Middleware\SetTenantContext;
 use App\Models\Organization;
 use App\Services\Platform\SelfSignup;
@@ -43,7 +44,7 @@ class AdminPanelProvider extends PanelProvider
             ->tenant(Organization::class, slugAttribute: 'slug', ownershipRelationship: 'organization')
             ->tenantRegistration(RegisterOrganization::class)
             ->tenantProfile(EditOrganizationProfile::class)
-            ->tenantMiddleware([SetTenantContext::class], isPersistent: true)
+            ->tenantMiddleware([SetTenantContext::class, EnforceOrganizationSecurity::class], isPersistent: true)
             ->searchableTenantMenu()
             // Pages outside an organization, such as the profile, cannot show it.
             ->tenantMenu(fn (): bool => Filament::getTenant() !== null)

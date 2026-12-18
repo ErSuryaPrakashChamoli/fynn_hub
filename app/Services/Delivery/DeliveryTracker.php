@@ -94,7 +94,7 @@ class DeliveryTracker
         $turnaround = $deliverable->agreement?->turnaround_days;
 
         $this->transition($deliverable, DeliverableStatus::InProgress, $actor, [
-            ...($turnaround === null ? [] : ['due_on' => WorkingDays::add(CarbonImmutable::today(TenantContext::timezone()), $turnaround)->toDateString()]),
+            ...($turnaround === null ? [] : ['due_on' => WorkingDays::add(CarbonImmutable::today(TenantContext::timezone()), $turnaround, TenantContext::organization())->toDateString()]),
             'revision_count' => $revisions,
             'last_feedback' => mb_substr($feedback, 0, 5000),
             'completed_at' => null,

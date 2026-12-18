@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Prospects\Schemas;
 
 use App\Filament\Resources\Workspaces\WorkspaceResource;
 use App\Models\Prospect;
+use App\Services\Finance\BillingProfile;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -33,8 +34,8 @@ class ProspectInfolist
                     ->schema([
                         TextEntry::make('stage')->badge(),
                         TextEntry::make('owner.name')->label('Owner')->placeholder('—'),
-                        TextEntry::make('estimated_monthly_value')->label('Expected monthly fee')->money('INR')->placeholder('—'),
-                        TextEntry::make('weighted')->label('Weighted value')->state(fn (Prospect $record): float => $record->weightedValue())->money('INR')
+                        TextEntry::make('estimated_monthly_value')->label('Expected monthly fee')->money(BillingProfile::currentCurrency())->placeholder('—'),
+                        TextEntry::make('weighted')->label('Weighted value')->state(fn (Prospect $record): float => $record->weightedValue())->money(BillingProfile::currentCurrency())
                             ->helperText(fn (Prospect $record): string => $record->stage->probability().'% chance at this stage'),
                         TextEntry::make('next_follow_up_at')->label('Next follow-up')->dateTime('d M Y, H:i')->placeholder('—')
                             ->color(fn (Prospect $record): ?string => $record->isFollowUpDue() ? 'danger' : null),

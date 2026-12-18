@@ -4,6 +4,7 @@
     {{ $this->form }}
 
     @php
+        $currency = \App\Support\Tenancy\TenantContext::currency();
         $usedOutcomes = collect($outcomes)->filter(fn ($outcome) => $strategies->contains(fn (array $row): bool => ($row['outcomes'][$outcome->value] ?? 0) > 0))->values();
     @endphp
 
@@ -127,7 +128,7 @@
                                 @foreach (['leads', 'qualified', 'approved', 'disbursed'] as $column)
                                     <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$column]) }}</td>
                                 @endforeach
-                                <td class="py-2 pe-3 text-end tabular-nums">{{ \Illuminate\Support\Number::currency($row['disbursed_amount'], 'INR', 'en_IN') }}</td>
+                                <td class="py-2 pe-3 text-end tabular-nums">{{ \Illuminate\Support\Number::currency($row['disbursed_amount'], $currency, 'en_IN') }}</td>
                                 <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['lost']) }}</td>
                                 <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['disbursal_rate'], 1) }}%</td>
                             </tr>

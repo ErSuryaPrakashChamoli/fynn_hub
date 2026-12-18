@@ -4,13 +4,19 @@ namespace App\Filament\Pages\Tenancy;
 
 use App\Enums\Feature;
 use App\Enums\OperatingMode;
+use App\Filament\Resources\DistributionPolicies\Schemas\DistributionPolicyForm;
+use App\Filament\Resources\Invoices\InvoiceResource;
+use App\Models\DistributionPolicy;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Ai\AiAssistant;
 use App\Services\Ai\TextGenerator;
 use App\Services\Audit\AuditLogger;
 use App\Services\Platform\Entitlements;
+use App\Services\Platform\OrganizationSecurity;
+use Closure;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -20,10 +26,12 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Organization settings for owners: name, timezone, operating mode, the
- * alert address and whether AI drafting is used. The plan and status are
+ * Organization settings for owners: name, timezone, currency, operating
+ * mode, the alert address, working hours and holidays, the security rules
+ * for its members and whether AI drafting is used. The plan and status are
  * shown only: they change through the subscription.
  */
 class EditOrganizationProfile extends EditTenantProfile
@@ -32,6 +40,13 @@ class EditOrganizationProfile extends EditTenantProfile
      * Set while saving when AI drafting is being switched on (true) or off.
      */
     protected ?bool $aiSwitchedTo = null;
+
+    /**
+     * Set while saving when the security rules change.
+     *
+     * @var array{from: array<string, mixed>, to: array<string, mixed>}|null
+     */
+    protected ?array $securityChange = null;
 
     public static function getLabel(): string
     {
@@ -59,12 +74,64 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->label('Alert email')
                             ->email()
                             ->helperText('Integration alerts go here. Leave blank to alert the owners.'),
+                        Select::make('settings.currency')
+                            ->label('Currency')
+                            ->options(InvoiceResource::Currencies)
+                            ->required()
+                            ->selectablePlaceholder(false)
+                            ->helperText('Of loan and income amounts, and of billing unless its settings name another. Changing it converts nothing: amounts already recorded keep their number.'),
+                    ])
+                    ->columns(2),
+                Section::make('Working hours')
+                    ->description('Distribution policies can apply only during or outside these hours, the odd-hour pool releases its leads on a working day, and turnaround is counted in working days.')
+                    ->schema([
+                        CheckboxList::make('settings.working_hours.days')
+                            ->label('Working days')
+                            ->options(DistributionPolicyForm::Days)
+                            ->columns(7)
+                            ->requiredWith('settings.working_hours.from,settings.working_hours.to')
+                            ->columnSpanFull(),
+                        TextInput::make('settings.working_hours.from')
+                            ->label('From')
+                            ->placeholder('09:30')
+                            ->regex(DistributionPolicyForm::TimePattern)
+                            ->requiredWith('settings.working_hours.days,settings.working_hours.to'),
+                        TextInput::make('settings.working_hours.to')
+                            ->label('Until')
+                            ->placeholder('18:30')
+                            ->regex(DistributionPolicyForm::TimePattern)
+                            ->requiredWith('settings.working_hours.days,settings.working_hours.from')
+                            ->different('settings.working_hours.from')
+                            ->helperText('In the organization\'s timezone. An end before the start runs past midnight. Leave all of it empty to set no working hours.'),
                         TagsInput::make('settings.holidays')
                             ->label('Holidays')
                             ->placeholder('2026-12-25')
                             ->nestedRecursiveRules(['date_format:Y-m-d'])
-                            ->helperText('Dates as YYYY-MM-DD. Distribution policies can apply all day or not at all on these dates; the odd-hour pool releases leads on the next working morning.')
+                            ->helperText('Dates as YYYY-MM-DD. Nobody works on them, whatever the day.')
                             ->columnSpanFull(),
+                    ])
+                    ->columns(2),
+                Section::make('Security')
+                    ->description('Asked of everyone who opens this organization, client users included.')
+                    ->schema([
+                        Toggle::make('settings.security.require_two_factor')
+                            ->label('Require two-factor authentication')
+                            ->helperText(fn (Organization $record): string => self::twoFactorText($record))
+                            ->rule(fn (Organization $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                                $user = Filament::auth()->user();
+
+                                if ($value && ! OrganizationSecurity::requiresTwoFactor($record) && $user instanceof User && ! app(OrganizationSecurity::class)->hasTwoFactor($user)) {
+                                    $fail('Set up two-factor authentication on your own profile first.');
+                                }
+                            }),
+                        TextInput::make('settings.security.session_hours')
+                            ->label('Sign in again after')
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(OrganizationSecurity::MaxSessionHours)
+                            ->suffix('hours')
+                            ->placeholder('No limit')
+                            ->helperText('Counted from the sign-in, also while someone keeps working. "Remember me" does not extend it.'),
                     ])
                     ->columns(2),
                 Section::make('Lead review')
@@ -131,6 +198,7 @@ class EditOrganizationProfile extends EditTenantProfile
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['settings']['review']['data_problems'] ??= true;
+        $data['settings']['currency'] = $this->tenant->currency();
 
         return $data;
     }
@@ -165,6 +233,20 @@ class EditOrganizationProfile extends EditTenantProfile
             ];
         }
 
+        if (array_key_exists('security', $data['settings'])) {
+            $hours = $data['settings']['security']['session_hours'] ?? null;
+            $data['settings']['security'] = [
+                'require_two_factor' => (bool) ($data['settings']['security']['require_two_factor'] ?? false),
+                'session_hours' => is_numeric($hours) ? (int) $hours : null,
+            ];
+            $before = ['require_two_factor' => OrganizationSecurity::requiresTwoFactor($this->tenant), 'session_hours' => OrganizationSecurity::sessionHours($this->tenant)];
+            $this->securityChange = $data['settings']['security'] === $before ? null : ['from' => $before, 'to' => $data['settings']['security']];
+        }
+
+        if (array_key_exists('working_hours', $data['settings'])) {
+            $data['settings']['working_hours'] = $this->workingHours((array) $data['settings']['working_hours']);
+        }
+
         if (array_key_exists('holidays', $data['settings'])) {
             $data['settings']['holidays'] = collect((array) $data['settings']['holidays'])->map(fn (mixed $date): string => trim((string) $date))->filter()->unique()->sort()->values()->all();
         }
@@ -173,13 +255,44 @@ class EditOrganizationProfile extends EditTenantProfile
     }
 
     /**
-     * Who switched AI drafting on or off: the organization's consent to send
-     * data to the AI service, so it goes in the audit log.
+     * The working hours as stored, null when left empty. They cannot be
+     * removed while an active distribution policy follows them: it would
+     * stop matching leads.
+     *
+     * @param  array<string, mixed>  $hours
+     * @return array{days: list<int>, from: string, to: string}|null
+     */
+    private function workingHours(array $hours): ?array
+    {
+        $days = collect((array) ($hours['days'] ?? []))->map(fn (mixed $day): int => (int) $day)->values()->all();
+
+        if ($days !== []) {
+            return ['days' => $days, 'from' => (string) $hours['from'], 'to' => (string) $hours['to']];
+        }
+
+        $policy = DistributionPolicy::query()->where('is_active', true)->get()->first(fn (DistributionPolicy $policy): bool => filled($policy->conditions['schedule']['hours'] ?? null));
+
+        if ($policy !== null) {
+            throw ValidationException::withMessages(['data.settings.working_hours.days' => "The distribution policy \"{$policy->name}\" follows the working hours. Change or switch it off first."]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Changed security rules, and who switched AI drafting on or off (the
+     * organization's consent to send data to the AI service), go in the
+     * audit log.
      */
     protected function afterSave(): void
     {
+        $user = Filament::auth()->user();
+
+        if ($this->securityChange !== null) {
+            app(AuditLogger::class)->log('organization.security_changed', 'Security rules changed', $this->tenant, $this->securityChange, $user instanceof User ? $user : null);
+        }
+
         if ($this->aiSwitchedTo !== null) {
-            $user = Filament::auth()->user();
             app(AuditLogger::class)->log(
                 $this->aiSwitchedTo ? 'organization.ai_enabled' : 'organization.ai_disabled',
                 $this->aiSwitchedTo ? 'AI drafting switched on' : 'AI drafting switched off',
@@ -188,6 +301,17 @@ class EditOrganizationProfile extends EditTenantProfile
                 $user instanceof User ? $user : null,
             );
         }
+    }
+
+    private static function twoFactorText(Organization $organization): string
+    {
+        $without = app(OrganizationSecurity::class)->membersWithoutTwoFactor($organization);
+
+        return match ($without) {
+            0 => 'Every active member has set it up.',
+            1 => 'One active member has not set it up yet, and is sent to their profile to do it before opening the organization.',
+            default => "{$without} active members have not set it up yet, and are sent to their profile to do it before opening the organization.",
+        };
     }
 
     private static function aiUsage(Organization $organization): string

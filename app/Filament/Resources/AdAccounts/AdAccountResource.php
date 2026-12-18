@@ -106,7 +106,7 @@ class AdAccountResource extends Resource
                     ->required(fn (Get $get): bool => self::source($get('source'))?->isApi() === true),
                 Select::make('currency')
                     ->options(array_combine(self::Currencies, self::Currencies))
-                    ->default('INR')
+                    ->default(fn (): string => TenantContext::currency())
                     ->required()
                     ->helperText('The currency the platform reports spend in.'),
                 Select::make('source')

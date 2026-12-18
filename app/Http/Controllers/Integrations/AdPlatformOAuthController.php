@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\User;
 use App\Services\Ads\AdPlatformConnections;
 use App\Services\Ads\AdPlatformException;
+use App\Services\Platform\OrganizationSecurity;
 use App\Support\Tenancy\TenantContext;
 use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,8 @@ class AdPlatformOAuthController extends Controller
      */
     private const int StateLifetimeMinutes = 15;
 
+    public function __construct(private OrganizationSecurity $security) {}
+
     public function connect(Request $request, string $platform, Organization $organization, AdPlatformConnections $connections): RedirectResponse
     {
         $user = $request->user();
@@ -40,6 +43,10 @@ class AdPlatformOAuthController extends Controller
         }
 
         abort_unless($this->mayConnect($user, $organization), 403);
+
+        if (($refusal = $this->security->enforce($user, $organization)) !== null) {
+            return $refusal;
+        }
 
         $platform = self::platform($platform);
         $oauth = $connections->oauth($platform);
@@ -90,6 +97,10 @@ class AdPlatformOAuthController extends Controller
         $organization = Organization::query()->find($pending['organization_id'] ?? null);
 
         abort_unless($organization instanceof Organization && $this->mayConnect($user, $organization), 403);
+
+        if (($refusal = $this->security->enforce($user, $organization)) !== null) {
+            return $refusal;
+        }
 
         TenantContext::run($organization, function () use ($request, $connections, $pending, $platform, $user): void {
             $error = $request->query('error');

@@ -6,10 +6,12 @@ use App\Enums\Integration;
 use App\Enums\OrganizationStatus;
 use App\Enums\UserRole;
 use App\Models\Alert;
+use App\Models\AuditLog;
 use App\Models\GoogleConnection;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -267,4 +269,25 @@ it('does not bring back an account Google stopped accepting unless Google sends 
     $this->get(route('google.callback', ['state' => $state, 'code' => 'code']))->assertRedirect();
 
     expect($connection->fresh())->is_active->toBeFalse()->refresh_token->toBeNull();
+});
+
+it('holds a member to the organization\'s security rules when they start connecting and when Google sends them back', function () {
+    Http::fake(['oauth2.googleapis.com/token' => Http::response(googleTokens())]);
+    $state = startGoogleSignIn($this->admin, $this->organization);
+    $this->organization->update(['settings' => ['security' => ['require_two_factor' => true]]]);
+
+    $this->get(route('google.callback', ['state' => $state, 'code' => '4/0Ab-code']))->assertRedirect(route('filament.admin.auth.profile'));
+    $this->get(route('google.connect', ['organization' => $this->organization->slug]))->assertRedirect(route('filament.admin.auth.profile'));
+
+    Http::assertNothingSent();
+    expect(GoogleConnection::query()->count())->toBe(0);
+});
+
+it('records in the organization\'s audit log that a sign-in too old was ended', function () {
+    $this->organization->update(['settings' => ['security' => ['session_hours' => 8]]]);
+    TenantContext::forget();
+
+    $this->actingAs($this->admin)->get(route('google.connect', ['organization' => $this->organization->slug]))->assertRedirect(route('filament.admin.auth.login'));
+
+    expect(AuditLog::query()->where('action', 'auth.session_expired')->sole()->organization_id)->toBe($this->organization->id);
 });

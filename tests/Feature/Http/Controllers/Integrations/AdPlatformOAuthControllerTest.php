@@ -486,3 +486,15 @@ it('refuses production\'s scope when FLI is set up for Microsoft\'s sandbox', fu
     expect(AdPlatformConnection::query()->count())->toBe(0);
     Notification::assertNotified(Notification::make()->title('Microsoft Advertising not connected')->body('Microsoft did not give FLI access to Microsoft Advertising. Connect again and accept the access FLI asks for.')->danger());
 });
+
+it('holds a member to the organization\'s security rules when they start connecting and when the platform sends them back', function () {
+    answerLinkedInSignIn();
+    $state = startLinkedInSignIn($this->admin, $this->organization);
+    $this->organization->update(['settings' => ['security' => ['require_two_factor' => true]]]);
+
+    $this->get(route('ad-platforms.callback', ['platform' => 'linkedin', 'state' => $state, 'code' => 'AQT-code']))->assertRedirect(route('filament.admin.auth.profile'));
+    $this->get(route('ad-platforms.connect', ['platform' => 'linkedin', 'organization' => $this->organization->slug, 'name' => 'Priya']))->assertRedirect(route('filament.admin.auth.profile'));
+
+    Http::assertNothingSent();
+    expect(AdPlatformConnection::query()->count())->toBe(0);
+});

@@ -1,6 +1,10 @@
 <x-filament-panels::page>
     {{ $this->form }}
 
+    @php
+        $currency = \App\Support\Tenancy\TenantContext::currency();
+    @endphp
+
     <x-filament::section :heading="$model->getLabel().' · by '.strtolower($dimension->getLabel())" :description="$range.' · leads received in this period; each lead is shared between its touchpoints (submissions), so figures can have decimals'">
         @if ($rows->isEmpty())
             <p class="text-sm text-gray-500 dark:text-gray-400">No leads in this period.</p>
@@ -22,7 +26,7 @@
                                 <td class="py-2 pe-3">{{ $row['group'] }}</td>
                                 @foreach (array_keys($metrics) as $metric)
                                     <td class="py-2 pe-3 text-end tabular-nums">
-                                        {{ $metric === 'disbursed_amount' ? \Illuminate\Support\Number::currency($row[$metric], 'INR', 'en_IN') : number_format($row[$metric], 2) }}
+                                        {{ $metric === 'disbursed_amount' ? \Illuminate\Support\Number::currency($row[$metric], $currency, 'en_IN') : number_format($row[$metric], 2) }}
                                     </td>
                                 @endforeach
                                 <td class="py-2 text-end tabular-nums">{{ $row['leads'] > 0 ? number_format($row['qualified'] / $row['leads'] * 100, 1).'%' : '—' }}</td>
