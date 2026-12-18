@@ -3,12 +3,14 @@
 namespace App\Services\Distribution;
 
 use App\Models\Lead;
+use App\Models\LmsEmployee;
 use App\Services\Lms\LmsClient;
 
 /**
  * Asks the organization's LMS who may work a lead (contract L6). The LMS is
  * the authority on employees, eligibility and capacity; a policy may only
- * narrow its list to some of the teams the LMS names.
+ * narrow its list to some of the teams the LMS names. The team the LMS
+ * lists a known employee in is recorded with them, for reports by team.
  */
 class CandidateDirectory
 {
@@ -44,6 +46,8 @@ class CandidateDirectory
             }
         }
 
+        $this->recordTeams($candidates);
+
         if ($teams === []) {
             return new CandidateLookup($candidates);
         }
@@ -51,5 +55,34 @@ class CandidateDirectory
         $inTeams = array_values(array_filter($candidates, fn (AssignmentCandidate $candidate): bool => $candidate->inTeam($teams)));
 
         return new CandidateLookup($inTeams, teams: $teams, outsideTeams: count($candidates) - count($inTeams));
+    }
+
+    /**
+     * Each known employee's team as the LMS lists it now; an employee it
+     * lists without a team keeps the last one it named.
+     *
+     * @param  list<AssignmentCandidate>  $candidates
+     */
+    private function recordTeams(array $candidates): void
+    {
+        $teams = [];
+
+        foreach ($candidates as $candidate) {
+            if ($candidate->team !== null) {
+                $teams[$candidate->lmsEmployeeId] = $candidate->team;
+            }
+        }
+
+        if ($teams === []) {
+            return;
+        }
+
+        $known = LmsEmployee::query()->whereIn('lms_employee_id', array_map(strval(...), array_keys($teams)))->pluck('team', 'lms_employee_id');
+
+        foreach ($known as $id => $team) {
+            if ($team !== $teams[$id]) {
+                LmsEmployee::query()->where('lms_employee_id', (string) $id)->update(['team' => $teams[$id]]);
+            }
+        }
     }
 }

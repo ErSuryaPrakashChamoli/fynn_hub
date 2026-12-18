@@ -2,9 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\LeadChannel;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\LeadSource;
+use App\Models\LmsEmployee;
 use App\Models\LoanProduct;
+use App\Models\MarketingCampaign;
 use App\Support\Tenancy\TenantContext;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -15,8 +18,9 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 /**
- * The FynnHub dashboard. Its filters (date range, source, product) apply to
- * every lead widget; integration widgets always show the current state.
+ * The FynnHub dashboard. Its filters (date range, source, product, client,
+ * campaign, platform, team) apply to every lead widget; integration widgets
+ * always show the current state.
  */
 class Dashboard extends BaseDashboard
 {
@@ -33,9 +37,12 @@ class Dashboard extends BaseDashboard
     }
 
     /**
-     * The date range, source, product and client filters, shared with the
-     * Reports and Lead quality pages. The client filter shows only when the
-     * member can see more than one client (or brand).
+     * The date range, source, product, client, campaign, platform and team
+     * filters, shared with the Reports, Lead quality and Attribution pages.
+     * The client filter shows only when the member can see more than one
+     * client (or brand), the campaign filter when they can see a
+     * cross-channel campaign, and the team filter once the LMS has named a
+     * team.
      *
      * @return list<DatePicker|Select>
      */
@@ -63,7 +70,54 @@ class Dashboard extends BaseDashboard
                 ->placeholder('All')
                 ->options(fn (): array => ClientRequestResource::workspaceOptions())
                 ->visible(fn (): bool => count(ClientRequestResource::workspaceOptions()) > 1),
+            Select::make('campaignId')
+                ->label('Campaign')
+                ->placeholder('All campaigns')
+                ->options(fn (): array => self::campaignOptions())
+                ->visible(fn (): bool => self::campaignOptions() !== []),
+            Select::make('channel')
+                ->label('Platform')
+                ->placeholder('All platforms')
+                ->options(LeadChannel::class),
+            Select::make('team')
+                ->label('Team')
+                ->placeholder('All teams')
+                ->options(fn (): array => self::teamOptions())
+                ->visible(fn (): bool => self::teamOptions() !== []),
         ];
+    }
+
+    /**
+     * Cross-channel campaigns the member can see, with their client.
+     *
+     * @return array<int, string>
+     */
+    public static function campaignOptions(): array
+    {
+        return MarketingCampaign::query()
+            ->with('workspace:id,name')
+            ->orderBy('name')
+            ->get(['id', 'workspace_id', 'name'])
+            ->mapWithKeys(fn (MarketingCampaign $campaign): array => [$campaign->getKey() => $campaign->name.' ('.$campaign->workspace?->name.')'])
+            ->all();
+    }
+
+    /**
+     * The teams the LMS has listed employees in, each once whatever its
+     * case.
+     *
+     * @return array<string, string>
+     */
+    public static function teamOptions(): array
+    {
+        return LmsEmployee::query()
+            ->whereNotNull('team')
+            ->distinct()
+            ->orderBy('team')
+            ->pluck('team')
+            ->unique(fn (string $team): string => mb_strtolower($team))
+            ->mapWithKeys(fn (string $team): array => [$team => $team])
+            ->all();
     }
 
     /**

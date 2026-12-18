@@ -19,8 +19,12 @@ use App\Models\MarketingMessage;
 use App\Models\Publication;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Marketing\CampaignLeadMatcher;
 use App\Services\Marketing\CrossChannelCampaigns;
 use App\Services\Marketing\CrossChannelReport;
+use App\Services\Reports\LeadReport;
+use App\Services\Reports\ReportFilters;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 
@@ -110,6 +114,47 @@ it('adds up spend, leads and disbursed loans of every part into cost, outcome va
             ['Ad 130001', 'Salaried', 3000.0, 2, 2, 1500.0],
             ['Ad 130002', 'Salaried', 1000.0, 1, 1, 1000.0],
         ]);
+});
+
+it('narrows reports to the leads the campaign\'s report counts, within the range asked', function () {
+    adSpend('2026-12-02', '130001', 1000);
+    linkPart(MarketingChannelKind::AdCampaign, ['ad' => json_encode([$this->account->id, '120001', '', ''])]);
+    linkPart(MarketingChannelKind::Utm, ['utm_campaign' => 'diwali-offer']);
+    $counted = [campaignLead(['campaign_id' => '120001']), campaignLead(['utm_campaign' => 'Diwali-Offer'])];
+    $counted[0]->update(['received_at' => CarbonImmutable::parse('2026-12-01 01:00', 'Asia/Kolkata')->utc()]);
+    $counted[1]->update(['received_at' => CarbonImmutable::parse('2026-12-10 03:00', 'Asia/Kolkata')->utc()]);
+    campaignLead(['campaign_id' => '120001'], receivedOn: '2026-11-30');
+    $laterMatch = campaignLead(['campaign_id' => '120009'], receivedOn: '2026-12-03');
+    LeadSubmission::factory()->create(['lead_id' => $laterMatch->id, 'lead_source_id' => $laterMatch->lead_source_id, 'received_at' => now()])->attribution()->create(['lead_id' => $laterMatch->id, 'utm_campaign' => 'diwali-offer']);
+    Lead::factory()->create(['workspace_id' => $this->workspace->id, 'received_at' => CarbonImmutable::parse('2026-12-04 11:00', 'Asia/Kolkata')->utc()]);
+    $elsewhere = Workspace::factory()->create();
+    $otherClient = Lead::factory()->create(['workspace_id' => $elsewhere->id, 'received_at' => CarbonImmutable::parse('2026-12-04 11:00', 'Asia/Kolkata')->utc()]);
+    LeadSubmission::factory()->create(['lead_id' => $otherClient->id, 'lead_source_id' => $otherClient->lead_source_id, 'received_at' => $otherClient->received_at])->attribution()->create(['lead_id' => $otherClient->id, 'utm_campaign' => 'diwali-offer']);
+    $campaignLeads = fn (LeadReport $report, string $from, string $until): array => $report
+        ->leads(ReportFilters::fromArray(['startDate' => $from, 'endDate' => $until, 'campaignId' => $this->campaign->id]))
+        ->orderBy('id')
+        ->pluck('id')
+        ->all();
+    $report = app(LeadReport::class);
+
+    expect(app(CrossChannelReport::class)->summary($this->campaign)['leads'])->toBe(2)
+        ->and($campaignLeads($report, '2026-12-05', '2026-12-14'))->toBe([$counted[1]->id])
+        ->and($campaignLeads($report, '2026-11-01', '2026-12-14'))->toBe([$counted[0]->id, $counted[1]->id])
+        ->and($report->totals(ReportFilters::fromArray(['campaignId' => 999999]))['received'])->toBe(0)
+        ->and(app(CampaignLeadMatcher::class)->leadIds($this->campaign, ...ReportFilters::fromArray(['startDate' => '2026-12-05', 'endDate' => '2026-12-14'])->between()))->toBe([$counted[1]->id]);
+
+    $this->campaign->update(['ends_on' => '2026-12-12']);
+
+    expect($campaignLeads(app(LeadReport::class), '2026-11-01', '2026-12-05'))->toBe([$counted[0]->id])
+        ->and(app(CampaignLeadMatcher::class)->leadIds($this->campaign, ...ReportFilters::fromArray(['startDate' => '2026-11-01', 'endDate' => '2026-12-05'])->between()))->toBe([$counted[0]->id]);
+
+    $this->campaign->update(['ends_on' => '2026-12-09']);
+
+    expect($campaignLeads(app(LeadReport::class), '2026-11-01', '2026-12-14'))->toBe([$counted[0]->id]);
+
+    TenantContext::restrictToWorkspaces([$elsewhere->id]);
+
+    expect($campaignLeads(app(LeadReport::class), '2026-11-01', '2026-12-14'))->toBe([]);
 });
 
 it('counts as outcomes only loans the LMS reports as disbursed', function () {

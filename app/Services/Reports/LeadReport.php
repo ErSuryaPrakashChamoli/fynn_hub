@@ -8,8 +8,11 @@ use App\Enums\LmsMilestone;
 use App\Models\Lead;
 use App\Models\LeadLmsState;
 use App\Models\LeadSource;
+use App\Models\LmsEmployee;
 use App\Models\LoanProduct;
+use App\Models\MarketingCampaign;
 use App\Models\OutboundDelivery;
+use App\Services\Marketing\CampaignLeadMatcher;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +47,15 @@ class LeadReport
     ];
 
     /**
+     * The leads each campaign counts in a range, found once per report.
+     *
+     * @var array<string, list<int>>
+     */
+    private array $campaignLeads = [];
+
+    public function __construct(private CampaignLeadMatcher $campaigns) {}
+
+    /**
      * Leads received in the range. MySQL is told to read the range through
      * the organization and date index: left to choose, it takes any index
      * that starts with the organization and reads all of its leads (four
@@ -54,12 +66,29 @@ class LeadReport
      */
     public function leads(ReportFilters $filters): Builder
     {
-        return Lead::query()
-            ->useIndex('leads_organization_id_received_at_index')
-            ->whereBetween('received_at', $filters->between())
-            ->when($filters->sourceId, fn (Builder $query, int $id): Builder => $query->where('lead_source_id', $id))
-            ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('loan_product_id', $id))
-            ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->where('workspace_id', $id));
+        return $this->narrowed(Lead::query()->useIndex('leads_organization_id_received_at_index')->whereBetween('received_at', $filters->between()), $filters);
+    }
+
+    /**
+     * Leads narrowed as the filters ask, whenever they arrived: by source,
+     * product, client and platform; to the leads a cross-channel campaign
+     * counts in the range (none for a campaign the member cannot see); and
+     * to those the LMS has with an employee of the team.
+     *
+     * @param  Builder<Lead>  $query
+     * @return Builder<Lead>
+     */
+    public function narrowed(Builder $query, ReportFilters $filters): Builder
+    {
+        return $query
+            ->when($filters->sourceId, fn (Builder $query, int $id): Builder => $query->where('leads.lead_source_id', $id))
+            ->when($filters->productId, fn (Builder $query, int $id): Builder => $query->where('leads.loan_product_id', $id))
+            ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->where('leads.workspace_id', $id))
+            ->when($filters->channel, fn (Builder $query, string $channel): Builder => $query->where('leads.channel', $channel))
+            ->when($filters->campaignId, fn (Builder $query, int $id): Builder => $query->whereIn('leads.id', $this->campaignLeadIds($id, $filters)))
+            ->when($filters->team, fn (Builder $query, string $team): Builder => $query->whereIn('leads.id', LeadLmsState::query()
+                ->select('lead_id')
+                ->whereIn('assignee_lms_id', LmsEmployee::query()->select('lms_employee_id')->whereRaw('LOWER(team) = ?', [mb_strtolower($team)]))));
     }
 
     /**
@@ -152,7 +181,8 @@ class LeadReport
     }
 
     /**
-     * Outbound deliveries queued in the range, by target. MySQL is told to
+     * Outbound deliveries queued in the range, by target, of the leads the
+     * filters narrow to. MySQL is told to
      * read the range through the organization and date index: left to
      * choose, it walks the organization's (status, date) index instead,
      * about fifteen times slower over a year.
@@ -167,8 +197,8 @@ class LeadReport
         return OutboundDelivery::query()
             ->useIndex('outbound_deliveries_organization_id_created_at_index')
             ->whereBetween('created_at', $filters->between())
-            ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
-            ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->whereIn('lead_id', Lead::query()->where('workspace_id', $id)->select('id')))
+            ->when(TenantContext::workspaceIds() !== null && ! $filters->narrowsLeads(), fn (Builder $query): Builder => $query->whereIn('lead_id', Lead::query()->select('id')))
+            ->when($filters->narrowsLeads(), fn (Builder $query): Builder => $query->whereIn('lead_id', $this->narrowed(Lead::query(), $filters)->select('leads.id')))
             ->selectRaw('target, COUNT(*) as total')
             ->selectRaw('SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as delivered', $done)
             ->selectRaw('SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END) as waiting', $waiting)
@@ -188,6 +218,21 @@ class LeadReport
                 'average_attempts' => round((float) $row->average_attempts, 2),
                 'success_rate' => (int) $row->total === 0 ? 0.0 : round((int) $row->delivered / (int) $row->total * 100, 1),
             ]);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function campaignLeadIds(int $campaignId, ReportFilters $filters): array
+    {
+        $key = $campaignId.'|'.$filters->from->toIso8601String().'|'.$filters->until->toIso8601String();
+
+        if (! isset($this->campaignLeads[$key])) {
+            $campaign = MarketingCampaign::query()->find($campaignId);
+            $this->campaignLeads[$key] = $campaign === null ? [] : $this->campaigns->leadIds($campaign, ...$filters->between());
+        }
+
+        return $this->campaignLeads[$key];
     }
 
     /**

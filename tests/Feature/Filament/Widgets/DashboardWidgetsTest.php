@@ -2,6 +2,7 @@
 
 use App\Enums\AlertStatus;
 use App\Enums\DistributionStatus;
+use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
 use App\Enums\UserRole;
 use App\Filament\Widgets\IntegrationHealthOverview;
@@ -37,6 +38,14 @@ it('shows lead intake and LMS progress for the filtered period', function () {
     Livewire::test(LmsProgressOverview::class, ['pageFilters' => $filters])
         ->assertSeeInOrder(['Accepted by LMS', '3', '75% of leads'])
         ->assertSeeInOrder(['Pending delivery', '1']);
+});
+
+it('counts today\'s leads with the dashboard\'s filters', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    Lead::factory()->create(['channel' => LeadChannel::Facebook]);
+
+    expect(Livewire::test(LeadIntakeOverview::class, ['pageFilters' => ['channel' => LeadChannel::Facebook->value]])->html())
+        ->toMatch('/Received today\s*<\/span>.*?stat-value">\s*1\s*</s');
 });
 
 it('renders the lead charts', function (string $widget) {

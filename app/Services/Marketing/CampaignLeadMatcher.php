@@ -72,6 +72,50 @@ class CampaignLeadMatcher
     }
 
     /**
+     * The leads received between two moments that the campaign counts: its
+     * client's leads received in its days (organization timezone) whose
+     * first submission matches one of its parts.
+     *
+     * @return list<int>
+     */
+    public function leadIds(MarketingCampaign $campaign, CarbonImmutable $from, CarbonImmutable $until): array
+    {
+        $timezone = TenantContext::timezone();
+        $start = CarbonImmutable::parse($campaign->starts_on->toDateString(), $timezone)->startOfDay()->utc()->max($from->utc());
+        $end = $campaign->ends_on === null ? $until->utc() : CarbonImmutable::parse($campaign->ends_on->toDateString(), $timezone)->endOfDay()->utc()->min($until->utc());
+        $parts = $campaign->channels()
+            ->with('creatorCampaign')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (MarketingCampaignChannel $channel): bool => isset(self::Specificity[$channel->kind->value]))
+            ->map(fn (MarketingCampaignChannel $channel): array => [$channel, $this->matcher($channel)])
+            ->values();
+
+        if ($start->greaterThan($end) || $parts->isEmpty()) {
+            return [];
+        }
+
+        $ids = [];
+        $leads = Lead::query()
+            ->select(['id', 'workspace_id'])
+            ->where('workspace_id', $campaign->workspace_id)
+            ->whereBetween('received_at', [$start, $end])
+            ->with(['submissions' => fn ($query) => $query->select(['id', 'lead_id'])->orderBy('id')->with('attribution:id,lead_submission_id,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,utm_campaign')])
+            ->lazyById(500);
+
+        foreach ($leads as $lead) {
+            /** @var Lead $lead */
+            $attribution = $lead->submissions->first()?->attribution;
+
+            if ($attribution !== null && $parts->contains(fn (array $part): bool => $this->leadMatches($part[0], $part[1], $attribution))) {
+                $ids[] = (int) $lead->getKey();
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * What identifies a linked ad campaign, ad set or ad on a lead: the id
      * and lower-cased name of each level, names as stored with its spend.
      * Null for other parts.

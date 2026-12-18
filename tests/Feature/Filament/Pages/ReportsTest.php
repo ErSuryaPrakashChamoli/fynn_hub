@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DistributionStatus;
+use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
 use App\Enums\ReportFormat;
 use App\Enums\ReportType;
@@ -9,7 +10,10 @@ use App\Filament\Pages\Reports;
 use App\Models\AuditLog;
 use App\Models\Contact;
 use App\Models\Lead;
+use App\Models\LeadLmsState;
 use App\Models\LeadSource;
+use App\Models\LmsEmployee;
+use App\Models\MarketingCampaign;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Distribution\LeadDistributor;
@@ -18,6 +22,7 @@ use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportTables;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Filament\Forms\Components\Select;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -205,16 +210,66 @@ it('narrows the figures, the delivery table and the export to one client when as
     expect($csv)->toContain('Asha Acme')->toContain('Arun Acme')->not->toContain('Zoya Zeta');
 });
 
-it('does not widen a restricted member\'s figures through the client filter', function () {
+it('does not widen a restricted member\'s figures through the client or team filter', function () {
     $own = Workspace::factory()->create();
     $other = Workspace::factory()->create();
-    Lead::factory()->create(['workspace_id' => $own->id]);
-    Lead::factory()->create(['workspace_id' => $other->id]);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E1', 'name' => 'Ravi', 'team' => 'North']);
+    LeadLmsState::query()->create(['lead_id' => Lead::factory()->create(['workspace_id' => $own->id])->id, 'assignee_lms_id' => 'E1']);
+    LeadLmsState::query()->create(['lead_id' => Lead::factory()->create(['workspace_id' => $other->id])->id, 'assignee_lms_id' => 'E1']);
 
     TenantContext::restrictToWorkspaces([$own->id]);
 
     expect(app(LeadReport::class)->totals(ReportFilters::fromArray(['workspaceId' => $other->id]))['received'])->toBe(0)
-        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['workspaceId' => $own->id]))['received'])->toBe(1);
+        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['workspaceId' => $own->id]))['received'])->toBe(1)
+        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['team' => 'North']))['received'])->toBe(1);
+});
+
+it('narrows the figures, the delivery table and the export to a platform or an LMS team', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    $facebook = Lead::factory()->count(2)->sequence(['customer_name' => 'Fiza Facebook'], ['customer_name' => 'Farhan Facebook'])->create(['channel' => LeadChannel::Facebook]);
+    $website = Lead::factory()->create(['channel' => LeadChannel::Website, 'customer_name' => 'Wasim Website']);
+    app(LeadDistributor::class)->queue($website);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E1', 'name' => 'Ravi', 'team' => 'North']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E2', 'name' => 'Meera', 'team' => 'south']);
+    LeadLmsState::query()->create(['lead_id' => $facebook[0]->id, 'assignee_lms_id' => 'E1']);
+    LeadLmsState::query()->create(['lead_id' => $facebook[1]->id, 'assignee_lms_id' => 'E2']);
+    $report = app(LeadReport::class);
+    $received = fn (array $filters): int => $report->totals(ReportFilters::fromArray($filters))['received'];
+    $delivered = fn (array $filters): int => (int) $report->deliveryPerformance(ReportFilters::fromArray($filters))->sum('total');
+
+    expect([$received(['channel' => 'facebook']), $received(['channel' => 'website']), $received(['channel' => 'fax'])])->toBe([2, 1, 3])
+        ->and([$received(['team' => ' SOUTH ']), $received(['team' => 'North']), $received(['team' => 'East']), $received(['team' => '  '])])->toBe([1, 1, 0, 3])
+        ->and(ReportFilters::fromArray(['team' => '  '])->narrowsLeads())->toBeFalse()
+        ->and($report->totals(ReportFilters::fromArray(['channel' => 'facebook', 'team' => 'south', 'startDate' => now()->subDays(20)->toDateString()])->forToday())['received'])->toBe(1)
+        ->and([$delivered(['channel' => 'facebook']), $delivered(['channel' => 'website'])])->toBe([0, 1])
+        ->and([$delivered(['sourceId' => $facebook[0]->lead_source_id]), $delivered(['sourceId' => $website->lead_source_id]), $delivered(['team' => 'North']), $delivered([])])->toBe([0, 1, 0, 1]);
+
+    $csv = downloadedCsv(Livewire::test(Reports::class)
+        ->set('filters.team', 'south')
+        ->callAction('export', data: ['report' => 'leads', 'format' => 'csv'])
+        ->assertFileDownloaded());
+
+    expect($csv)->toContain('Farhan Facebook')->not->toContain('Fiza Facebook')->not->toContain('Wasim Website')
+        ->and(AuditLog::query()->where('action', 'report.exported')->sole()->properties['filters'])->toMatchArray(['team' => 'south', 'channel' => null, 'campaign_id' => null]);
+});
+
+it('offers the campaign and team filters once there is one to choose, and the platform filter always', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    LmsEmployee::query()->create(['lms_employee_id' => 'E0', 'name' => 'Not in a team']);
+
+    Livewire::test(Reports::class)
+        ->assertFormFieldHidden('campaignId')
+        ->assertFormFieldHidden('team')
+        ->assertFormFieldVisible('channel');
+
+    $client = Workspace::factory()->create(['name' => 'Acme Homes']);
+    $campaign = MarketingCampaign::factory()->create(['workspace_id' => $client->id, 'name' => 'Diwali home loans']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E1', 'name' => 'Ravi', 'team' => 'North']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E2', 'name' => 'Meera', 'team' => 'NORTH']);
+
+    Livewire::test(Reports::class)
+        ->assertFormFieldExists('campaignId', fn (Select $field): bool => $field->isVisible() && $field->getOptions() === [$campaign->id => 'Diwali home loans (Acme Homes)'])
+        ->assertFormFieldExists('team', fn (Select $field): bool => $field->isVisible() && array_map(mb_strtolower(...), array_keys($field->getOptions())) === ['north']);
 });
 
 it('offers the client filter only when there is more than one client to choose', function () {

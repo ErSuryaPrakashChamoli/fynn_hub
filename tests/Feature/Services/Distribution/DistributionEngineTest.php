@@ -235,6 +235,32 @@ it('publishes the lead to the fallback pool when nobody has capacity', function 
     'the weighted draw' => [fn (): DistributionPolicyFactory => DistributionPolicy::factory()->weighted(), DistributionStrategy::Weighted],
 ]);
 
+it('records the team the LMS lists each known employee in', function () {
+    connectLms()->update(['settings' => ['assignment_api' => true]]);
+    DistributionPolicy::factory()->fcfs()->create();
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-1', 'name' => 'Ana']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-2', 'name' => 'Ben', 'team' => 'Old team']);
+    LmsEmployee::query()->create(['lms_employee_id' => 'E-3', 'name' => 'Cai', 'team' => 'North']);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://lms.example.test/api/fynnhub/v1/assignment-candidates*' => Http::response(['candidates' => [
+            ['lms_employee_id' => 'E-1', 'name' => 'Ana', 'team' => ' North '],
+            ['lms_employee_id' => 'E-2', 'name' => 'Ben'],
+            ['lms_employee_id' => 'E-3', 'name' => 'Cai', 'team' => 'South'],
+            ['lms_employee_id' => 'E-9', 'name' => 'New joiner', 'team' => 'East'],
+        ]]),
+        'https://lms.example.test/api/fynnhub/v1/leads' => Http::response([
+            'accepted' => true,
+            'lms_record_id' => '4514',
+            'assignment' => ['status' => 'assigned', 'assignee' => ['lms_employee_id' => 'E-2', 'name' => 'Ben']],
+        ], 201),
+    ]);
+
+    sendToLms(queueForLms(Lead::factory()->create()));
+
+    expect(LmsEmployee::query()->orderBy('lms_employee_id')->pluck('team', 'lms_employee_id')->all())->toBe(['E-1' => 'North', 'E-2' => 'Old team', 'E-3' => 'South']);
+});
+
 it('lets the LMS assign when every free employee scores zero, keeping the list with who had room', function () {
     connectLms()->update(['settings' => ['assignment_api' => true]]);
     DistributionPolicy::factory()->weighted(['lms_rating' => 100])->state(fn (array $attributes): array => ['settings' => [...$attributes['settings'], 'minimum_score' => 0]])->create();
