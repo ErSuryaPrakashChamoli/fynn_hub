@@ -5,6 +5,7 @@ namespace App\Filament\Resources\DistributionPolicies;
 use App\Filament\Resources\DistributionPolicies\Pages\CreateDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\EditDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\ListDistributionPolicies;
+use App\Filament\Resources\DistributionPolicies\Pages\ReplayDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\RelationManagers\VersionsRelationManager;
 use App\Filament\Resources\DistributionPolicies\Schemas\DistributionPolicyForm;
 use App\Filament\Resources\DistributionPolicies\Tables\DistributionPoliciesTable;
@@ -65,6 +66,7 @@ class DistributionPolicyResource extends Resource
             'index' => ListDistributionPolicies::route('/'),
             'create' => CreateDistributionPolicy::route('/create'),
             'edit' => EditDistributionPolicy::route('/{record}/edit'),
+            'replay' => ReplayDistributionPolicy::route('/{record}/replay'),
         ];
     }
 
@@ -107,6 +109,19 @@ class DistributionPolicyResource extends Resource
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close')
             ->modalContent(fn (DistributionPolicy $record): View => view('filament.resources.distribution-policies.simulation', self::simulation($record)));
+    }
+
+    /**
+     * Opens the replay of the saved version over past leads.
+     */
+    public static function replayAction(): Action
+    {
+        return Action::make('replay')
+            ->label('Replay')
+            ->icon(Heroicon::OutlinedClock)
+            ->color('gray')
+            ->authorize('update')
+            ->url(fn (DistributionPolicy $record): string => self::getUrl('replay', ['record' => $record]));
     }
 
     /**

@@ -19,6 +19,7 @@ class EditDistributionPolicy extends EditRecord
     {
         return [
             DistributionPolicyResource::simulateAction(),
+            DistributionPolicyResource::replayAction(),
         ];
     }
 

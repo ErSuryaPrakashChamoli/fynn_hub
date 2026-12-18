@@ -10,6 +10,7 @@ use App\Services\Distribution\RandomSource;
 use App\Services\Distribution\RoutingContext;
 use App\Services\Distribution\StrategyResult;
 use App\Services\Distribution\WeightedScorer;
+use Carbon\CarbonImmutable;
 
 /**
  * Performance-weighted draw. Each eligible employee's chance is P_i from
@@ -53,10 +54,13 @@ class WeightedStrategy implements Strategy
      * Scores the employees with free capacity who are not excluded:
      * S_i, A_i and P_i, plus the factor values behind them.
      *
+     * A replay passes the performance history and the day of the lead it
+     * re-routes; otherwise both are as of now.
+     *
      * @param  list<AssignmentCandidate>  $candidates
      * @return array{eligible: list<AssignmentCandidate>, scores: array<string, array{score: float, adjusted: float, probability: float}>, snapshot: list<array<string, mixed>>}
      */
-    public function rank(array $candidates, RoutingContext $context): array
+    public function rank(array $candidates, RoutingContext $context, ?PerformanceHistory $history = null, ?CarbonImmutable $today = null): array
     {
         $eligible = array_values(array_filter(
             $candidates,
@@ -69,7 +73,7 @@ class WeightedStrategy implements Strategy
 
         /** @var array<string, int> $weights */
         $weights = array_map(intval(...), (array) $context->setting('weights', []));
-        $history = PerformanceHistory::load((int) $context->setting('lookback_days', 90), (int) $context->setting('minimum_sample', 5));
+        $history ??= PerformanceHistory::load((int) $context->setting('lookback_days', 90), (int) $context->setting('minimum_sample', 5));
         $rampDays = (int) $context->setting('ramp_days', 30);
         $rampFloor = (float) $context->setting('ramp_floor', 0.25);
 
@@ -81,7 +85,7 @@ class WeightedStrategy implements Strategy
             }
 
             $workload[$candidate->lmsEmployeeId] = $candidate->workloadFactor();
-            $rampUp[$candidate->lmsEmployeeId] = $candidate->rampUpFactor($rampDays, $rampFloor);
+            $rampUp[$candidate->lmsEmployeeId] = $candidate->rampUpFactor($rampDays, $rampFloor, $today);
         }
 
         $scores = $this->scorer->score($values, $weights, (float) $context->setting('minimum_score', 10), (float) $context->setting('gamma', 1), $workload, $rampUp);

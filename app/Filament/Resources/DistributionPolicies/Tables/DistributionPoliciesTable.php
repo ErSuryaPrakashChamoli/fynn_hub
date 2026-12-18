@@ -35,6 +35,7 @@ class DistributionPoliciesTable
             ])
             ->recordActions([
                 DistributionPolicyResource::simulateAction(),
+                DistributionPolicyResource::replayAction(),
                 EditAction::make(),
             ]);
     }

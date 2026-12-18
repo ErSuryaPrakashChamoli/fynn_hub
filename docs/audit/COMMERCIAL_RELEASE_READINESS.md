@@ -53,7 +53,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 16 | Influencers and creators | Complete | — |
 | 17 | Lead acquisition | Built; Meta and Google not live | O-06, O-07, W1–W3 |
 | 18 | Lead intelligence and attribution | Complete | W5 for website consent |
-| 19 | Lead distribution engine | FLI side complete | M4-02; L6–L8 (team names arrive with L6) |
+| 19 | Lead distribution engine | FLI side complete | L6–L8 (team names arrive with L6) |
 | 20 | CRM and LMS integrations | Built, not live | M4-06, M4-07; L1–L5 |
 | 21 | Sales feedback and conversion analysis | Partial | M4-03; L4 |
 | 22 | Marketing analytics and reporting | Core complete | M4-04, M4-05 |

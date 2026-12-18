@@ -8,6 +8,7 @@ use App\Filament\Resources\DistributionPolicies\DistributionPolicyResource;
 use App\Filament\Resources\DistributionPolicies\Pages\CreateDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\EditDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\Pages\ListDistributionPolicies;
+use App\Filament\Resources\DistributionPolicies\Pages\ReplayDistributionPolicy;
 use App\Filament\Resources\DistributionPolicies\RelationManagers\VersionsRelationManager;
 use App\Models\DistributionDecision;
 use App\Models\DistributionPolicy;
@@ -16,6 +17,8 @@ use App\Models\LmsEmployee;
 use App\Models\MarketingCampaign;
 use App\Models\User;
 use App\Services\Distribution\PolicyManager;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -194,4 +197,74 @@ it('previews only the employees of the policy\'s teams and says how many it leav
         ->mountAction(TestAction::make('simulate')->table($policy))
         ->assertMountedActionModalSeeHtml(['Only employees of the teams South.', '1 other eligible employee is left out.', 'Ben Iyer'])
         ->assertMountedActionModalDontSeeHtml('Ana Rao');
+});
+
+it('replays the saved version over past leads on its own page without saving anything', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00', 'UTC'));
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $policy = DistributionPolicy::factory()->fcfs()->create(['name' => 'Rota']);
+    $lead = Lead::factory()->create(['received_at' => CarbonImmutable::parse('2026-12-02 10:00', TenantContext::timezone())->utc()]);
+    DistributionDecision::query()->create([
+        'lead_id' => $lead->getKey(),
+        'strategy' => DistributionStrategy::LmsDirect,
+        'outcome' => DecisionOutcome::Confirmed,
+        'candidates' => [['lms_employee_id' => 'E-1', 'name' => 'Ana Rao'], ['lms_employee_id' => 'E-2', 'name' => 'Ben Iyer', 'active_leads' => 5, 'max_active_leads' => 5]],
+        'confirmed_lms_employee_id' => 'E-2',
+        'decided_at' => $lead->received_at,
+    ]);
+    $lead->lmsState()->create(['assignee_lms_id' => 'E-2', 'assignee_name' => 'Ben Iyer']);
+
+    Livewire::test(ReplayDistributionPolicy::class, ['record' => $policy->getKey()])
+        ->assertSee('Replay Rota v1')
+        ->assertFormSet(['from' => '2026-11-15', 'until' => '2026-12-15', 'seed' => 1])
+        ->fillForm(['seed' => 3])
+        ->callAction('replay')
+        ->assertHasNoFormErrors()
+        ->assertSee(['seed 3', '1 of 1 routed lead.', 'Another employee', 'Got them', 'In the replay', $lead->reference, '2 Dec 2026, 10:00', 'No policy → Ben Iyer', 'Ana Rao']);
+
+    expect(DistributionDecision::query()->count())->toBe(1);
+});
+
+it('says when a replay was cut short and how many of the policy\'s leads would go elsewhere', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+
+    Livewire::test(ReplayDistributionPolicy::class, ['record' => DistributionPolicy::factory()->create()->getKey()])
+        ->set('result', [
+            'from' => '2026-12-01', 'until' => '2026-12-07', 'seed' => 1, 'strategy' => 'Open pool', 'fallback' => 'Let the LMS assign',
+            'leads' => 2000, 'capped' => true, 'taken' => 1990, 'released' => 2, 'taken_from' => [],
+            'results' => ['same' => 0, 'different' => 0, 'nobody_free' => 0, 'pool' => 1990, 'lms' => 0, 'no_list' => 0],
+            'employees' => [], 'changes' => [],
+        ])
+        ->assertSee(['1,990 of 2,000 routed leads.', '2 leads this policy routed would now go elsewhere.', 'Only the first 2,000 leads of these days were replayed.', 'Published to the pool'])
+        ->assertDontSee('Same employee');
+});
+
+it('refuses a replay that ends before it starts or reaches past today', function (array $dates, array $errors) {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00', 'UTC'));
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+
+    Livewire::test(ReplayDistributionPolicy::class, ['record' => DistributionPolicy::factory()->create()->getKey()])
+        ->fillForm($dates)
+        ->callAction('replay')
+        ->assertHasFormErrors($errors)
+        ->assertSet('result', null);
+})->with([
+    'ends before it starts' => [['from' => '2026-12-10', 'until' => '2026-12-09'], ['until' => 'after_or_equal']],
+    'reaches past today' => [['from' => '2026-12-10', 'until' => '2026-12-16'], ['until']],
+]);
+
+it('opens the replay from the list and from the policy', function () {
+    $this->actingAs(User::factory()->role(UserRole::Admin)->create());
+    $policy = DistributionPolicy::factory()->create();
+    $url = DistributionPolicyResource::getUrl('replay', ['record' => $policy]);
+
+    Livewire::test(ListDistributionPolicies::class)->assertActionHasUrl(TestAction::make('replay')->table($policy), $url);
+    Livewire::test(EditDistributionPolicy::class, ['record' => $policy->getKey()])->assertActionHasUrl('replay', $url);
+    $this->get($url)->assertOk();
+});
+
+it('keeps the replay from members without the permission', function () {
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+
+    $this->get(DistributionPolicyResource::getUrl('replay', ['record' => DistributionPolicy::factory()->create()]))->assertForbidden();
 });
