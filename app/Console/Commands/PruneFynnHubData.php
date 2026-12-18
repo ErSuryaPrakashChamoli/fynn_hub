@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\AlertStatus;
 use App\Enums\InboundStatus;
 use App\Models\Alert;
+use App\Models\ErrorGroup;
 use App\Models\HttpCallLog;
 use App\Models\InboundMessage;
 use App\Models\IntegrationHealthCheck;
@@ -15,7 +16,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:prune')]
-#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts, unconfirmed signups and website events')]
+#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts, old errors, unconfirmed signups and website events')]
 class PruneFynnHubData extends Command
 {
     /**
@@ -42,6 +43,8 @@ class PruneFynnHubData extends Command
 
         $signups = Signup::query()->whereNull('completed_at')->where('expires_at', '<', now()->subDays((int) config('fynnhub.retention.unconfirmed_signup_days')))->delete();
 
+        $errors = ErrorGroup::query()->where('last_seen_at', '<', now()->subDays((int) config('fynnhub.retention.error_group_days')))->delete();
+
         $events = 0;
         $cutoff = now()->subDays((int) config('fynnhub.retention.website_event_days'));
 
@@ -51,6 +54,7 @@ class PruneFynnHubData extends Command
         } while ($deleted === 5000);
 
         $this->components->info("Pruned {$bodies} request body(ies), {$logs} HTTP log(s), {$checks} health check(s), {$alerts} resolved alert(s), {$signups} unconfirmed signup(s), {$events} website event(s).");
+        $this->components->info("Pruned {$errors} error(s) not seen for a long time.");
 
         return self::SUCCESS;
     }

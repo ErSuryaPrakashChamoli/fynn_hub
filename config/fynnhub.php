@@ -728,6 +728,7 @@ return [
     'retention' => [
         'inbound_message_body_days' => 90,
         'resolved_alert_days' => 180,
+        'error_group_days' => 180,
         'unconfirmed_signup_days' => 7,
         'website_event_days' => (int) env('FLI_WEBSITE_EVENT_RETENTION_DAYS', 400),
     ],

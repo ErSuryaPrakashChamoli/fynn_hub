@@ -372,5 +372,8 @@ With more than one server, run the scheduler on all of them: every task is
 - Uptime: an external check on `/up` every minute.
 - Logs: `storage/logs`, rotated daily (`LOG_CHANNEL=daily`) or shipped to a
   log service.
-- Error tracking is not built in; add one (for example Sentry) when the
-  hosting is chosen.
+- Errors in FLI's own code are grouped and counted under **Monitoring,
+  Errors** (platform administrators only). A new kind of error, or one that
+  comes back after it was resolved, is a platform alert, so set
+  `FYNNHUB_ALERT_EMAIL` or `FYNNHUB_ALERT_WEBHOOK_URL`. When the database
+  itself is down, errors are only in the log file.
