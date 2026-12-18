@@ -66,7 +66,7 @@ class LeadReport
      */
     public function leads(ReportFilters $filters): Builder
     {
-        return $this->narrowed(Lead::query()->useIndex('leads_organization_id_received_at_index')->whereBetween('received_at', $filters->between()), $filters);
+        return $this->narrowed(Lead::query()->useIndex('leads_organization_id_received_at_index')->whereBetween('leads.received_at', $filters->between()), $filters);
     }
 
     /**
@@ -241,7 +241,7 @@ class LeadReport
      *
      * @return list<array{0: ?CarbonImmutable, 1: ?CarbonImmutable, 2: int}>
      */
-    private function offsetPeriods(ReportFilters $filters): array
+    public function offsetPeriods(ReportFilters $filters): array
     {
         [$from, $until] = $filters->between();
         $transitions = $filters->from->getTimezone()->getTransitions($from->getTimestamp(), $until->getTimestamp());
@@ -260,14 +260,14 @@ class LeadReport
     }
 
     /**
-     * SQL for the local date of received_at at a fixed UTC offset. The offset
-     * is an integer from the timezone database, never input.
+     * SQL for the local date of a lead's received_at at a fixed UTC offset.
+     * The offset is an integer from the timezone database, never input.
      */
-    private function localDate(int $offsetMinutes): string
+    public function localDate(int $offsetMinutes): string
     {
         return match (Lead::query()->getConnection()->getDriverName()) {
-            'sqlite' => "DATE(received_at, '".sprintf('%+d', $offsetMinutes)." minutes')",
-            default => "DATE(DATE_ADD(received_at, INTERVAL {$offsetMinutes} MINUTE))",
+            'sqlite' => "DATE(leads.received_at, '".sprintf('%+d', $offsetMinutes)." minutes')",
+            default => "DATE(DATE_ADD(leads.received_at, INTERVAL {$offsetMinutes} MINUTE))",
         };
     }
 

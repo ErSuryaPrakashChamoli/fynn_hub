@@ -15,9 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A report emailed to chosen team members every day, week or month. Each
- * recipient gets the figures they could see on the Reports page.
+ * recipient gets the figures they could see on the Reports page. A custom
+ * report is sent with its own filters.
  */
-#[Fillable(['organization_id', 'name', 'report', 'format', 'frequency', 'weekday', 'send_hour', 'lead_source_id', 'loan_product_id', 'recipient_user_ids', 'is_active', 'next_run_at', 'created_by_user_id'])]
+#[Fillable(['organization_id', 'name', 'report', 'custom_report_id', 'format', 'frequency', 'weekday', 'send_hour', 'lead_source_id', 'loan_product_id', 'recipient_user_ids', 'is_active', 'next_run_at', 'created_by_user_id'])]
 class ReportSchedule extends Model
 {
     /** @use HasFactory<ReportScheduleFactory> */
@@ -55,6 +56,14 @@ class ReportSchedule extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(LoanProduct::class, 'loan_product_id');
+    }
+
+    /**
+     * @return BelongsTo<CustomReport, $this>
+     */
+    public function customReport(): BelongsTo
+    {
+        return $this->belongsTo(CustomReport::class);
     }
 
     /**

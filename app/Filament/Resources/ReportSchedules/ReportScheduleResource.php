@@ -9,6 +9,7 @@ use App\Filament\Resources\Publications\PublicationResource;
 use App\Filament\Resources\ReportSchedules\Pages\CreateReportSchedule;
 use App\Filament\Resources\ReportSchedules\Pages\EditReportSchedule;
 use App\Filament\Resources\ReportSchedules\Pages\ListReportSchedules;
+use App\Models\CustomReport;
 use App\Models\LeadSource;
 use App\Models\LoanProduct;
 use App\Models\ReportSchedule;
@@ -34,12 +35,14 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
 
 /**
  * Reports emailed to chosen team members every day, week or month, as
  * Excel or CSV. Each recipient receives what they could see on the Reports
- * page; the lead list (customers' details) is never scheduled.
+ * page; the lead list (customers' details) is never scheduled. A custom
+ * report is sent with its own filters.
  */
 class ReportScheduleResource extends Resource
 {
@@ -73,7 +76,15 @@ class ReportScheduleResource extends Resource
                             ->options(collect(ReportType::schedulableCases())->mapWithKeys(fn (ReportType $type): array => [$type->value => $type->getLabel()])->all())
                             ->default(ReportType::BySource->value)
                             ->required()
+                            ->live()
                             ->helperText('The lead list carries customers\' details and is only downloaded by hand.'),
+                        Select::make('custom_report_id')
+                            ->label('Custom report')
+                            ->options(fn (): array => CustomReport::query()->orderBy('name')->pluck('name', 'id')->all())
+                            ->in(fn (): array => CustomReport::query()->pluck('id')->all())
+                            ->required(fn (Get $get): bool => self::report($get('report')) === ReportType::Custom)
+                            ->visible(fn (Get $get): bool => self::report($get('report')) === ReportType::Custom)
+                            ->helperText('Sent with the custom report\'s own filters.'),
                         Radio::make('format')->options(ReportFormat::class)->default(ReportFormat::Excel)->required()->inline(),
                         Toggle::make('is_active')->label('Send it')->default(true),
                     ])
@@ -96,6 +107,7 @@ class ReportScheduleResource extends Resource
                     ])
                     ->columns(3),
                 Section::make('Which leads')
+                    ->visible(fn (Get $get): bool => self::report($get('report')) !== ReportType::Custom)
                     ->schema([
                         Select::make('lead_source_id')
                             ->label('Source')
@@ -125,10 +137,11 @@ class ReportScheduleResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('customReport'))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')->searchable()
-                    ->description(fn (ReportSchedule $record): string => $record->report->getLabel().', '.$record->format->getLabel()),
+                    ->description(fn (ReportSchedule $record): string => ($record->report === ReportType::Custom ? 'Custom report "'.$record->customReport?->name.'"' : $record->report->getLabel()).', '.$record->format->getLabel()),
                 TextColumn::make('frequency')->label('When')
                     ->formatStateUsing(fn (ReportSchedule $record): string => self::describeTiming($record)),
                 TextColumn::make('recipient_user_ids')->label('To')
@@ -183,8 +196,9 @@ class ReportScheduleResource extends Resource
     }
 
     /**
-     * The form's answers as stored: a weekday only for a weekly report,
-     * recipients as member IDs.
+     * The form's answers as stored: a weekday only for a weekly report, a
+     * custom report only for that type and source and product only for
+     * the others, recipients as member IDs.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -192,16 +206,18 @@ class ReportScheduleResource extends Resource
     public static function normalise(array $data): array
     {
         $frequency = self::frequency($data['frequency'] ?? null);
+        $custom = self::report($data['report'] ?? null) === ReportType::Custom;
 
         return [
             'name' => $data['name'],
             'report' => $data['report'],
+            'custom_report_id' => $custom && filled($data['custom_report_id'] ?? null) ? (int) $data['custom_report_id'] : null,
             'format' => $data['format'],
             'frequency' => $frequency,
             'weekday' => $frequency === ReportFrequency::Weekly ? (int) ($data['weekday'] ?? 1) : null,
             'send_hour' => (int) $data['send_hour'],
-            'lead_source_id' => filled($data['lead_source_id'] ?? null) ? (int) $data['lead_source_id'] : null,
-            'loan_product_id' => filled($data['loan_product_id'] ?? null) ? (int) $data['loan_product_id'] : null,
+            'lead_source_id' => ! $custom && filled($data['lead_source_id'] ?? null) ? (int) $data['lead_source_id'] : null,
+            'loan_product_id' => ! $custom && filled($data['loan_product_id'] ?? null) ? (int) $data['loan_product_id'] : null,
             'recipient_user_ids' => array_values(array_map(intval(...), (array) ($data['recipient_user_ids'] ?? []))),
             'is_active' => (bool) ($data['is_active'] ?? true),
         ];
@@ -210,6 +226,11 @@ class ReportScheduleResource extends Resource
     public static function frequency(mixed $value): ?ReportFrequency
     {
         return $value instanceof ReportFrequency ? $value : ReportFrequency::tryFrom((string) $value);
+    }
+
+    public static function report(mixed $value): ?ReportType
+    {
+        return $value instanceof ReportType ? $value : ReportType::tryFrom((string) $value);
     }
 
     public static function getPages(): array

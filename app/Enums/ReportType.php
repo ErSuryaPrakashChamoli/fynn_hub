@@ -6,7 +6,8 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * The tables a report can be exported or sent as. The lead list carries
- * customers' details: it is downloaded by hand only, never scheduled.
+ * customers' details: it is downloaded by hand only, never scheduled. A
+ * custom report is the one a schedule or export names.
  */
 enum ReportType: string implements HasLabel
 {
@@ -15,6 +16,7 @@ enum ReportType: string implements HasLabel
     case Deliveries = 'deliveries';
     case LeadQuality = 'lead_quality';
     case Leads = 'leads';
+    case Custom = 'custom';
 
     public function getLabel(): string
     {
@@ -24,6 +26,7 @@ enum ReportType: string implements HasLabel
             self::Deliveries => 'Delivery performance',
             self::LeadQuality => 'Lead quality',
             self::Leads => 'Lead list',
+            self::Custom => 'Custom report',
         };
     }
 

@@ -4,10 +4,13 @@ namespace App\Services\Reports;
 
 use App\Enums\ReportFormat;
 use App\Enums\ReportType;
+use App\Models\CustomReport;
 use App\Models\Lead;
 use App\Services\Distribution\EligibilityPolicy;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -36,12 +39,15 @@ class ReportTables
         private LeadQualityReport $quality,
         private CsvExport $csv,
         private SpreadsheetExport $spreadsheet,
+        private CustomReportBuilder $custom,
     ) {}
 
     /**
+     * The table of a report type; a custom report's when the type is Custom.
+     *
      * @return array{0: list<string>, 1: iterable<list<mixed>>}
      */
-    public function table(ReportType $type, ReportFilters $filters, bool $includeContact = false): array
+    public function table(ReportType $type, ReportFilters $filters, bool $includeContact = false, ?CustomReport $custom = null): array
     {
         return match ($type) {
             ReportType::BySource, ReportType::ByProduct => [
@@ -56,18 +62,24 @@ class ReportTables
             ],
             ReportType::LeadQuality => $this->qualityTable($filters),
             ReportType::Leads => [self::LeadHeaders, $this->leadRows($filters, $includeContact)],
+            ReportType::Custom => $this->customTable($custom ?? throw new InvalidArgumentException('A custom report table needs its report.'), $filters),
         };
     }
 
-    public function filename(ReportType $type, ReportFilters $filters, ReportFormat $format): string
+    /**
+     * Named after the report type, or after a custom report's name.
+     */
+    public function filename(ReportType $type, ReportFilters $filters, ReportFormat $format, ?CustomReport $custom = null): string
     {
-        return 'fynnhub-'.str_replace('_', '-', $type->value).'-'.$filters->from->toDateString().'-to-'.$filters->until->toDateString().'.'.$format->extension();
+        $name = $custom === null ? str_replace('_', '-', $type->value) : (Str::slug($custom->name) ?: 'custom-report');
+
+        return 'fynnhub-'.$name.'-'.$filters->from->toDateString().'-to-'.$filters->until->toDateString().'.'.$format->extension();
     }
 
-    public function download(ReportType $type, ReportFilters $filters, ReportFormat $format, bool $includeContact = false): Response
+    public function download(ReportType $type, ReportFilters $filters, ReportFormat $format, bool $includeContact = false, ?CustomReport $custom = null): Response
     {
-        [$headers, $rows] = $this->table($type, $filters, $includeContact);
-        $filename = $this->filename($type, $filters, $format);
+        [$headers, $rows] = $this->table($type, $filters, $includeContact, $custom);
+        $filename = $this->filename($type, $filters, $format, $custom);
 
         return $format === ReportFormat::Excel
             ? $this->spreadsheet->download($filename, $headers, $rows)
@@ -77,9 +89,9 @@ class ReportTables
     /**
      * The report written to a temporary file, which the caller removes.
      */
-    public function toFile(ReportType $type, ReportFilters $filters, ReportFormat $format): string
+    public function toFile(ReportType $type, ReportFilters $filters, ReportFormat $format, ?CustomReport $custom = null): string
     {
-        [$headers, $rows] = $this->table($type, $filters);
+        [$headers, $rows] = $this->table($type, $filters, custom: $custom);
 
         if ($format === ReportFormat::Excel) {
             return $this->spreadsheet->toFile($headers, $rows);
@@ -89,6 +101,18 @@ class ReportTables
         $this->csv->write((string) $path, $headers, $rows);
 
         return $path;
+    }
+
+    /**
+     * Every row of a custom report, then its totals.
+     *
+     * @return array{0: list<string>, 1: list<list<mixed>>}
+     */
+    private function customTable(CustomReport $report, ReportFilters $filters): array
+    {
+        $result = $this->custom->run($report, $filters);
+
+        return [$result['columns'], [...$result['rows'], $result['totals']]];
     }
 
     /**

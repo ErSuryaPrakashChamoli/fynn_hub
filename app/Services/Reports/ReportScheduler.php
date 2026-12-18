@@ -4,6 +4,7 @@ namespace App\Services\Reports;
 
 use App\Enums\Permission;
 use App\Enums\ReportFrequency;
+use App\Enums\ReportType;
 use App\Mail\ScheduledReport;
 use App\Models\Membership;
 use App\Models\ReportSchedule;
@@ -48,7 +49,7 @@ class ReportScheduler
 
     /**
      * The whole days a sending at `$runAt` covers: the day, the 7 days or
-     * the calendar month before it.
+     * the calendar month before it. A custom report keeps its own filters.
      */
     public function period(ReportSchedule $schedule, CarbonImmutable $runAt): ReportFilters
     {
@@ -59,6 +60,10 @@ class ReportScheduler
             ReportFrequency::Weekly => [$today->subDays(7), $today->subDay()],
             ReportFrequency::Monthly => [$today->subMonthNoOverflow()->startOfMonth(), $today->subMonthNoOverflow()->endOfMonth()->startOfDay()],
         };
+
+        if ($schedule->report === ReportType::Custom && $schedule->customReport !== null) {
+            return $schedule->customReport->reportFilters($from->toDateString(), $until->toDateString());
+        }
 
         return new ReportFilters($from, $until->endOfDay(), $schedule->lead_source_id, $schedule->loan_product_id);
     }
@@ -96,6 +101,7 @@ class ReportScheduler
         }
 
         $filters = $this->period($schedule, $runAt);
+        $custom = $schedule->report === ReportType::Custom ? $schedule->customReport : null;
         $allowed = self::eligibleRecipients()->keyBy('id');
         $recipients = $only !== null
             ? collect([$allowed->get($only->getKey())])->filter()
@@ -110,15 +116,15 @@ class ReportScheduler
 
             try {
                 TenantContext::restrictToWorkspaces($membership?->visibleWorkspaceIds());
-                $path = $this->tables->toFile($schedule->report, $filters, $schedule->format);
+                $path = $this->tables->toFile($schedule->report, $filters, $schedule->format, $custom);
 
                 Mail::to($user)->send(new ScheduledReport(
                     $schedule->name,
-                    $schedule->report->getLabel(),
+                    $custom?->name ?? $schedule->report->getLabel(),
                     $filters->from->format('d M Y').($filters->from->isSameDay($filters->until) ? '' : ' – '.$filters->until->format('d M Y')),
                     (string) TenantContext::organization()?->name,
                     (string) file_get_contents($path),
-                    $this->tables->filename($schedule->report, $filters, $schedule->format),
+                    $this->tables->filename($schedule->report, $filters, $schedule->format, $custom),
                     $schedule->format,
                 ));
 

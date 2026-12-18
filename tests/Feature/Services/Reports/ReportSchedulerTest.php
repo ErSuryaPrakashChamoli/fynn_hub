@@ -1,13 +1,18 @@
 <?php
 
+use App\Enums\LeadChannel;
+use App\Enums\ReportDimension;
 use App\Enums\ReportFormat;
 use App\Enums\ReportFrequency;
 use App\Enums\ReportType;
 use App\Enums\UserRole;
 use App\Enums\WorkspaceAccess;
 use App\Jobs\SendScheduledReport;
+use App\Mail\ScheduledReport;
 use App\Models\AuditLog;
+use App\Models\CustomReport;
 use App\Models\Lead;
+use App\Models\LeadSource;
 use App\Models\ReportSchedule;
 use App\Models\User;
 use App\Models\Workspace;
@@ -97,6 +102,28 @@ it('sends each recipient the report as they can see it, and records it', functio
         ->and($schedule->fresh())->last_sent_at->not->toBeNull()->last_error->toBeNull()
         ->and(AuditLog::query()->where('action', 'report.schedule_sent')->sole()->description)
         ->toBe('Sent scheduled report "Weekly sources" for 2026-12-14 to 2026-12-20 to 2 member(s)');
+});
+
+it('sends a custom report under its own name, with its own filters over the period', function () {
+    Mail::fake();
+    $this->travelTo(istTime('2026-12-21 08:00'));
+    Lead::factory()->count(2)->create(['channel' => LeadChannel::Facebook, 'received_at' => istTime('2026-12-15 10:00')->utc()]);
+    Lead::factory()->create(['channel' => LeadChannel::Website, 'received_at' => istTime('2026-12-15 10:00')->utc()]);
+    Lead::factory()->create(['channel' => LeadChannel::Facebook, 'received_at' => istTime('2026-12-21 07:00')->utc()]);
+    $custom = CustomReport::factory()->create(['name' => 'Facebook by platform', 'dimension' => ReportDimension::Platform, 'metrics' => ['leads'], 'filters' => ['channel' => 'facebook']]);
+    $schedule = ReportSchedule::factory()->create([
+        'report' => ReportType::Custom,
+        'custom_report_id' => $custom->id,
+        'format' => ReportFormat::Csv,
+        'lead_source_id' => LeadSource::factory()->create()->id,
+        'recipient_user_ids' => [User::factory()->role(UserRole::Owner)->create()->id],
+    ]);
+
+    expect(app(ReportScheduler::class)->send($schedule, now()->toImmutable()))->toBe(1);
+    Mail::assertSent(ScheduledReport::class, fn (ScheduledReport $mail): bool => $mail->reportLabel === 'Facebook by platform'
+        && $mail->period === '14 Dec 2026 – 20 Dec 2026'
+        && $mail->filename === 'fynnhub-facebook-by-platform-2026-12-14-to-2026-12-20.csv'
+        && array_map(str_getcsv(...), explode("\n", trim(ltrim($mail->contents, "\xEF\xBB\xBF")))) === [['Platform', 'Leads'], [LeadChannel::Facebook->getLabel(), '2'], ['Total', '2']]);
 });
 
 it('says so when nobody on the list may receive the report any more', function () {

@@ -7,7 +7,11 @@ use App\Enums\UserRole;
 use App\Filament\Resources\ReportSchedules\Pages\CreateReportSchedule;
 use App\Filament\Resources\ReportSchedules\Pages\EditReportSchedule;
 use App\Filament\Resources\ReportSchedules\Pages\ListReportSchedules;
+use App\Filament\Resources\ReportSchedules\ReportScheduleResource;
 use App\Mail\ScheduledReport;
+use App\Models\CustomReport;
+use App\Models\LeadSource;
+use App\Models\LoanProduct;
 use App\Models\ReportSchedule;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -70,6 +74,45 @@ it('refuses recipients who cannot see reports, the lead list and a second report
         ->assertHasFormErrors(['name']);
 
     expect(ReportSchedule::query()->count())->toBe(1);
+});
+
+it('schedules a custom report, which is sent with its own filters', function () {
+    $custom = CustomReport::factory()->create(['name' => 'Platforms']);
+
+    Livewire::actingAs($this->analyst)
+        ->test(CreateReportSchedule::class)
+        ->assertFormFieldHidden('custom_report_id')
+        ->fillForm([
+            'name' => 'Daily platforms',
+            'report' => ReportType::Custom->value,
+            'frequency' => ReportFrequency::Daily->value,
+            'recipient_user_ids' => [$this->analyst->id],
+        ])
+        ->assertFormFieldVisible('custom_report_id')
+        ->assertFormFieldHidden('lead_source_id')
+        ->call('create')
+        ->assertHasFormErrors(['custom_report_id' => 'required'])
+        ->fillForm(['custom_report_id' => $custom->id])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(ReportSchedule::query()->sole())->report->toBe(ReportType::Custom)->custom_report_id->toBe($custom->id);
+
+    Livewire::actingAs($this->analyst)
+        ->test(ListReportSchedules::class)
+        ->assertSee('Custom report "Platforms", Excel');
+});
+
+it('keeps a custom report only for that type, and a source and product only for the others', function () {
+    $custom = CustomReport::factory()->create();
+    $source = LeadSource::factory()->create();
+    $product = LoanProduct::factory()->create();
+    $answers = ['name' => 'Either', 'format' => 'xlsx', 'frequency' => 'daily', 'send_hour' => 8, 'custom_report_id' => $custom->id, 'lead_source_id' => $source->id, 'loan_product_id' => $product->id];
+
+    expect(ReportScheduleResource::normalise([...$answers, 'report' => ReportType::BySource->value]))
+        ->toMatchArray(['custom_report_id' => null, 'lead_source_id' => $source->id, 'loan_product_id' => $product->id])
+        ->and(ReportScheduleResource::normalise([...$answers, 'report' => ReportType::Custom]))
+        ->toMatchArray(['custom_report_id' => $custom->id, 'lead_source_id' => null, 'loan_product_id' => null]);
 });
 
 it('stops and restarts sending, and moves the next sending when the timing changes', function () {
