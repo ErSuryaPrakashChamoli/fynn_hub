@@ -17,7 +17,7 @@ integration has been verified against a live provider.
 
 | # | Criterion (directive §11) | Status | Evidence or what is missing |
 |---|---|---|---|
-| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 91 complete and verified, 20 implemented but not live-verified, 14 partially implemented, 4 blocked by an external dependency, 4 not implemented, 1 deferred (after M3; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
+| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 92 complete and verified, 21 implemented but not live-verified, 13 partially implemented, 4 blocked by an external dependency, 3 not implemented, 1 deferred (after M4-03; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
 | 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the items in M4–M5 are open |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
@@ -55,7 +55,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 18 | Lead intelligence and attribution | Complete | W5 for website consent |
 | 19 | Lead distribution engine | FLI side complete | L6–L8 (team names arrive with L6) |
 | 20 | CRM and LMS integrations | Built, not live | M4-06, M4-07; L1–L5 |
-| 21 | Sales feedback and conversion analysis | Partial | M4-03; L4 |
+| 21 | Sales feedback and conversion analysis | FLI side complete | L4 (the LMS's events) |
 | 22 | Marketing analytics and reporting | Core complete | M4-04, M4-05 |
 | 23 | Agency finance and profitability | Complete except e-invoicing | P16-06 waits for the accountant (O-15) |
 | 24 | Resource and workload management | Complete | Leave and public holidays do not reduce capacity |
