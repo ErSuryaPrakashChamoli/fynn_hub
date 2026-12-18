@@ -62,10 +62,14 @@ class DistributionEngine
 
     /**
      * Decides how a newly eligible lead is assigned, before it is queued
-     * for the LMS: the lead.create payload carries the decision.
+     * for the LMS: the lead.create payload carries the decision. Whose LMS
+     * the lead is routed for is kept with it, as the employees named are
+     * that LMS's.
      */
     public function route(Lead $lead): DistributionDecision
     {
+        $lead->forceFill(['lms_scope' => $lead->currentLmsScope()])->save();
+
         $version = $this->policies->resolve($lead);
 
         return $this->decide($lead, $version, $version?->strategy ?? DistributionStrategy::LmsDirect, [], afterDelivery: false);
@@ -456,7 +460,7 @@ class DistributionEngine
         }
 
         if (filled($name)) {
-            LmsEmployee::query()->updateOrCreate(['lms_employee_id' => $lmsEmployeeId], ['name' => Str::limit((string) $name, 250, ''), 'last_seen_at' => now()]);
+            LmsEmployee::query()->updateOrCreate(['lms_scope' => $lead->currentLmsScope(), 'lms_employee_id' => $lmsEmployeeId], ['name' => Str::limit((string) $name, 250, ''), 'last_seen_at' => now()]);
         }
 
         $this->lmsState->state($lead)->fill(['assignee_lms_id' => $lmsEmployeeId, 'assignee_name' => $name ?? $this->lmsState->state($lead)->assignee_name])->save();

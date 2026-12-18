@@ -45,7 +45,7 @@ class RunLmsReconciliation implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        TenantContext::run($this->organizationId, fn () => $reconciler->run($this->triggeredById === null ? null : User::query()->find($this->triggeredById)));
+        TenantContext::run($this->organizationId, fn () => $reconciler->runAll($this->triggeredById === null ? null : User::query()->find($this->triggeredById)));
     }
 
     /**

@@ -6,8 +6,10 @@ use App\Enums\AlertSeverity;
 use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
 use App\Enums\Integration;
+use App\Enums\IntegrationType;
 use App\Models\DeliveryAttempt;
 use App\Models\DistributionDecision;
+use App\Models\IntegrationConnection;
 use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
@@ -87,7 +89,7 @@ class DeliveryProcessor
         $response = match (true) {
             $this->isAssignment($delivery) => $this->lms->requestAssignment((string) $delivery->lead->central_lead_id, $delivery->payload, $delivery->idempotency_key),
             $delivery->target === DeliveryTarget::Lms => $this->lms->createLead($delivery->payload, $delivery->idempotency_key),
-            default => $this->website->push($delivery->payload, $delivery->idempotency_key),
+            default => $this->website->push($delivery->lead, $delivery->payload, $delivery->idempotency_key),
         };
 
         $outcome = $this->outcome($delivery, $response);
@@ -249,7 +251,9 @@ class DeliveryProcessor
     {
         if ($delivery->target !== DeliveryTarget::Lms) {
             if ($outcome === DeliveryStatus::Failed) {
-                $this->alerts->raise('website.status_push_failed', AlertSeverity::Warning, 'Website status push failed', $delivery->last_error, Integration::Website, ['delivery' => $delivery->uuid]);
+                $website = IntegrationConnection::forLead(IntegrationType::Website, $delivery->lead);
+
+                $this->alerts->raise(IntegrationConnection::alertKey('website.status_push_failed', $website), AlertSeverity::Warning, IntegrationConnection::alertTitle('Website status push failed', $website), $delivery->last_error, Integration::Website, ['delivery' => $delivery->uuid]);
             }
 
             return;
@@ -286,12 +290,14 @@ class DeliveryProcessor
             $this->distribution->leadDelivered($lead, (array) data_get($delivery->payload, 'assignment', []), is_array($answer) ? $answer : null);
         }
 
+        $connection = IntegrationConnection::forLead(IntegrationType::Lms, $lead);
+
         if ($outcome === DeliveryStatus::Failed) {
-            $this->alerts->raise('lms.delivery_failed', AlertSeverity::Critical, 'Leads could not be delivered to the LMS', $delivery->last_error, Integration::Lms, ['last_delivery' => $delivery->uuid]);
+            $this->alerts->raise(IntegrationConnection::alertKey('lms.delivery_failed', $connection), AlertSeverity::Critical, IntegrationConnection::alertTitle('Leads could not be delivered to the LMS', $connection), $delivery->last_error, Integration::Lms, ['last_delivery' => $delivery->uuid]);
         }
 
         if (in_array($response->status, [401, 403], true)) {
-            $this->alerts->raise('lms.auth_rejected', AlertSeverity::Critical, 'The LMS rejected FynnHub\'s credentials', $response->error, Integration::Lms);
+            $this->alerts->raise(IntegrationConnection::alertKey('lms.auth_rejected', $connection), AlertSeverity::Critical, IntegrationConnection::alertTitle('The LMS rejected FynnHub\'s credentials', $connection), $response->error, Integration::Lms);
         }
     }
 

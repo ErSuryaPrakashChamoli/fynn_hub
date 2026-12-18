@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ApiClients\Schemas;
 
 use App\Enums\ApiClientKind;
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\ApiClient;
 use Closure;
 use Filament\Forms\Components\Field;
@@ -38,6 +39,14 @@ class ApiClientForm
                     ->required()
                     ->live()
                     ->helperText('Website: sends website leads. LMS: sends LMS events. Partner: sends leads in FynnHub\'s format. Google Ads: lead form webhook.')
+                : null,
+            $includeKind
+                ? Select::make('workspace_id')
+                    ->label('LMS of')
+                    ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                    ->placeholder('The organization')
+                    ->visible(fn (Get $get): bool => self::kind($get, null) === ApiClientKind::Lms)
+                    ->helperText('Choose a client when this is the client\'s own LMS: the key can then only report on and claim that client\'s leads. It cannot be changed later.')
                 : null,
             Select::make('lead_source_id')
                 ->label('Lead source')

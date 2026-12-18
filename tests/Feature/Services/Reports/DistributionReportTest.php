@@ -17,6 +17,8 @@ use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -176,4 +178,31 @@ it('shows a member limited to some clients only their leads\' routing', function
         ->and($report->capacity($filters)['rows']->sole()['listed'])->toBe(1)
         ->and($report->salesOutcomes($filters)->sole()['leads'])->toBe(1)
         ->and($report->pools($filters)['opened'])->toBe(0);
+});
+
+it('keeps employees of two LMSs with the same id apart', function () {
+    $client = Workspace::factory()->create();
+    LmsEmployee::query()->create(['lms_employee_id' => '7', 'name' => 'Ravi Kumar']);
+    LmsEmployee::query()->create(['lms_scope' => $client->id, 'lms_employee_id' => '7', 'name' => 'Priya Sharma']);
+
+    foreach ([[0, 10, 1], [0, 10, 1], [$client->id, 30, 0]] as [$scope, $minutes, $active]) {
+        $lead = heldLead('7', LmsMilestone::Qualified);
+        $lead->update(['lms_scope' => $scope]);
+        routingDecision(DistributionStrategy::Fcfs, DecisionOutcome::Confirmed, '7', ['lead_id' => $lead->id, 'resolved_at' => now()->addMinutes($minutes), 'candidates' => [['lms_employee_id' => '7', 'name' => 'Seven', 'active_leads' => $active]]]);
+        poolEntry(PoolEntryStatus::Claimed, 5, '7', ['lead_id' => $lead->id]);
+    }
+
+    $report = app(DistributionReport::class);
+    $filters = ReportFilters::fromArray([]);
+    $pick = fn (Collection $rows, string ...$keys): array => $rows->map(fn (array $row): array => array_values(Arr::only($row, $keys)))->all();
+
+    expect($pick($report->byEmployee($filters), 'employee', 'requested', 'median_minutes_to_confirm', 'claims'))->toBe([['Ravi Kumar', 2, 10.0, 2], ['Priya Sharma', 1, 30.0, 1]])
+        ->and($pick($report->capacity($filters)['rows'], 'employee', 'listed', 'active_leads'))->toBe([['Ravi Kumar', 2, 1], ['Priya Sharma', 1, 0]])
+        ->and($pick($report->salesOutcomes($filters), 'employee', 'leads', 'qualified'))->toBe([['Ravi Kumar', 2, 2], ['Priya Sharma', 1, 1]]);
+});
+
+it('names an employee the directory does not know by their id, without the LMS it belongs to', function () {
+    poolEntry(PoolEntryStatus::Claimed, 5, 'E9');
+
+    expect(app(DistributionReport::class)->byEmployee(ReportFilters::fromArray([]))->sole()['employee'])->toBe('E9');
 });

@@ -7,6 +7,7 @@ use App\Models\DistributionDecision;
 use App\Models\DistributionPolicy;
 use App\Models\DistributionPolicyVersion;
 use App\Models\Lead;
+use App\Models\LmsEmployee;
 use App\Services\Distribution\Factors\PerformanceHistory;
 use App\Services\Distribution\Strategies\FcfsStrategy;
 use App\Services\Distribution\Strategies\WeightedStrategy;
@@ -119,16 +120,18 @@ class DistributionReplay
             $takenFrom[$label] = ($takenFrom[$label] ?? 0) + 1;
 
             if ($actualId !== null) {
-                $employees[$actualId] ??= ['lms_employee_id' => (string) $actualId, 'name' => (string) ($lead->lmsState->assignee_name ?? $actualId), 'actual' => 0, 'replay' => 0];
-                $employees[$actualId]['actual']++;
+                $employeeKey = LmsEmployee::key($lead->lms_scope, (string) $actualId);
+                $employees[$employeeKey] ??= ['lms_employee_id' => (string) $actualId, 'name' => (string) ($lead->lmsState->assignee_name ?? $actualId), 'actual' => 0, 'replay' => 0];
+                $employees[$employeeKey]['actual']++;
             }
 
             [$outcome, $chosen] = $this->choose($version, $lead, $at, $random, $histories);
             $result['results'][$outcome]++;
 
             if ($chosen !== null) {
-                $employees[$chosen->lmsEmployeeId] ??= ['lms_employee_id' => $chosen->lmsEmployeeId, 'name' => $chosen->name, 'actual' => 0, 'replay' => 0];
-                $employees[$chosen->lmsEmployeeId]['replay']++;
+                $employeeKey = LmsEmployee::key($lead->lms_scope, $chosen->lmsEmployeeId);
+                $employees[$employeeKey] ??= ['lms_employee_id' => $chosen->lmsEmployeeId, 'name' => $chosen->name, 'actual' => 0, 'replay' => 0];
+                $employees[$employeeKey]['replay']++;
             }
 
             $handledAlike = match ($outcome) {
@@ -190,7 +193,7 @@ class DistributionReplay
     /**
      * What the version's strategy does with the lead, and whom it chooses.
      *
-     * @param  array<string, PerformanceHistory>  $histories  by the organization's day, filled as needed
+     * @param  array<string, PerformanceHistory>  $histories  by whose LMS and the organization's day, filled as needed
      * @return array{0: 'same'|'different'|'nobody_free'|'pool'|'lms'|'no_list', 1: ?AssignmentCandidate}
      */
     private function choose(DistributionPolicyVersion $version, Lead $lead, CarbonImmutable $at, SeededRandomSource $random, array &$histories): array
@@ -223,8 +226,8 @@ class DistributionReplay
             $chosen = $this->fcfs->choose($candidates, $context);
         } else {
             $dayStart = $at->setTimezone(TenantContext::timezone())->startOfDay();
-            $histories[$dayStart->toDateString()] ??= PerformanceHistory::load((int) $version->setting('lookback_days', 90), (int) $version->setting('minimum_sample', 5), $dayStart);
-            $ranking = $this->weighted->rank($candidates, $context, $histories[$dayStart->toDateString()], $at);
+            $history = $histories[$lead->lms_scope.':'.$dayStart->toDateString()] ??= PerformanceHistory::load((int) $version->setting('lookback_days', 90), (int) $version->setting('minimum_sample', 5), $dayStart, $lead->lms_scope);
+            $ranking = $this->weighted->rank($candidates, $context, $history, $at);
             $chosen = $ranking['eligible'] === [] ? null : WeightedStrategy::draw($ranking['eligible'], $ranking['scores'], $random->fraction() * 100);
         }
 

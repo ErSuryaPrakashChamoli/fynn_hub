@@ -304,6 +304,11 @@ paths:
         FynnHub pulls the lead's state from the LMS (`GET /api/fynnhub/v1/leads/{id}`)
         and applies the waiting events.
 
+        An LMS may report only on leads that belong with it. A key limited to
+        one client is that client's own LMS and may report on that client's
+        leads only; events about other leads are accepted into the inbox but
+        not applied. `event_id` needs to be unique within one LMS.
+
         **Sender pending:** FYNN-ON does not send these events yet (item L4).
       operationId: receiveLmsEvents
       parameters:
@@ -351,7 +356,8 @@ paths:
       summary: List the leads open for claims.
       description: |
         Requires ability `pool:read` (API client kind `lms`). Open, unexpired
-        entries of the client's organization, oldest first. The LMS already
+        entries of the leads that belong with the calling LMS (with a key
+        limited to one client, that client's), oldest first. The LMS already
         holds these leads (sent with `assignment.mode: pool`) and keeps them
         unassigned until FLI asks it to assign the winner.
       operationId: listPool
@@ -418,7 +424,7 @@ paths:
                   decision_id: { type: string }
                   message: { type: string }
         '404':
-          description: No such lead in the client's organization (`reason_code` not_found).
+          description: No such lead, or one that belongs with another LMS (`reason_code` not_found).
         '409':
           description: The claim lost.
           content:

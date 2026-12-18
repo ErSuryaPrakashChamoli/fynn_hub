@@ -14,6 +14,7 @@ class ReconciliationRunsTable
         return $table
             ->columns([
                 TextColumn::make('started_at')->label('Started')->dateTime('d M Y, H:i')->sortable(),
+                TextColumn::make('workspace.name')->label('LMS of')->placeholder('The organization'),
                 TextColumn::make('status')->badge()->color(fn (string $state): string => ReconciliationRunInfolist::statusColor($state)),
                 TextColumn::make('checked')->numeric(),
                 TextColumn::make('mismatches')->numeric(),

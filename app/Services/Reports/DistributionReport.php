@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * How leads were routed in a period: the routing decisions made by
@@ -69,32 +70,37 @@ class DistributionReport
      */
     public function byEmployee(ReportFilters $filters): Collection
     {
+        $key = fn (object $row): string => LmsEmployee::key((int) $row->lms_scope, (string) $row->employee);
         $decisions = $this->ofVisibleLeads(DistributionDecision::query())
             ->whereBetween('decided_at', $filters->between())
             ->whereNotNull('requested_lms_employee_id')
-            ->selectRaw('requested_lms_employee_id as employee, outcome, COUNT(*) as total, MAX(requested_employee_name) as name')
-            ->groupBy('requested_lms_employee_id', 'outcome')
+            ->join('leads', 'leads.id', '=', 'distribution_decisions.lead_id')
+            ->selectRaw('leads.lms_scope as lms_scope, requested_lms_employee_id as employee, outcome, COUNT(*) as total, MAX(requested_employee_name) as name')
+            ->groupBy('leads.lms_scope', 'requested_lms_employee_id', 'outcome')
             ->toBase()
             ->get()
-            ->groupBy('employee');
+            ->groupBy($key);
         $claims = $this->ofVisibleLeads(LeadPoolEntry::query())
             ->whereBetween('claimed_at', $filters->between())
             ->whereNotNull('claimed_by_lms_employee_id')
-            ->selectRaw('claimed_by_lms_employee_id as employee, COUNT(*) as total')
-            ->groupBy('claimed_by_lms_employee_id')
+            ->join('leads', 'leads.id', '=', 'lead_pool_entries.lead_id')
+            ->selectRaw('leads.lms_scope as lms_scope, claimed_by_lms_employee_id as employee, COUNT(*) as total')
+            ->groupBy('leads.lms_scope', 'claimed_by_lms_employee_id')
             ->toBase()
-            ->pluck('total', 'employee');
+            ->get()
+            ->mapWithKeys(fn (object $row): array => [$key($row) => (int) $row->total]);
         $confirmations = $this->ofVisibleLeads(DistributionDecision::query())
             ->whereBetween('decided_at', $filters->between())
             ->where('outcome', DecisionOutcome::Confirmed)
             ->whereNotNull('requested_lms_employee_id')
             ->whereNotNull('resolved_at')
+            ->join('leads', 'leads.id', '=', 'distribution_decisions.lead_id')
             ->toBase()
-            ->get(['requested_lms_employee_id', 'decided_at', 'resolved_at'])
-            ->groupBy('requested_lms_employee_id')
+            ->get(['leads.lms_scope', 'requested_lms_employee_id as employee', 'decided_at', 'resolved_at'])
+            ->groupBy($key)
             ->map(fn (Collection $rows): float => round((float) $rows->map(fn (object $row): float => (strtotime((string) $row->resolved_at) - strtotime((string) $row->decided_at)) / 60)->median(), 1));
-        $ids = $decisions->keys()->merge($claims->keys())->map(fn (mixed $id): string => (string) $id)->unique();
-        $names = LmsEmployee::query()->whereIn('lms_employee_id', $ids->all())->pluck('name', 'lms_employee_id');
+        $ids = $decisions->keys()->merge($claims->keys())->unique();
+        $names = LmsEmployee::namesByKey($ids);
 
         return $ids
             ->map(function (string $id) use ($decisions, $claims, $confirmations, $names): array {
@@ -104,7 +110,7 @@ class DistributionReport
                 $answered = $confirmed + $count(DecisionOutcome::Rejected, DecisionOutcome::Overridden);
 
                 return [
-                    'employee' => (string) ($names->get($id) ?? $rows->first()?->name ?? $id),
+                    'employee' => (string) ($names[$id] ?? $rows->first()?->name ?? Str::after($id, ':')),
                     'requested' => (int) $rows->sum('total'),
                     'confirmed' => $confirmed,
                     'refused' => $count(DecisionOutcome::Rejected),
@@ -134,10 +140,11 @@ class DistributionReport
             ->whereBetween('decided_at', $filters->between())
             ->whereNotNull('candidates')
             ->orderByDesc('decided_at')
-            ->orderByDesc('id')
+            ->orderByDesc('distribution_decisions.id')
             ->limit(self::MaxCapacityLists + 1)
+            ->join('leads', 'leads.id', '=', 'distribution_decisions.lead_id')
             ->toBase()
-            ->get(['decided_at', 'candidates']);
+            ->get(['leads.lms_scope', 'decided_at', 'candidates']);
         $employees = [];
 
         foreach ($decisions->take(self::MaxCapacityLists) as $decision) {
@@ -148,20 +155,21 @@ class DistributionReport
                     continue;
                 }
 
-                $employees[$candidate->lmsEmployeeId] ??= ['latest' => $candidate, 'reported_at' => (string) $decision->decided_at, 'listed' => 0, 'without_room' => 0, 'uses' => []];
-                $employees[$candidate->lmsEmployeeId]['listed']++;
-                $employees[$candidate->lmsEmployeeId]['without_room'] += $candidate->hasCapacity() ? 0 : 1;
+                $id = LmsEmployee::key((int) $decision->lms_scope, $candidate->lmsEmployeeId);
+                $employees[$id] ??= ['latest' => $candidate, 'reported_at' => (string) $decision->decided_at, 'listed' => 0, 'without_room' => 0, 'uses' => []];
+                $employees[$id]['listed']++;
+                $employees[$id]['without_room'] += $candidate->hasCapacity() ? 0 : 1;
 
                 if ($candidate->maxActiveLeads !== null && $candidate->maxActiveLeads > 0) {
-                    $employees[$candidate->lmsEmployeeId]['uses'][] = $candidate->activeLeads / $candidate->maxActiveLeads;
+                    $employees[$id]['uses'][] = $candidate->activeLeads / $candidate->maxActiveLeads;
                 }
             }
         }
 
-        $names = LmsEmployee::query()->whereIn('lms_employee_id', array_map(strval(...), array_keys($employees)))->pluck('name', 'lms_employee_id');
+        $names = LmsEmployee::namesByKey(array_keys($employees));
         $rows = collect($employees)
-            ->map(fn (array $row, string|int $id): array => [
-                'employee' => (string) ($names->get((string) $id) ?? $row['latest']->name),
+            ->map(fn (array $row, string $id): array => [
+                'employee' => (string) ($names[$id] ?? $row['latest']->name),
                 'listed' => $row['listed'],
                 'without_room' => $row['without_room'],
                 'without_room_rate' => round($row['without_room'] / $row['listed'] * 100, 1),
@@ -197,6 +205,7 @@ class DistributionReport
             ->join('lead_lms_states', 'lead_lms_states.lead_id', '=', 'leads.id')
             ->whereNotNull('lead_lms_states.assignee_lms_id')
             ->selectRaw(implode(', ', [
+                'leads.lms_scope as lms_scope',
                 'lead_lms_states.assignee_lms_id as employee',
                 'MAX(lead_lms_states.assignee_name) as name',
                 'COUNT(*) as leads',
@@ -206,14 +215,15 @@ class DistributionReport
                 "SUM(CASE WHEN {$disbursed} THEN COALESCE(lead_lms_states.disbursed_amount, 0) ELSE 0 END) as disbursed_amount",
                 "SUM(CASE WHEN leads.lms_outcome IN ('".LmsOutcome::NotInterested->value."', '".LmsOutcome::NotEligible->value."') THEN 1 ELSE 0 END) as lost",
             ]))
-            ->groupBy('lead_lms_states.assignee_lms_id')
+            ->groupBy('leads.lms_scope', 'lead_lms_states.assignee_lms_id')
             ->toBase()
             ->get();
-        $names = LmsEmployee::query()->whereIn('lms_employee_id', $rows->pluck('employee')->map(fn (mixed $id): string => (string) $id)->all())->pluck('name', 'lms_employee_id');
+        $key = fn (object $row): string => LmsEmployee::key((int) $row->lms_scope, (string) $row->employee);
+        $names = LmsEmployee::namesByKey($rows->map($key));
 
         return $rows
             ->map(fn (object $row): array => [
-                'employee' => (string) ($names->get((string) $row->employee) ?? $row->name ?? $row->employee),
+                'employee' => (string) ($names[$key($row)] ?? $row->name ?? $row->employee),
                 'leads' => (int) $row->leads,
                 'qualified' => (int) $row->qualified,
                 'approved' => (int) $row->approved,

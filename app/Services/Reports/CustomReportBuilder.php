@@ -19,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Str;
 
 /**
  * A custom report: the leads its filters and a range select, grouped by
@@ -67,7 +68,8 @@ class CustomReportBuilder
                 ->leftJoin('lead_lms_states', 'lead_lms_states.lead_id', '=', 'leads.id')
                 ->leftJoin('lms_employees', fn (JoinClause $join): JoinClause => $join
                     ->on('lms_employees.lms_employee_id', '=', 'lead_lms_states.assignee_lms_id')
-                    ->on('lms_employees.organization_id', '=', 'leads.organization_id'))
+                    ->on('lms_employees.organization_id', '=', 'leads.organization_id')
+                    ->on('lms_employees.lms_scope', '=', 'leads.lms_scope'))
                 ->when($start, fn (Builder $query, CarbonImmutable $start): Builder => $query->where('leads.received_at', '>=', $start))
                 ->when($end, fn (Builder $query, CarbonImmutable $end): Builder => $query->where('leads.received_at', '<', $end));
             $aliases = [];
@@ -75,10 +77,15 @@ class CustomReportBuilder
             foreach ($dimensions as $index => $dimension) {
                 $query->selectRaw($this->expression($dimension, $offset).' as d'.$index);
                 $aliases[] = 'd'.$index;
+
+                if ($dimension === ReportDimension::Employee) {
+                    $query->selectRaw('leads.lms_scope as lms_scope');
+                    $aliases[] = 'leads.lms_scope';
+                }
             }
 
             foreach ($query->selectRaw($this->sums())->groupBy($aliases)->toBase()->get() as $row) {
-                $keys = array_map(fn (ReportDimension $dimension, int $index): string => $this->key($dimension, $row->{'d'.$index}), $dimensions, array_keys($dimensions));
+                $keys = array_map(fn (ReportDimension $dimension, int $index): string => $this->key($dimension, $row->{'d'.$index}, (int) ($row->lms_scope ?? 0)), $dimensions, array_keys($dimensions));
                 $id = implode("\n", $keys);
                 $groups[$id] ??= ['keys' => $keys, 'sums' => array_fill_keys(self::SumColumns, 0)];
 
@@ -200,9 +207,9 @@ class CustomReportBuilder
 
     /**
      * A group's key for a dimension: the local day folded into its week
-     * (from Monday) or month.
+     * (from Monday) or month, an employee with the LMS whose they are.
      */
-    private function key(ReportDimension $dimension, mixed $value): string
+    private function key(ReportDimension $dimension, mixed $value, int $lmsScope): string
     {
         if ($value === null || $value === '') {
             return self::NoValue;
@@ -211,6 +218,7 @@ class CustomReportBuilder
         return match ($dimension) {
             ReportDimension::Week => CarbonImmutable::parse((string) $value)->startOfWeek(CarbonInterface::MONDAY)->toDateString(),
             ReportDimension::Month => substr((string) $value, 0, 7),
+            ReportDimension::Employee => LmsEmployee::key($lmsScope, (string) $value),
             default => (string) $value,
         };
     }
@@ -231,10 +239,7 @@ class CustomReportBuilder
                 ReportDimension::Product => LoanProduct::query()->whereKey($keys)->pluck('name', 'id')->all(),
                 ReportDimension::Client => Workspace::query()->whereKey($keys)->pluck('name', 'id')->all(),
                 ReportDimension::Platform => array_combine($keys, array_map(fn (string $key): string => LeadChannel::tryFrom($key)?->getLabel() ?? $key, $keys)),
-                ReportDimension::Employee => array_replace(
-                    LeadLmsState::query()->whereIn('assignee_lms_id', $keys)->whereNotNull('assignee_name')->pluck('assignee_name', 'assignee_lms_id')->all(),
-                    LmsEmployee::query()->whereIn('lms_employee_id', $keys)->pluck('name', 'lms_employee_id')->all(),
-                ),
+                ReportDimension::Employee => $this->employeeNames($keys),
                 ReportDimension::Team => LmsEmployee::query()->whereNotNull('team')->orderBy('team')->pluck('team')->unique(fn (string $team): string => mb_strtolower($team))->mapWithKeys(fn (string $team): array => [mb_strtolower($team) => $team])->all(),
                 ReportDimension::Day => array_combine($keys, array_map(fn (string $key): string => CarbonImmutable::parse($key)->format('d M Y'), $keys)),
                 ReportDimension::Week => array_combine($keys, array_map(fn (string $key): string => 'Week of '.CarbonImmutable::parse($key)->format('d M Y'), $keys)),
@@ -253,6 +258,29 @@ class CustomReportBuilder
 
             return $labels;
         }, $dimensions, array_keys($dimensions));
+    }
+
+    /**
+     * Employees' names by key: as the directory has them, otherwise as the
+     * LMS gave them with a lead, otherwise their id there.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, string>
+     */
+    private function employeeNames(array $keys): array
+    {
+        $ids = array_combine($keys, array_map(fn (string $key): string => Str::after($key, ':'), $keys));
+        $onLeads = LeadLmsState::query()
+            ->join('leads', 'leads.id', '=', 'lead_lms_states.lead_id')
+            ->whereIn('lead_lms_states.assignee_lms_id', array_values(array_unique($ids)))
+            ->whereNotNull('lead_lms_states.assignee_name')
+            ->distinct()
+            ->toBase()
+            ->get(['leads.lms_scope', 'lead_lms_states.assignee_lms_id', 'lead_lms_states.assignee_name'])
+            ->mapWithKeys(fn (object $row): array => [LmsEmployee::key((int) $row->lms_scope, (string) $row->assignee_lms_id) => (string) $row->assignee_name])
+            ->all();
+
+        return array_replace($ids, $onLeads, LmsEmployee::namesByKey($keys));
     }
 
     /**

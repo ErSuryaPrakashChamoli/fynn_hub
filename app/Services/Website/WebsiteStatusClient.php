@@ -5,6 +5,7 @@ namespace App\Services\Website;
 use App\Enums\Integration;
 use App\Enums\IntegrationType;
 use App\Models\IntegrationConnection;
+use App\Models\Lead;
 use App\Services\Monitoring\HttpCallLogger;
 use App\Services\Outbound\RemoteResponse;
 use App\Services\Security\RequestSigner;
@@ -14,20 +15,21 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
- * Pushes lead status updates to the current organization's website through
- * its own "website status push" connection (decision D17). FynnEdge's
- * website has no endpoint for this yet (requirement W3).
+ * Pushes a lead's status updates to the website of its client, or the
+ * organization's when the client has no "website status push" connection of
+ * its own (decision D17). FynnEdge's website has no endpoint for this yet
+ * (requirement W3).
  */
 class WebsiteStatusClient
 {
     public function __construct(private HttpCallLogger $logger) {}
 
     /**
-     * The current organization's website connection, when it can be used.
+     * The website connection for the lead's updates, when it can be used.
      */
-    public static function connection(): ?IntegrationConnection
+    public static function connection(Lead $lead): ?IntegrationConnection
     {
-        $connection = IntegrationConnection::forCurrentTenant(IntegrationType::Website);
+        $connection = IntegrationConnection::forLead(IntegrationType::Website, $lead);
 
         return $connection !== null && $connection->isUsable() ? $connection : null;
     }
@@ -35,9 +37,9 @@ class WebsiteStatusClient
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function push(array $payload, string $idempotencyKey): RemoteResponse
+    public function push(Lead $lead, array $payload, string $idempotencyKey): RemoteResponse
     {
-        $connection = self::connection();
+        $connection = self::connection($lead);
 
         if ($connection === null) {
             return new RemoteResponse(null, error: 'This organization has no enabled, complete website status connection.');

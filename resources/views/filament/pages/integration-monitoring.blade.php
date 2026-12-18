@@ -83,9 +83,9 @@
     <div class="grid gap-6 xl:grid-cols-2">
         <x-filament::section heading="Settings" description="From the server environment. Secrets are never shown.">
             <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                @foreach ($settings as $label => $value)
-                    <dt class="text-gray-500 dark:text-gray-400">{{ $label }}</dt>
-                    <dd>{{ $value }}</dd>
+                @foreach ($settings as $setting)
+                    <dt class="text-gray-500 dark:text-gray-400">{{ $setting['label'] }}</dt>
+                    <dd>{{ $setting['value'] }}</dd>
                 @endforeach
             </dl>
         </x-filament::section>

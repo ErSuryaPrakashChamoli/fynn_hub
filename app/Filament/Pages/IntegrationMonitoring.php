@@ -131,31 +131,40 @@ class IntegrationMonitoring extends Page
      * Whether each of this organization's integrations is switched on,
      * without revealing any secret.
      *
-     * @return array<string, string>
+     * @return list<array{label: string, value: string}>
      */
     private function settings(): array
     {
         $organization = TenantContext::organization();
 
         return [
-            'LMS delivery' => $this->connectionSummary(IntegrationType::Lms, 'Off: eligible leads wait as pending'),
-            'Website status push' => $this->connectionSummary(IntegrationType::Website, 'Off: the website polls the status API'),
-            'Meta app (platform)' => filled(config('fynnhub.meta.app_id')) && filled(config('fynnhub.meta.app_secret')) ? 'Configured (Graph '.config('fynnhub.meta.graph_version').')' : 'Not configured',
-            'Meta webhook verify token (platform)' => filled(config('fynnhub.meta.webhook_verify_token')) ? 'Set' : 'Not set',
-            'Alert email' => filled($organization?->settings['alert_email'] ?? null) ? 'Set' : 'Not set: alerts go to the owners',
+            ['label' => 'LMS delivery', 'value' => $this->connectionSummary(IntegrationType::Lms, IntegrationConnection::forCurrentTenant(IntegrationType::Lms))],
+            ['label' => 'Website status push', 'value' => $this->connectionSummary(IntegrationType::Website, IntegrationConnection::forCurrentTenant(IntegrationType::Website))],
+            ...IntegrationConnection::query()
+                ->whereNotNull('workspace_id')
+                ->with('workspace')
+                ->orderBy('type')
+                ->orderBy('workspace_id')
+                ->get()
+                ->map(fn (IntegrationConnection $connection): array => [
+                    'label' => ($connection->type === IntegrationType::Lms ? 'LMS delivery: ' : 'Website status push: ').$connection->workspace?->name,
+                    'value' => $this->connectionSummary($connection->type, $connection),
+                ])
+                ->all(),
+            ['label' => 'Meta app (platform)', 'value' => filled(config('fynnhub.meta.app_id')) && filled(config('fynnhub.meta.app_secret')) ? 'Configured (Graph '.config('fynnhub.meta.graph_version').')' : 'Not configured'],
+            ['label' => 'Meta webhook verify token (platform)', 'value' => filled(config('fynnhub.meta.webhook_verify_token')) ? 'Set' : 'Not set'],
+            ['label' => 'Alert email', 'value' => filled($organization?->settings['alert_email'] ?? null) ? 'Set' : 'Not set: alerts go to the owners'],
         ];
     }
 
-    private function connectionSummary(IntegrationType $type, string $offLabel): string
+    private function connectionSummary(IntegrationType $type, ?IntegrationConnection $connection): string
     {
-        $connection = IntegrationConnection::forCurrentTenant($type);
-
         if ($connection === null) {
             return 'Not connected';
         }
 
         if (! $connection->is_enabled) {
-            return $offLabel;
+            return $type === IntegrationType::Lms ? 'Off: eligible leads wait as pending' : 'Off: the website polls the status API';
         }
 
         if (! $connection->isUsable()) {

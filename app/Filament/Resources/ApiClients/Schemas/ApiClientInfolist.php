@@ -19,6 +19,7 @@ class ApiClientInfolist
                         TextEntry::make('name'),
                         TextEntry::make('kind')->badge(),
                         TextEntry::make('source.name')->label('Lead source')->placeholder('-'),
+                        TextEntry::make('workspace.name')->label('Limited to')->placeholder('-'),
                         TextEntry::make('abilities')
                             ->state(fn (ApiClient $record): array => array_map(fn ($ability): string => $ability->value, $record->kind->abilities()))
                             ->badge()

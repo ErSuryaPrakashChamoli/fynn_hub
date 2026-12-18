@@ -71,6 +71,13 @@ class LmsEventProcessor
             return;
         }
 
+        if (! $this->mayReportOn($message, $lead)) {
+            $this->finish($message, InboundStatus::Rejected, 'The lead belongs with another LMS than the one that sent the event.');
+            $this->alerts->raise('lms.foreign_lead', AlertSeverity::Warning, 'An LMS sent events for leads that belong with another LMS', 'Event '.($event['event_id'] ?? '?').' is about lead '.$lead->reference.'. Check which client the LMS\'s API client is limited to (Integrations).', Integration::Lms);
+
+            return;
+        }
+
         $message->forceFill(['lead_id' => $lead->getKey()])->save();
 
         $applied = DB::transaction(function () use ($message, $lead, $event, $acceptGap): bool {
@@ -108,6 +115,34 @@ class LmsEventProcessor
         if ($applied) {
             $this->releaseNext($lead);
         }
+    }
+
+    /**
+     * The inbox's id for an event: each LMS numbers its own events, so a
+     * client's own LMS has its ids apart from the organization's.
+     */
+    public static function externalId(int $lmsScope, string $eventId): string
+    {
+        return $lmsScope === 0 ? $eventId : 'client-'.$lmsScope.':'.$eventId;
+    }
+
+    /**
+     * Whether the message's sender is the LMS the lead belongs with: an API
+     * client limited to a client that has an LMS of its own is that LMS,
+     * any other is the organization's, and one limited to a client may
+     * report on that client's leads only. Events FLI fetched itself have no
+     * sender.
+     */
+    private function mayReportOn(InboundMessage $message, Lead $lead): bool
+    {
+        $sender = $message->apiClient;
+
+        if ($sender === null) {
+            return true;
+        }
+
+        return $lead->currentLmsScope() === $sender->lmsScope()
+            && ($sender->workspace_id === null || (int) $sender->workspace_id === (int) $lead->workspace_id);
     }
 
     /**
@@ -189,7 +224,7 @@ class LmsEventProcessor
             case 'lead.assigned':
             case 'lead.reassigned':
             case 'application.owner_changed':
-                $name = $this->applyAssignment($state, $data);
+                $name = $this->applyAssignment($lead, $state, $data);
                 $assigneeId = $this->scalar(Arr::get($data, 'assignee.lms_employee_id'));
 
                 if ($assigneeId !== null && $type !== 'application.owner_changed') {
@@ -266,7 +301,7 @@ class LmsEventProcessor
     /**
      * @param  array<string, mixed>  $data
      */
-    private function applyAssignment(LeadLmsState $state, array $data): ?string
+    private function applyAssignment(Lead $lead, LeadLmsState $state, array $data): ?string
     {
         $assignee = (array) ($data['assignee'] ?? []);
 
@@ -274,7 +309,7 @@ class LmsEventProcessor
             $id = $this->scalar($person['lms_employee_id'] ?? null);
 
             if ($id !== null && filled($person['name'] ?? null)) {
-                LmsEmployee::query()->updateOrCreate(['lms_employee_id' => $id], [
+                LmsEmployee::query()->updateOrCreate(['lms_scope' => $lead->currentLmsScope(), 'lms_employee_id' => $id], [
                     'name' => Str::limit((string) $person['name'], 250, ''),
                     'designation' => $this->scalar($person['designation'] ?? null),
                     'last_seen_at' => now(),

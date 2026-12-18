@@ -9,16 +9,21 @@ use App\Enums\HealthStatus;
 use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use App\Enums\Integration;
+use App\Enums\IntegrationType;
 use App\Enums\MetaConnectionStatus;
 use App\Models\InboundMessage;
+use App\Models\IntegrationConnection;
 use App\Models\IntegrationHealthCheck;
+use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\MetaConnection;
 use App\Models\Organization;
 use App\Models\OutboundDelivery;
-use App\Services\Lms\LmsClient;
+use App\Services\Lms\TenantLmsClient;
 use App\Services\Meta\MetaGraphClient;
 use App\Support\Tenancy\TenantContext;
+use App\Support\Tenancy\WorkspaceScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Throwable;
@@ -30,7 +35,7 @@ use Throwable;
 class IntegrationMonitor
 {
     public function __construct(
-        private LmsClient $lms,
+        private TenantLmsClient $lms,
         private MetaGraphClient $meta,
         private AlertManager $alerts,
     ) {}
@@ -76,50 +81,95 @@ class IntegrationMonitor
         ];
     }
 
+    /**
+     * Every LMS: the organization's own and each client's, checked on its
+     * own with its own alerts, and recorded as one check with the worst
+     * status.
+     */
     private function checkLms(): IntegrationHealthCheck
     {
-        $waiting = OutboundDelivery::query()->where('target', DeliveryTarget::Lms)->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])->count();
-        $failed = OutboundDelivery::query()->where('target', DeliveryTarget::Lms)->where('status', DeliveryStatus::Failed)->where('completed_at', '>=', now()->subDay())->count();
-        $heldEvents = InboundMessage::query()->where('channel', InboundChannel::LmsEvent)->where('status', InboundStatus::Held)->where('available_at', '<', now()->subMinutes(5))->count();
-        $details = ['waiting_deliveries' => $waiting, 'failed_deliveries_24h' => $failed, 'overdue_held_events' => $heldEvents];
+        $own = $this->checkLmsOf(IntegrationConnection::forCurrentTenant(IntegrationType::Lms));
+        $clients = IntegrationConnection::query()
+            ->where('type', IntegrationType::Lms)
+            ->whereNotNull('workspace_id')
+            ->with('workspace')
+            ->orderBy('workspace_id')
+            ->get()
+            ->map(fn (IntegrationConnection $connection): array => ['client' => (string) $connection->workspace?->name, ...$this->checkLmsOf($connection)]);
 
-        if (! $this->lms->isConfigured()) {
-            $waiting > 0
-                ? $this->alerts->raise('lms.not_enabled', AlertSeverity::Info, 'Leads are waiting for the LMS integration', $waiting.' lead(s) are queued for the LMS, but this organization has no enabled LMS connection (Configuration → Integrations).', Integration::Lms)
-                : $this->alerts->resolve('lms.not_enabled');
-
-            return $this->record(Integration::Lms, HealthStatus::NotConfigured, null, 'No enabled LMS connection. '.$waiting.' delivery(ies) waiting.', $details);
+        if ($clients->isEmpty()) {
+            return $this->record(Integration::Lms, $own['status'], $own['latency'], $own['message'], $own['details']);
         }
 
-        $this->alerts->resolve('lms.not_enabled');
+        $order = [HealthStatus::NotConfigured, HealthStatus::Up, HealthStatus::Degraded, HealthStatus::Down];
+        $worst = collect([$own, ...$clients])
+            ->pluck('status')
+            ->sortByDesc(fn (HealthStatus $status): int => (int) array_search($status, $order, true))
+            ->first();
 
-        $health = $this->lms->health();
+        return $this->record(
+            Integration::Lms,
+            $worst,
+            $own['latency'],
+            implode(' ', [$own['message'], ...$clients->map(fn (array $check): string => $check['client'].': '.$check['message'])]),
+            [...$own['details'], 'clients' => $clients->map(fn (array $check): array => ['client' => $check['client'], 'status' => $check['status']->value, ...$check['details']])->all()],
+        );
+    }
+
+    /**
+     * One LMS: the connection's, or the organization's when it has none.
+     *
+     * @return array{status: HealthStatus, latency: ?int, message: ?string, details: array<string, int>}
+     */
+    private function checkLmsOf(?IntegrationConnection $connection): array
+    {
+        $key = fn (string $key): string => IntegrationConnection::alertKey($key, $connection);
+        $title = fn (string $title): string => IntegrationConnection::alertTitle($title, $connection);
+        $leads = fn (): Builder => Lead::query()->withoutGlobalScope(WorkspaceScope::class)->servedBy(IntegrationType::Lms, $connection?->scope() ?? 0)->select('leads.id');
+        $deliveries = fn (): Builder => OutboundDelivery::query()->where('target', DeliveryTarget::Lms)->whereIn('lead_id', $leads());
+
+        $waiting = $deliveries()->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])->count();
+        $failed = $deliveries()->where('status', DeliveryStatus::Failed)->where('completed_at', '>=', now()->subDay())->count();
+        $heldEvents = InboundMessage::query()->where('channel', InboundChannel::LmsEvent)->where('status', InboundStatus::Held)->where('available_at', '<', now()->subMinutes(5))->whereIn('lead_id', $leads())->count();
+        $details = ['waiting_deliveries' => $waiting, 'failed_deliveries_24h' => $failed, 'overdue_held_events' => $heldEvents];
+        $lms = $this->lms->through($connection);
+
+        if (! $lms->isConfigured()) {
+            $waiting > 0
+                ? $this->alerts->raise($key('lms.not_enabled'), AlertSeverity::Info, $title('Leads are waiting for the LMS integration'), $waiting.' lead(s) are queued for the LMS, but '.($connection?->workspace_id === null ? 'this organization has no enabled LMS connection' : 'the client\'s own LMS connection is switched off or incomplete').' (Configuration → Integrations).', Integration::Lms)
+                : $this->alerts->resolve($key('lms.not_enabled'));
+
+            return ['status' => HealthStatus::NotConfigured, 'latency' => null, 'message' => 'No enabled LMS connection. '.$waiting.' delivery(ies) waiting.', 'details' => $details];
+        }
+
+        $this->alerts->resolve($key('lms.not_enabled'));
+
+        $health = $lms->health();
 
         if (! $health->successful()) {
-            $this->alerts->raise('lms.down', AlertSeverity::Critical, 'The LMS API is not responding', $health->error, Integration::Lms);
+            $this->alerts->raise($key('lms.down'), AlertSeverity::Critical, $title('The LMS API is not responding'), $health->error, Integration::Lms);
 
-            return $this->record(Integration::Lms, HealthStatus::Down, $health->durationMs, $health->error, $details);
+            return ['status' => HealthStatus::Down, 'latency' => $health->durationMs, 'message' => $health->error, 'details' => $details];
         }
 
-        $this->alerts->resolve('lms.down', 'LMS health check passed.');
+        $this->alerts->resolve($key('lms.down'), 'LMS health check passed.');
 
-        $backlog = OutboundDelivery::query()
-            ->where('target', DeliveryTarget::Lms)
+        $backlog = $deliveries()
             ->whereIn('status', [DeliveryStatus::Pending, DeliveryStatus::Retrying])
             ->where('created_at', '<', now()->subMinutes((int) config('fynnhub.monitoring.pending_delivery_minutes')))
             ->count();
 
         $backlog > 0
-            ? $this->alerts->raise('lms.backlog', AlertSeverity::Warning, 'Leads are waiting too long for the LMS', $backlog.' delivery(ies) older than '.config('fynnhub.monitoring.pending_delivery_minutes').' minutes.', Integration::Lms)
-            : $this->alerts->resolve('lms.backlog');
+            ? $this->alerts->raise($key('lms.backlog'), AlertSeverity::Warning, $title('Leads are waiting too long for the LMS'), $backlog.' delivery(ies) older than '.config('fynnhub.monitoring.pending_delivery_minutes').' minutes.', Integration::Lms)
+            : $this->alerts->resolve($key('lms.backlog'));
 
         $heldEvents > 0
-            ? $this->alerts->raise('lms.held_events', AlertSeverity::Warning, 'LMS events are waiting for missing sequences', $heldEvents.' held event(s) past the gap wait.', Integration::Lms)
-            : $this->alerts->resolve('lms.held_events');
+            ? $this->alerts->raise($key('lms.held_events'), AlertSeverity::Warning, $title('LMS events are waiting for missing sequences'), $heldEvents.' held event(s) past the gap wait.', Integration::Lms)
+            : $this->alerts->resolve($key('lms.held_events'));
 
         $status = $backlog > 0 || $failed > 0 || $heldEvents > 0 ? HealthStatus::Degraded : HealthStatus::Up;
 
-        return $this->record(Integration::Lms, $status, $health->durationMs, $status === HealthStatus::Up ? 'LMS API healthy.' : 'LMS reachable, with a backlog or failures.', $details);
+        return ['status' => $status, 'latency' => $health->durationMs, 'message' => $status === HealthStatus::Up ? 'LMS API healthy.' : 'LMS reachable, with a backlog or failures.', 'details' => $details];
     }
 
     private function checkWebsite(): IntegrationHealthCheck

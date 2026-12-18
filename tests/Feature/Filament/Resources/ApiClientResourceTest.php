@@ -9,6 +9,7 @@ use App\Models\ApiClient;
 use App\Models\AuditLog;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 
@@ -134,4 +135,34 @@ it('is not available to operations staff', function () {
     $this->actingAs(User::factory()->role(UserRole::Operations)->create());
 
     $this->get(route('filament.admin.resources.api-clients.index'))->assertForbidden();
+});
+
+it('issues the key of a client\'s own LMS, limited to that client', function () {
+    $client = Workspace::factory()->create(['name' => 'Acme']);
+
+    Livewire::test(ListApiClients::class)
+        ->callAction('issue', data: ['name' => 'Acme LMS', 'kind' => ApiClientKind::Lms->value, 'workspace_id' => $client->id])
+        ->assertHasNoActionErrors();
+
+    $key = ApiClient::query()->sole();
+
+    expect($key->workspace_id)->toBe($client->id);
+
+    Livewire::test(ListApiClients::class)->assertTableColumnStateSet('workspace.name', 'Acme', $key);
+});
+
+it('limits only an LMS key to a client, and only to one of this organization', function () {
+    $client = Workspace::factory()->create();
+    $foreign = inAnotherOrganization(fn (): Workspace => Workspace::factory()->create());
+
+    Livewire::test(ListApiClients::class)
+        ->callAction('issue', data: ['name' => 'Foreign', 'kind' => ApiClientKind::Lms->value, 'workspace_id' => $foreign->id])
+        ->assertHasActionErrors(['workspace_id']);
+
+    Livewire::test(ListApiClients::class)
+        ->callAction('issue', data: ['name' => 'Website', 'kind' => ApiClientKind::Website->value, 'workspace_id' => $client->id])
+        ->assertHasNoActionErrors();
+
+    expect($foreign->organization_id)->not->toBe($this->organization->id)
+        ->and(ApiClient::query()->sole()->workspace_id)->toBeNull();
 });

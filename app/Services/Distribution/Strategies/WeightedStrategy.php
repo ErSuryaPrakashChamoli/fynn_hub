@@ -95,7 +95,7 @@ class WeightedStrategy implements Strategy
 
         /** @var array<string, int> $weights */
         $weights = array_map(intval(...), (array) $context->setting('weights', []));
-        $history ??= PerformanceHistory::load((int) $context->setting('lookback_days', 90), (int) $context->setting('minimum_sample', 5));
+        $history ??= PerformanceHistory::load((int) $context->setting('lookback_days', 90), (int) $context->setting('minimum_sample', 5), lmsScope: $context->lead->currentLmsScope());
         $rampDays = (int) $context->setting('ramp_days', 30);
         $rampFloor = (float) $context->setting('ramp_floor', 0.25);
 

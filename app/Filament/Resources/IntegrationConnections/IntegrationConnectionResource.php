@@ -2,13 +2,17 @@
 
 namespace App\Filament\Resources\IntegrationConnections;
 
+use App\Enums\AlertStatus;
 use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
+use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Filament\Resources\IntegrationConnections\Pages\ManageIntegrationConnections;
 use App\Filament\Support\DomainRules;
+use App\Models\Alert;
 use App\Models\IntegrationConnection;
 use App\Rules\SafeOutboundUrl;
-use App\Services\Lms\LmsClient;
+use App\Services\Lms\TenantLmsClient;
+use App\Services\Monitoring\AlertManager;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -26,14 +30,16 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
- * The organization's own LMS/CRM and website connections. Secrets are
- * write-only: they are stored encrypted and never shown again.
+ * The LMS/CRM and website connections of the organization, and of clients
+ * that have their own. Secrets are write-only: they are stored encrypted
+ * and never shown again.
  */
 class IntegrationConnectionResource extends Resource
 {
@@ -55,13 +61,22 @@ class IntegrationConnectionResource extends Resource
     {
         return $schema
             ->components([
+                Select::make('workspace_id')
+                    ->label('For')
+                    ->options(fn (?IntegrationConnection $record): array => $record?->workspace === null ? ClientRequestResource::workspaceOptions() : [$record->workspace_id => $record->workspace->name])
+                    ->placeholder('Every client without its own')
+                    ->live()
+                    ->disabledOn('edit')
+                    ->visible(fn (?IntegrationConnection $record): bool => $record === null ? count(ClientRequestResource::workspaceOptions()) > 1 : $record->workspace_id !== null)
+                    ->helperText('Choose a client to connect its own LMS or website. That client\'s leads then go only there. Leads an LMS already holds stay with it.')
+                    ->columnSpanFull(),
                 Select::make('type')
                     ->options(fn (): array => collect(self::allowedTypes())->mapWithKeys(fn (IntegrationType $type): array => [$type->value => $type->getLabel()])->all())
                     ->required()
                     ->live()
                     ->disabledOn('edit')
-                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('organization_id', TenantContext::id()))
-                    ->validationMessages(['unique' => 'This organization already has a connection of this type. Edit it instead.'])
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule->where('organization_id', TenantContext::id())->where('workspace_key', (int) $get('workspace_id')))
+                    ->validationMessages(['unique' => 'There is already a connection of this type here. Edit it instead.'])
                     ->helperText('Only the integrations your plan includes are listed.'),
                 Select::make('provider')
                     ->options(fn (Get $get): array => collect(self::providersFor($get('type')))->mapWithKeys(fn (IntegrationProvider $provider): array => [$provider->value => $provider->getLabel()])->all())
@@ -119,8 +134,12 @@ class IntegrationConnectionResource extends Resource
     {
         return $table
             ->recordTitleAttribute('name')
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+                ->with('workspace')
+                ->when(TenantContext::workspaceIds() !== null, fn (Builder $query): Builder => $query->where(fn (Builder $query): Builder => $query->whereNull('workspace_id')->orWhereIn('workspace_id', TenantContext::workspaceIds()))))
             ->columns([
                 TextColumn::make('type')->badge(),
+                TextColumn::make('workspace.name')->label('For')->placeholder('Every client without its own'),
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('provider'),
                 TextColumn::make('base_url')
@@ -145,7 +164,13 @@ class IntegrationConnectionResource extends Resource
                     ->action(fn (IntegrationConnection $record) => self::test($record)),
                 EditAction::make()
                     ->mutateDataUsing(fn (array $data, IntegrationConnection $record): array => DomainRules::attempt(fn (): array => self::prepareForSave($data, $record))),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->modalDescription(fn (IntegrationConnection $record): ?string => match (true) {
+                        $record->workspace_id === null => null,
+                        $record->type === IntegrationType::Lms => 'Leads of '.$record->workspace?->name.' that no LMS holds yet will go to the organization\'s LMS. Leads this LMS holds get no more updates. To pause it instead, switch the connection off.',
+                        default => 'Updates on leads of '.$record->workspace?->name.' will go to the organization\'s website connection, if it has one.',
+                    })
+                    ->after(fn (IntegrationConnection $record, AlertManager $alerts) => self::resolveAlerts($record, $alerts)),
             ]);
     }
 
@@ -237,8 +262,25 @@ class IntegrationConnectionResource extends Resource
     }
 
     /**
-     * Calls the LMS health endpoint through this organization's connection
-     * and records the outcome on the connection.
+     * A removed client connection is checked no more, so its open alerts
+     * would never clear by themselves.
+     */
+    private static function resolveAlerts(IntegrationConnection $record, AlertManager $alerts): void
+    {
+        if ($record->workspace_id === null) {
+            return;
+        }
+
+        Alert::query()
+            ->where('key', 'like', $record->type->value.'.%.client.'.$record->workspace_id)
+            ->whereIn('status', [AlertStatus::Open, AlertStatus::Acknowledged])
+            ->pluck('key')
+            ->each(fn (string $key) => $alerts->resolve($key, 'The connection was removed.'));
+    }
+
+    /**
+     * Calls the LMS health endpoint through this connection and records the
+     * outcome on it.
      */
     private static function test(IntegrationConnection $record): void
     {
@@ -248,7 +290,7 @@ class IntegrationConnectionResource extends Resource
             return;
         }
 
-        $response = app(LmsClient::class)->health();
+        $response = app(TenantLmsClient::class)->through($record)->health();
 
         $record->forceFill([
             'last_status' => $response->successful() ? 'ok' : 'failed',

@@ -215,7 +215,7 @@ class ViewLead extends ViewRecord
             ->schema([
                 Select::make('lms_employee_id')
                     ->label('Employee')
-                    ->options(fn (): array => LmsEmployee::query()->orderBy('name')->pluck('name', 'lms_employee_id')->all())
+                    ->options(fn (): array => LmsEmployee::query()->where('lms_scope', $this->record->currentLmsScope())->orderBy('name')->pluck('name', 'lms_employee_id')->all())
                     ->searchable()
                     ->placeholder('Let the LMS choose'),
                 Textarea::make('reason')
@@ -231,7 +231,7 @@ class ViewLead extends ViewRecord
                 /** @var User $user */
                 $user = Auth::user();
                 $employeeId = blank($data['lms_employee_id'] ?? null) ? null : (string) $data['lms_employee_id'];
-                $name = $employeeId === null ? null : LmsEmployee::query()->where('lms_employee_id', $employeeId)->value('name');
+                $name = $employeeId === null ? null : LmsEmployee::query()->where('lms_scope', $this->record->currentLmsScope())->where('lms_employee_id', $employeeId)->value('name');
 
                 DomainRules::attempt(fn () => $engine->requestManually($this->record, $employeeId, $name, $user, (string) $data['reason']));
 

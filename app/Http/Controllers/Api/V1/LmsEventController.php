@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ProcessLmsEvent;
 use App\Models\ApiClient;
 use App\Services\Intake\InboundRecorder;
+use App\Services\Lms\LmsEventProcessor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -56,7 +57,7 @@ class LmsEventController extends Controller
                 continue;
             }
 
-            $message = $inbox->recordPayload(InboundChannel::LmsEvent, $event, (string) $event['event_id'], (string) $event['event_type'], $client, request: $request);
+            $message = $inbox->recordPayload(InboundChannel::LmsEvent, $event, LmsEventProcessor::externalId($client->lmsScope(), (string) $event['event_id']), (string) $event['event_type'], $client, request: $request);
 
             if (! $message->wasRecentlyCreated) {
                 $duplicates[] = $event['event_id'];

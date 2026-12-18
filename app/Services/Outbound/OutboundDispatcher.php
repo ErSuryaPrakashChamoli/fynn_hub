@@ -5,9 +5,9 @@ namespace App\Services\Outbound;
 use App\Enums\DeliveryTarget;
 use App\Jobs\SendOutboundDelivery;
 use App\Models\ConversionDestination;
+use App\Models\IntegrationConnection;
+use App\Models\Lead;
 use App\Models\OutboundDelivery;
-use App\Services\Lms\LmsClient;
-use App\Services\Website\WebsiteStatusClient;
 use App\Support\Tenancy\TenantContext;
 
 /**
@@ -18,17 +18,15 @@ use App\Support\Tenancy\TenantContext;
  */
 class OutboundDispatcher
 {
-    public function __construct(private LmsClient $lms) {}
-
     /**
-     * Whether the target is connected for the current organization. A
-     * conversion platform is, when any of its clients reports to it.
+     * Whether the target is connected: the LMS or website the given lead
+     * goes to (never without a lead), or a conversion platform any of the
+     * current organization's clients reports to.
      */
-    public function isEnabled(DeliveryTarget $target): bool
+    public function isEnabled(DeliveryTarget $target, ?Lead $lead = null): bool
     {
         return match ($target) {
-            DeliveryTarget::Lms => $this->lms->isConfigured(),
-            DeliveryTarget::Website => WebsiteStatusClient::connection() !== null,
+            DeliveryTarget::Lms, DeliveryTarget::Website => $lead !== null && IntegrationConnection::forLead($target->integrationType(), $lead)?->isUsable() === true,
             DeliveryTarget::Ga4, DeliveryTarget::MetaConversions, DeliveryTarget::GoogleAdsConversions => ConversionDestination::query()
                 ->where('platform', $target->conversionPlatform())
                 ->where('is_active', true)
@@ -39,7 +37,7 @@ class OutboundDispatcher
     public function dispatch(OutboundDelivery $delivery): bool
     {
         return TenantContext::run($delivery->organization_id, function () use ($delivery): bool {
-            if (! $delivery->status->isDue() || ! $this->isEnabled($delivery->target)) {
+            if (! $delivery->status->isDue() || ! $this->isEnabled($delivery->target, $delivery->lead)) {
                 return false;
             }
 

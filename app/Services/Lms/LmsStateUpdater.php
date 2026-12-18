@@ -25,7 +25,8 @@ class LmsStateUpdater
     }
 
     /**
-     * The LMS accepted the lead (201, or 200 for a replay).
+     * The LMS accepted the lead (201, or 200 for a replay). The lead stays
+     * with that LMS from now on.
      *
      * @param  list<string>  $warnings
      */
@@ -40,6 +41,7 @@ class LmsStateUpdater
         $previous = $lead->distribution_status?->value;
 
         $lead->forceFill([
+            'lms_scope' => $lead->currentLmsScope(),
             'distribution_status' => DistributionStatus::Delivered,
             'distribution_reason' => null,
             'lms_record_type' => $recordType,
@@ -75,6 +77,7 @@ class LmsStateUpdater
         $previous = $lead->distribution_status?->value;
 
         $lead->forceFill([
+            'lms_scope' => $lead->currentLmsScope(),
             'distribution_status' => DistributionStatus::DuplicateInLms,
             'lms_record_type' => $recordType ?? $lead->lms_record_type,
             'lms_record_id' => $recordId ?? $lead->lms_record_id,

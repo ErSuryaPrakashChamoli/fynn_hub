@@ -18,12 +18,26 @@ use Illuminate\Support\Str;
 /**
  * Calls an organization's FYNN-ON LMS over HTTPS with a Bearer key, an
  * Idempotency-Key on writes and a FynnEdge HMAC signature on every request.
- * The connection (URL and credentials) is read from the current tenant's
- * LMS connection at call time, never from global settings.
+ * The URL and credentials come from the connection it is given (through()),
+ * or the current organization's own, read at call time; never from global
+ * settings.
  */
 class HttpLmsClient implements LmsClient
 {
+    private ?IntegrationConnection $given = null;
+
     public function __construct(private HttpCallLogger $logger) {}
+
+    /**
+     * This client, making every call through the connection.
+     */
+    public function through(IntegrationConnection $connection): self
+    {
+        $client = clone $this;
+        $client->given = $connection;
+
+        return $client;
+    }
 
     public function isConfigured(): bool
     {
@@ -31,11 +45,11 @@ class HttpLmsClient implements LmsClient
     }
 
     /**
-     * The current organization's usable FYNN-ON connection, if any.
+     * The connection to call through, when it is a usable FYNN-ON one.
      */
     private function connection(): ?IntegrationConnection
     {
-        $connection = IntegrationConnection::forCurrentTenant(IntegrationType::Lms);
+        $connection = $this->given ?? IntegrationConnection::forCurrentTenant(IntegrationType::Lms);
 
         return $connection?->provider === IntegrationProvider::FynnOn && $connection->isUsable() ? $connection : null;
     }

@@ -74,7 +74,7 @@ class SalesOutcomeRecorder
             return true;
         }
 
-        $connection = IntegrationConnection::forCurrentTenant(IntegrationType::Lms);
+        $connection = IntegrationConnection::forLead(IntegrationType::Lms, $lead);
 
         return $connection === null || ! $connection->is_enabled || ! $connection->isUsable();
     }

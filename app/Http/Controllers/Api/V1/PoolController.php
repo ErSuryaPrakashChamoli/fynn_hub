@@ -18,9 +18,9 @@ class PoolController extends Controller
 {
     /**
      * GET /api/v1/pool?pool=open|odd_hour&limit=1-200: open, unexpired
-     * entries, oldest first.
+     * entries of the leads that belong with the calling LMS, oldest first.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, PoolClaimService $claims): JsonResponse
     {
         $validated = $request->validate([
             'pool' => ['nullable', 'string', 'in:open,odd_hour'],
@@ -30,6 +30,7 @@ class PoolController extends Controller
         $entries = LeadPoolEntry::query()
             ->where('status', PoolEntryStatus::Open)
             ->where('expires_at', '>', now())
+            ->whereIn('lead_id', $claims->leadsOfCaller()->select('leads.id'))
             ->when($validated['pool'] ?? null, fn ($query, string $pool) => $query->where('pool', $pool))
             ->with(['lead.product', 'lead.source'])
             ->orderBy('opened_at')

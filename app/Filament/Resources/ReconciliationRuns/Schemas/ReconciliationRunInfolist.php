@@ -15,6 +15,7 @@ class ReconciliationRunInfolist
                 Section::make()
                     ->schema([
                         TextEntry::make('status')->badge()->color(fn (string $state): string => self::statusColor($state)),
+                        TextEntry::make('workspace.name')->label('LMS of')->placeholder('The organization'),
                         TextEntry::make('started_at')->label('Started')->dateTime(),
                         TextEntry::make('finished_at')->label('Finished')->dateTime()->placeholder('-'),
                         TextEntry::make('triggeredBy.name')->label('Started by')->placeholder('Schedule'),

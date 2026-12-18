@@ -1,14 +1,20 @@
 <?php
 
+use App\Enums\AlertSeverity;
+use App\Enums\AlertStatus;
 use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
 use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Resources\IntegrationConnections\Pages\ManageIntegrationConnections;
+use App\Models\Alert;
 use App\Models\AuditLog;
 use App\Models\IntegrationConnection;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Lms\LmsClient;
+use App\Services\Monitoring\AlertManager;
+use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -127,4 +133,95 @@ it('switches the LMS assignment API on for distribution strategies', function ()
 
     expect($connection->fresh()->setting('assignment_api'))->toBeTrue()
         ->and(app(LmsClient::class)->supportsAssignment())->toBeTrue();
+});
+
+it('connects a client\'s own LMS next to the organization\'s, once', function () {
+    $acme = Workspace::factory()->create(['name' => 'Acme']);
+    $own = connectLms();
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->callAction('create', data: lmsConnectionForm(['workspace_id' => $acme->id]))
+        ->assertHasNoFormErrors()
+        ->assertSee('Every client without its own');
+
+    $connection = IntegrationConnection::query()->whereKeyNot($own->id)->sole();
+
+    expect($connection->workspace_id)->toBe($acme->id);
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->assertTableColumnStateSet('workspace.name', 'Acme', $connection)
+        ->callAction('create', data: lmsConnectionForm(['workspace_id' => $acme->id]))
+        ->assertHasFormErrors(['type' => 'unique']);
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->mountAction(TestAction::make('edit')->table($connection))
+        ->assertFormFieldDisabled('workspace_id')
+        ->fillForm(['name' => 'Acme LMS'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect($connection->fresh())->name->toBe('Acme LMS')->workspace_id->toBe($acme->id);
+});
+
+it('connects an LMS whatever other organizations have connected', function () {
+    inAnotherOrganization(fn () => connectLms());
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->callAction('create', data: lmsConnectionForm())
+        ->assertHasNoFormErrors();
+
+    expect(IntegrationConnection::query()->count())->toBe(1);
+});
+
+it('connects only clients of this organization, and asks for none when there is one', function () {
+    Livewire::test(ManageIntegrationConnections::class)->mountAction('create')->assertFormFieldHidden('workspace_id');
+
+    Workspace::factory()->count(2)->create();
+    $foreign = inAnotherOrganization(fn (): Workspace => Workspace::factory()->create());
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->callAction('create', data: lmsConnectionForm(['workspace_id' => $foreign->id]))
+        ->assertHasFormErrors(['workspace_id']);
+});
+
+it('shows a member limited to some clients their connections and the organization\'s', function () {
+    [$mine, $theirs] = Workspace::factory()->count(2)->create();
+    $own = connectLms();
+    $visible = connectLms(attributes: ['workspace_id' => $mine->id]);
+    $hidden = connectLms(attributes: ['workspace_id' => $theirs->id]);
+    TenantContext::restrictToWorkspaces([$mine->id]);
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->assertCanSeeTableRecords([$own, $visible])
+        ->assertCanNotSeeTableRecords([$hidden]);
+});
+
+it('tests a client\'s own LMS through its own connection', function () {
+    connectLms();
+    $connection = connectLms(attributes: ['workspace_id' => Workspace::factory()->create()->id, 'base_url' => 'https://acme-lms.example.test']);
+    Http::preventStrayRequests();
+    Http::fake(['acme-lms.example.test/*' => Http::response(['status' => 'ok'])]);
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->callAction(TestAction::make('test')->table($connection));
+
+    expect($connection->fresh()->last_status)->toBe('ok');
+});
+
+it('warns where the leads go when a client\'s connection is removed, and clears its alerts only', function () {
+    [$acme, $other] = Workspace::factory()->count(2)->sequence(['name' => 'Acme'], ['name' => 'Other'])->create();
+    $connection = connectLms(attributes: ['workspace_id' => $acme->id]);
+    $alerts = app(AlertManager::class);
+
+    foreach (['lms.down', 'lms.down.client.'.$acme->id, 'lms.backlog.client.'.$acme->id, 'lms.down.client.'.$other->id, 'website.status_push_failed.client.'.$acme->id] as $key) {
+        $alerts->raise($key, AlertSeverity::Warning, 'Trouble');
+    }
+
+    Livewire::test(ManageIntegrationConnections::class)
+        ->mountAction(TestAction::make('delete')->table($connection))
+        ->assertMountedActionModalSee('Leads of Acme that no LMS holds yet will go to the organization')
+        ->callMountedAction();
+
+    expect(IntegrationConnection::query()->exists())->toBeFalse()
+        ->and(Alert::query()->where('status', AlertStatus::Open)->orderBy('id')->pluck('key')->all())->toBe(['lms.down', 'lms.down.client.'.$other->id, 'website.status_push_failed.client.'.$acme->id]);
 });

@@ -5,6 +5,8 @@ use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
 use App\Models\IntegrationConnection;
 use App\Models\LeadSource;
+use App\Models\Organization;
+use App\Models\Workspace;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Ai\AiPrompt;
 use App\Services\Ai\AiReply;
@@ -75,6 +77,28 @@ expect()->extend('toBeOne', function () {
 */
 
 /**
+ * What the callback makes in a new organization other than the test's,
+ * outside the panel's tenant, which Filament would otherwise give every
+ * new record.
+ *
+ * @template TMade
+ *
+ * @param  Closure(): TMade  $make
+ * @return TMade
+ */
+function inAnotherOrganization(Closure $make): mixed
+{
+    $tenant = Filament::getTenant();
+    Filament::setTenant(null, isQuiet: true);
+
+    try {
+        return TenantContext::run(Organization::factory()->create(), $make);
+    } finally {
+        Filament::setTenant($tenant, isQuiet: true);
+    }
+}
+
+/**
  * The content of a file a Livewire component sent as a download.
  */
 function downloadedCsv(Testable $component): string
@@ -108,9 +132,9 @@ function googleApiError(int $code, string $status, string $message): array
 /**
  * Issue a real API client with a plain key and signing secret.
  */
-function issueApiClient(ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = []): IssuedCredentials
+function issueApiClient(ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = [], ?Workspace $workspace = null): IssuedCredentials
 {
-    return app(ApiClientIssuer::class)->issue('Test '.$kind->value, $kind, $source, $requireSignature, $allowedIps);
+    return app(ApiClientIssuer::class)->issue('Test '.$kind->value, $kind, $source, $requireSignature, $allowedIps, workspace: $workspace);
 }
 
 /**
@@ -136,14 +160,16 @@ function signedRequest(IssuedCredentials $credentials, string $method, string $u
 }
 
 /**
- * Connect the current organization's LMS. The simulated provider needs no
- * URL or credentials.
+ * Connect the current organization's LMS, or the own LMS of the client
+ * given as `workspace_id`. The simulated provider needs no URL or
+ * credentials.
  *
- * @param  array{base_url?: string, api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
+ * @param  array{workspace_id?: int, base_url?: string, api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
  */
 function connectLms(IntegrationProvider $provider = IntegrationProvider::FynnOn, array $attributes = []): IntegrationConnection
 {
     return IntegrationConnection::query()->create([
+        'workspace_id' => $attributes['workspace_id'] ?? null,
         'type' => IntegrationType::Lms,
         'provider' => $provider,
         'name' => 'Test LMS',
@@ -156,13 +182,15 @@ function connectLms(IntegrationProvider $provider = IntegrationProvider::FynnOn,
 }
 
 /**
- * Connect the current organization's website status push.
+ * Connect the current organization's website status push, or that of the
+ * client given as `workspace_id`.
  *
- * @param  array{api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
+ * @param  array{workspace_id?: int, api_key?: string, signing_secret?: string, is_enabled?: bool}  $attributes
  */
 function connectWebsite(string $url, array $attributes = []): IntegrationConnection
 {
     return IntegrationConnection::query()->create([
+        'workspace_id' => $attributes['workspace_id'] ?? null,
         'type' => IntegrationType::Website,
         'provider' => IntegrationProvider::FynnEdgeWebsite,
         'name' => 'Test website',

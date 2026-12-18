@@ -8,7 +8,8 @@ use Carbon\CarbonInterface;
 
 /**
  * Each employee's LMS-confirmed results over a recent window, loaded once
- * per decision: leads assigned, approved and disbursed.
+ * per decision: leads assigned, approved and disbursed. It covers the
+ * employees of one LMS, as two LMSs may give different people one id.
  */
 final class PerformanceHistory
 {
@@ -21,8 +22,10 @@ final class PerformanceHistory
      * Results over the look-back ending now, or ending at $asOf as they
      * stood then: leads created before it, approvals and disbursements
      * recorded before it (for a historical replay).
+     *
+     * @param  int  $lmsScope  whose LMS: 0 the organization's, otherwise the client's whose own it is
      */
-    public static function load(int $lookbackDays, int $minimumSample = 5, ?CarbonInterface $asOf = null): self
+    public static function load(int $lookbackDays, int $minimumSample = 5, ?CarbonInterface $asOf = null, int $lmsScope = 0): self
     {
         $end = $asOf === null ? null : CarbonImmutable::instance($asOf)->utc();
         $outcomeBefore = fn (string $column): string => $end === null
@@ -30,11 +33,13 @@ final class PerformanceHistory
             : "CASE WHEN {$column} IS NOT NULL AND {$column} < ? THEN 1 ELSE 0 END";
 
         $rows = LeadLmsState::query()
+            ->join('leads', 'leads.id', '=', 'lead_lms_states.lead_id')
+            ->where('leads.lms_scope', $lmsScope)
             ->whereNotNull('assignee_lms_id')
-            ->where('created_at', '>=', ($end ?? now())->subDays($lookbackDays))
-            ->when($end !== null, fn ($query) => $query->where('created_at', '<', $end))
+            ->where('lead_lms_states.created_at', '>=', ($end ?? now())->subDays($lookbackDays))
+            ->when($end !== null, fn ($query) => $query->where('lead_lms_states.created_at', '<', $end))
             ->selectRaw(
-                'assignee_lms_id, COUNT(*) as assigned, SUM('.$outcomeBefore('approved_at').') as approved, SUM('.$outcomeBefore('disbursed_at').') as disbursed',
+                'assignee_lms_id, COUNT(*) as assigned, SUM('.$outcomeBefore('lead_lms_states.approved_at').') as approved, SUM('.$outcomeBefore('lead_lms_states.disbursed_at').') as disbursed',
                 $end === null ? [] : [$end, $end],
             )
             ->groupBy('assignee_lms_id')

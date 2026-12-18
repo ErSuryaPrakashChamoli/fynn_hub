@@ -4,14 +4,19 @@ namespace App\Services\Distribution;
 
 use App\Enums\AssignmentStatus;
 use App\Enums\DecisionOutcome;
+use App\Enums\IntegrationType;
 use App\Enums\PoolEntryStatus;
 use App\Enums\StatusHistoryKind;
 use App\Models\DistributionDecision;
+use App\Models\IntegrationConnection;
 use App\Models\Lead;
 use App\Models\LeadPoolEntry;
+use App\Models\LmsEmployee;
 use App\Services\Leads\LeadTimeline;
 use App\Support\Tenancy\TenantContext;
+use App\Support\Tenancy\WorkspaceScope;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -28,9 +33,28 @@ class PoolClaimService
 {
     public function __construct(private DistributionEngine $engine, private LeadTimeline $timeline) {}
 
+    /**
+     * The leads the calling LMS may show and claim: those that belong with
+     * it. A caller limited to one client that has an LMS of its own is that
+     * LMS; any other caller is the organization's.
+     *
+     * @return Builder<Lead>
+     */
+    public function leadsOfCaller(): Builder
+    {
+        return Lead::query()->servedBy(IntegrationType::Lms, $this->callerScope());
+    }
+
+    private function callerScope(): int
+    {
+        $workspaceIds = TenantContext::workspaceIds();
+
+        return $workspaceIds !== null && count($workspaceIds) === 1 ? IntegrationConnection::scopeOf(IntegrationType::Lms, $workspaceIds[0]) : 0;
+    }
+
     public function claim(string $centralLeadId, string $lmsEmployeeId, ?string $employeeName = null): PoolClaimResult
     {
-        $lead = Lead::query()->where('central_lead_id', $centralLeadId)->first();
+        $lead = $this->leadsOfCaller()->where('central_lead_id', $centralLeadId)->first();
 
         if ($lead === null) {
             return PoolClaimResult::lost('not_found');
@@ -47,7 +71,7 @@ class PoolClaimService
         }
 
         try {
-            return Cache::lock('fli:pool-claimer:'.TenantContext::id().':'.sha1($lmsEmployeeId), 10)
+            return Cache::lock('fli:pool-claimer:'.TenantContext::id().':'.sha1(LmsEmployee::key($lead->currentLmsScope(), $lmsEmployeeId)), 10)
                 ->block(5, fn (): PoolClaimResult => DB::transaction(fn (): PoolClaimResult => $this->claimEntry($lead, $entry, $lmsEmployeeId, $employeeName)));
         } catch (LockTimeoutException) {
             return PoolClaimResult::lost('busy');
@@ -59,13 +83,15 @@ class PoolClaimService
         $version = $entry->decision?->policyVersion;
         $dailyLimit = $version?->setting('daily_claim_limit');
         $pendingLimit = (int) ($version?->setting('max_pending_claims', 3) ?? 3);
+        $colleagues = fn (Builder $query): Builder => $query->withoutGlobalScope(WorkspaceScope::class)->where('lms_scope', $lead->currentLmsScope());
         $startOfDay = now(TenantContext::organization()?->timezone ?? config('app.timezone'))->startOfDay()->utc();
 
-        if ($dailyLimit !== null && LeadPoolEntry::query()->where('claimed_by_lms_employee_id', $lmsEmployeeId)->where('claimed_at', '>=', $startOfDay)->count() >= (int) $dailyLimit) {
+        if ($dailyLimit !== null && LeadPoolEntry::query()->whereHas('lead', $colleagues)->where('claimed_by_lms_employee_id', $lmsEmployeeId)->where('claimed_at', '>=', $startOfDay)->count() >= (int) $dailyLimit) {
             return PoolClaimResult::lost('daily_limit');
         }
 
         $pending = DistributionDecision::query()
+            ->whereHas('lead', $colleagues)
             ->where('outcome', DecisionOutcome::Claimed)
             ->where('requested_lms_employee_id', $lmsEmployeeId)
             ->count();

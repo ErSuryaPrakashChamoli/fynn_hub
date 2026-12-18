@@ -6,6 +6,7 @@ use App\Concerns\BelongsToOrganization;
 use App\Concerns\RecordsAuditTrail;
 use App\Enums\ApiAbility;
 use App\Enums\ApiClientKind;
+use App\Enums\IntegrationType;
 use Database\Factories\ApiClientFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -82,6 +83,25 @@ class ApiClient extends Model
     public function secrets(): HasMany
     {
         return $this->hasMany(ApiClientSecret::class)->latest('id');
+    }
+
+    /**
+     * The client (workspace) this key is limited to, if any.
+     *
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    /**
+     * Whose LMS calls with this key: the client's it is limited to, when
+     * that client has an LMS of its own, otherwise the organization's (0).
+     */
+    public function lmsScope(): int
+    {
+        return $this->workspace_id === null ? 0 : IntegrationConnection::scopeOf(IntegrationType::Lms, $this->workspace_id);
     }
 
     /**

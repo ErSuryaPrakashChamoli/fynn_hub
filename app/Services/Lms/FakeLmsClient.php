@@ -6,10 +6,12 @@ use App\Enums\DecisionOutcome;
 use App\Enums\IntegrationType;
 use App\Models\DistributionDecision;
 use App\Models\IntegrationConnection;
+use App\Models\Lead;
 use App\Models\LeadLmsState;
 use App\Models\LmsEmployee;
 use App\Services\Distribution\AssignmentCandidate;
 use App\Services\Outbound\RemoteResponse;
+use App\Support\Tenancy\WorkspaceScope;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -30,10 +32,24 @@ use Illuminate\Support\Str;
  * settings (`max_active_leads`, default 25; `daily_limit`, default 20;
  * `unavailable`, a list of employee IDs; `teams`, team names by employee
  * ID) and from FLI's own records of open leads and confirmed assignments.
+ * Only the employees and leads of the connection's own LMS count.
  */
 class FakeLmsClient implements LmsClient
 {
     private const string CachePrefix = 'fynnhub:fake-lms:';
+
+    private ?IntegrationConnection $given = null;
+
+    /**
+     * This simulator, as the LMS of the connection.
+     */
+    public function through(IntegrationConnection $connection): self
+    {
+        $client = clone $this;
+        $client->given = $connection;
+
+        return $client;
+    }
 
     public function isConfigured(): bool
     {
@@ -155,16 +171,19 @@ class FakeLmsClient implements LmsClient
      */
     private function candidates(): array
     {
-        $simulation = (array) (IntegrationConnection::forCurrentTenant(IntegrationType::Lms)?->setting('simulation') ?? []);
+        $connection = $this->given ?? IntegrationConnection::forCurrentTenant(IntegrationType::Lms);
+        $scope = $connection?->scope() ?? 0;
+        $simulation = (array) ($connection?->setting('simulation') ?? []);
+        $leads = Lead::query()->withoutGlobalScope(WorkspaceScope::class)->where('lms_scope', $scope)->select('id');
         $unavailable = array_map(strval(...), (array) ($simulation['unavailable'] ?? []));
 
-        $active = LeadLmsState::query()->whereNotNull('assignee_lms_id')->whereNull('disbursed_at')
+        $active = LeadLmsState::query()->whereIn('lead_id', clone $leads)->whereNotNull('assignee_lms_id')->whereNull('disbursed_at')
             ->selectRaw('assignee_lms_id, COUNT(*) as total')->groupBy('assignee_lms_id')->pluck('total', 'assignee_lms_id');
-        $confirmed = DistributionDecision::query()->where('outcome', DecisionOutcome::Confirmed)
+        $confirmed = DistributionDecision::query()->whereIn('lead_id', clone $leads)->where('outcome', DecisionOutcome::Confirmed)
             ->selectRaw('confirmed_lms_employee_id, MAX(resolved_at) as last_at, SUM(CASE WHEN resolved_at >= ? THEN 1 ELSE 0 END) as today', [today()])
             ->groupBy('confirmed_lms_employee_id')->get()->keyBy('confirmed_lms_employee_id');
 
-        return LmsEmployee::query()->orderBy('lms_employee_id')->get()
+        return LmsEmployee::query()->where('lms_scope', $scope)->orderBy('lms_employee_id')->get()
             ->map(fn (LmsEmployee $employee): AssignmentCandidate => new AssignmentCandidate(
                 lmsEmployeeId: $employee->lms_employee_id,
                 name: $employee->name,

@@ -10,6 +10,7 @@ use App\Models\LeadPoolEntry;
 use App\Models\LeadSource;
 use App\Models\LeadStatusChange;
 use App\Models\OutboundDelivery;
+use App\Models\Workspace;
 use App\Services\Distribution\DistributionReplay;
 use App\Services\Distribution\Factors\PerformanceHistory;
 use App\Support\Tenancy\TenantContext;
@@ -336,4 +337,29 @@ it('replays at most the first 2,000 leads of the days and lists at most 50 of th
         ->and($replay['results']['pool'])->toBe(DistributionReplay::MaxLeads)
         ->and($replay['changes'])->toHaveCount(DistributionReplay::MaxChanges)
         ->and(replayOf($policy, from: '2026-12-02'))->toMatchArray(['leads' => DistributionReplay::MaxLeads, 'capped' => false]);
+});
+
+it('keeps employees of two LMSs with the same id apart, each judged by the results in their own LMS', function () {
+    $client = Workspace::factory()->create();
+    $policy = DistributionPolicy::factory()->weighted(['conversion_rate' => 100])->create();
+    $policy->currentVersion->update(['settings' => [...$policy->currentVersion->settings, 'minimum_score' => 0]]);
+
+    // In the organization's LMS E-1 disburses everything, in the client's nothing; E-2 the other way round.
+    foreach ([[0, 'E-1'], [$client->id, 'E-2']] as [$scope, $winner]) {
+        foreach (range(1, 5) as $ignored) {
+            foreach (['E-1', 'E-2'] as $id) {
+                Lead::factory()->create(['lms_scope' => $scope])->lmsState()->create(['assignee_lms_id' => $id, 'disbursed_at' => $id === $winner ? '2026-11-21 10:00' : null])
+                    ->forceFill(['created_at' => '2026-11-20 10:00'])->save();
+            }
+        }
+    }
+
+    foreach ([0, 0, $client->id] as $index => $scope) {
+        pastRoutedLead('2026-12-01 1'.$index.':00', $policy, [listedEmployee('E-1'), listedEmployee('E-2')], 'E-1', ['lms_scope' => $scope]);
+    }
+
+    pastRoutedLead('2026-12-01 14:00', $policy, [listedEmployee('E-2')], 'E-2');
+
+    expect(array_map(fn (array $row): array => [$row['lms_employee_id'], $row['actual'], $row['replay']], replayOf($policy)['employees']))
+        ->toBe([['E-1', 2, 2], ['E-1', 1, 0], ['E-2', 0, 1], ['E-2', 1, 0]]);
 });

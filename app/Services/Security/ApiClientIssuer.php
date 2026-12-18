@@ -7,6 +7,7 @@ use App\Models\ApiClient;
 use App\Models\ApiClientSecret;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,15 +28,17 @@ class ApiClientIssuer
 
     /**
      * @param  list<string>  $allowedIps
+     * @param  Workspace|null  $workspace  the only client the key may act for, e.g. whose own LMS it is
      */
-    public function issue(string $name, ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = [], ?User $createdBy = null): IssuedCredentials
+    public function issue(string $name, ApiClientKind $kind, ?LeadSource $source = null, bool $requireSignature = true, array $allowedIps = [], ?User $createdBy = null, ?Workspace $workspace = null): IssuedCredentials
     {
         $plainKey = $this->newKey();
         $plainSecret = $kind->signsRequests() ? $this->newSecret() : null;
         $requireSignature = $requireSignature && $kind->signsRequests();
 
-        $client = DB::transaction(function () use ($name, $kind, $source, $requireSignature, $allowedIps, $createdBy, $plainKey, $plainSecret): ApiClient {
+        $client = DB::transaction(function () use ($name, $kind, $source, $requireSignature, $allowedIps, $createdBy, $workspace, $plainKey, $plainSecret): ApiClient {
             $client = ApiClient::query()->create([
+                'workspace_id' => $workspace?->getKey(),
                 'name' => $name,
                 'kind' => $kind,
                 'lead_source_id' => $source?->getKey(),

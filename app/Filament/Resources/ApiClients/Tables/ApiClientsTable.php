@@ -18,11 +18,12 @@ class ApiClientsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('source'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['source', 'workspace']))
             ->columns([
                 TextColumn::make('name')->searchable()->sortable(),
                 TextColumn::make('kind')->badge(),
                 TextColumn::make('source.name')->label('Source')->placeholder('-'),
+                TextColumn::make('workspace.name')->label('Limited to')->placeholder('-'),
                 TextColumn::make('key_prefix')->label('Key starts with')->fontFamily('mono'),
                 IconColumn::make('require_signature')->label('Signed')->boolean(),
                 TextColumn::make('status')

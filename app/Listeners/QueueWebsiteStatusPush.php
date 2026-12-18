@@ -41,7 +41,7 @@ class QueueWebsiteStatusPush
     {
         $lead = $event->lead;
 
-        if (WebsiteStatusClient::connection() === null) {
+        if (WebsiteStatusClient::connection($lead) === null) {
             return;
         }
 

@@ -6,6 +6,7 @@ use App\Concerns\BelongsToOrganization;
 use App\Concerns\BelongsToWorkspace;
 use App\Enums\AssignmentStatus;
 use App\Enums\DistributionStatus;
+use App\Enums\IntegrationType;
 use App\Enums\LeadChannel;
 use App\Enums\LmsMilestone;
 use App\Enums\LmsOutcome;
@@ -14,6 +15,7 @@ use App\Enums\ReviewReason;
 use App\Enums\ReviewStatus;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'reference', 'contact_id', 'lead_source_id', 'loan_product_id', 'channel', 'customer_name', 'product_name',
     'requested_amount', 'city', 'state', 'pincode', 'employment_type', 'monthly_income', 'company_name',
     'business_name', 'extra', 'external_source_id', 'website_lead_id', 'meta_lead_id', 'lms_record_type',
-    'lms_record_id', 'distribution_status', 'distribution_reason', 'assignment_status', 'lms_accepted_at', 'lms_milestone',
+    'lms_record_id', 'lms_scope', 'distribution_status', 'distribution_reason', 'assignment_status', 'lms_accepted_at', 'lms_milestone',
     'lms_outcome', 'lms_status_label', 'lms_synced_at', 'submissions_count', 'source_created_at',
     'received_at', 'last_submission_at', 'quality_score', 'quality_factors', 'review_status', 'review_reason',
     'review_rejection_reason', 'review_note', 'reviewed_by_user_id', 'reviewed_at',
@@ -55,6 +57,7 @@ class Lead extends Model
     {
         return [
             'channel' => LeadChannel::class,
+            'lms_scope' => 'integer',
             'requested_amount' => 'decimal:2',
             'monthly_income' => 'decimal:2',
             'extra' => 'array',
@@ -218,6 +221,40 @@ class Lead extends Model
     public function lmsState(): HasOne
     {
         return $this->hasOne(LeadLmsState::class);
+    }
+
+    /**
+     * Whose LMS the lead belongs with now: 0 the organization's, otherwise
+     * the client whose own LMS it is. The LMS that accepted a lead keeps it
+     * (`lms_scope`), also when its client gets an LMS of its own later; one
+     * no LMS holds yet goes to its client's own, or the organization's.
+     */
+    public function currentLmsScope(): int
+    {
+        return $this->lms_record_id !== null ? (int) $this->lms_scope : IntegrationConnection::scopeOf(IntegrationType::Lms, $this->workspace_id);
+    }
+
+    /**
+     * Leads served by one connection: the organization's (scope 0) or a
+     * client's own.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeServedBy(Builder $query, IntegrationType $type, int $scope): void
+    {
+        $ofClients = fn (Builder $query): Builder => $scope === 0
+            ? $query->whereNotIn('leads.workspace_id', IntegrationConnection::query()->select('workspace_id')->where('type', $type)->whereNotNull('workspace_id'))
+            : $query->where('leads.workspace_id', $scope);
+
+        if ($type !== IntegrationType::Lms) {
+            $ofClients($query);
+
+            return;
+        }
+
+        $query->where(fn (Builder $query): Builder => $query
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('leads.lms_record_id')->where('leads.lms_scope', $scope))
+            ->orWhere(fn (Builder $query): Builder => $ofClients($query->whereNull('leads.lms_record_id'))));
     }
 
     /**

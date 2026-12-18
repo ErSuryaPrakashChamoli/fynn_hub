@@ -6,8 +6,8 @@ use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use App\Models\InboundMessage;
 use App\Models\Lead;
-use App\Services\Lms\LmsClient;
 use App\Services\Lms\LmsEventProcessor;
+use App\Services\Lms\TenantLmsClient;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 #[Description('Apply LMS events held for a missing sequence once the gap wait has passed')]
 class ReleaseHeldLmsEvents extends Command
 {
-    public function handle(LmsEventProcessor $processor, LmsClient $lms): int
+    public function handle(LmsEventProcessor $processor, TenantLmsClient $lms): int
     {
         $held = InboundMessage::query()
             ->where('channel', InboundChannel::LmsEvent)
@@ -39,12 +39,12 @@ class ReleaseHeldLmsEvents extends Command
     /**
      * @param  Collection<int, InboundMessage>  $messages
      */
-    private function release(LmsEventProcessor $processor, LmsClient $lms, int|string $leadId, Collection $messages): void
+    private function release(LmsEventProcessor $processor, TenantLmsClient $lms, int|string $leadId, Collection $messages): void
     {
         $lead = Lead::query()->find($leadId);
 
-        if ($lead !== null && $lms->isConfigured()) {
-            $remote = $lms->showLead($lead->central_lead_id);
+        if ($lead !== null && $lms->forLead($lead)->isConfigured()) {
+            $remote = $lms->forLead($lead)->showLead($lead->central_lead_id);
 
             if ($remote->successful() && is_array($remote->get('state'))) {
                 $processor->applySnapshot($lead, ['lms_record_type' => $remote->get('lms_record_type'), 'lms_record_id' => $remote->get('lms_record_id'), ...$remote->get('state')]);

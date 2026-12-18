@@ -8,7 +8,6 @@ use App\Enums\LmsMilestone;
 use App\Models\Lead;
 use App\Models\LeadLmsState;
 use App\Models\LeadSource;
-use App\Models\LmsEmployee;
 use App\Models\LoanProduct;
 use App\Models\MarketingCampaign;
 use App\Models\OutboundDelivery;
@@ -86,9 +85,13 @@ class LeadReport
             ->when($filters->workspaceId, fn (Builder $query, int $id): Builder => $query->where('leads.workspace_id', $id))
             ->when($filters->channel, fn (Builder $query, string $channel): Builder => $query->where('leads.channel', $channel))
             ->when($filters->campaignId, fn (Builder $query, int $id): Builder => $query->whereIn('leads.id', $this->campaignLeadIds($id, $filters)))
-            ->when($filters->team, fn (Builder $query, string $team): Builder => $query->whereIn('leads.id', LeadLmsState::query()
-                ->select('lead_id')
-                ->whereIn('assignee_lms_id', LmsEmployee::query()->select('lms_employee_id')->whereRaw('LOWER(team) = ?', [mb_strtolower($team)]))));
+            ->when($filters->team, fn (Builder $query, string $team): Builder => $query->whereExists(LeadLmsState::query()
+                ->join('lms_employees', 'lms_employees.lms_employee_id', '=', 'lead_lms_states.assignee_lms_id')
+                ->whereColumn('lead_lms_states.lead_id', 'leads.id')
+                ->whereColumn('lms_employees.organization_id', 'leads.organization_id')
+                ->whereColumn('lms_employees.lms_scope', 'leads.lms_scope')
+                ->whereRaw('LOWER(lms_employees.team) = ?', [mb_strtolower($team)])
+                ->toBase()));
     }
 
     /**

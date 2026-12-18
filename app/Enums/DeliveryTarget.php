@@ -33,6 +33,18 @@ enum DeliveryTarget: string implements HasLabel
     }
 
     /**
+     * The kind of connection this target is reached through, if it is one.
+     */
+    public function integrationType(): ?IntegrationType
+    {
+        return match ($this) {
+            self::Lms => IntegrationType::Lms,
+            self::Website => IntegrationType::Website,
+            default => null,
+        };
+    }
+
+    /**
      * The conversion platform this target reports to, if it is one.
      */
     public function conversionPlatform(): ?ConversionPlatform

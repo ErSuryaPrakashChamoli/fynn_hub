@@ -18,6 +18,7 @@ use App\Models\LoanProduct;
 use App\Models\Organization;
 use App\Models\Workspace;
 use App\Services\Reports\CustomReportBuilder;
+use App\Services\Reports\LeadReport;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportTables;
 use App\Support\Tenancy\TenantContext;
@@ -192,4 +193,23 @@ it('writes a custom report under its own name, and needs the report to write one
         ->and($tables->filename(ReportType::Custom, $filters, ReportFormat::Csv, $report))->toBe('fynnhub-platforms-december-2026-12-01-to-2026-12-14.csv')
         ->and($tables->filename(ReportType::Custom, $filters, ReportFormat::Excel, $report->fill(['name' => '!!!'])))->toBe('fynnhub-custom-report-2026-12-01-to-2026-12-14.xlsx')
         ->and(fn () => $tables->table(ReportType::Custom, $filters))->toThrow(InvalidArgumentException::class);
+});
+
+it('keeps employees and teams of two LMSs with the same employee id apart', function () {
+    $client = Workspace::factory()->create();
+    LmsEmployee::query()->create(['lms_employee_id' => '7', 'name' => 'Ravi Kumar', 'team' => 'North']);
+    LmsEmployee::query()->create(['lms_scope' => $client->id, 'lms_employee_id' => '7', 'name' => 'Priya Sharma', 'team' => 'South']);
+    customReportLead(state: ['assignee_lms_id' => '7']);
+    customReportLead(state: ['assignee_lms_id' => '7']);
+    customReportLead(['lms_scope' => $client->id], ['assignee_lms_id' => '7']);
+    customReportLead(state: ['assignee_lms_id' => '8', 'assignee_name' => 'Amit of the agency']);
+    customReportLead(['lms_scope' => $client->id], ['assignee_lms_id' => '8', 'assignee_name' => 'Zara of the client']);
+    customReportLead(state: ['assignee_lms_id' => '9']);
+    TenantContext::run(Organization::factory()->create(), fn () => LmsEmployee::query()->create(['lms_employee_id' => '9', 'name' => 'Nina', 'team' => 'North']));
+    $rows = fn (ReportDimension $dimension): array => runCustomReport(['dimension' => $dimension, 'metrics' => ['leads']])['rows'];
+
+    expect($rows(ReportDimension::Employee))->toBe([['Ravi Kumar', 2], ['9', 1], ['Amit of the agency', 1], ['Priya Sharma', 1], ['Zara of the client', 1]])
+        ->and($rows(ReportDimension::Team))->toBe([['North', 2], ['South', 1], ['No team', 3]])
+        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['team' => 'North']))['received'])->toBe(2)
+        ->and(app(LeadReport::class)->totals(ReportFilters::fromArray(['team' => 'South']))['received'])->toBe(1);
 });

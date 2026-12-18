@@ -10,9 +10,12 @@ use App\Models\DistributionPolicy;
 use App\Models\Lead;
 use App\Models\LmsEmployee;
 use App\Models\OutboundDelivery;
+use App\Models\Workspace;
+use App\Services\Distribution\DistributionEngine;
 use App\Services\Distribution\LeadDistributor;
 use App\Services\Distribution\PoolClaimService;
 use App\Services\Outbound\DeliveryProcessor;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -153,4 +156,71 @@ it('tells the LMS about a fallback decided while the lead was still on its way',
             [DistributionStrategy::LmsDirect, DecisionOutcome::Confirmed],
         ])
         ->and($lead->fresh()->lmsState->assignee_lms_id)->toBe('E-9');
+});
+
+it('counts a claimer\'s limits apart from an employee with the same id in another LMS', function (array $limits, string $refusal) {
+    $client = Workspace::factory()->create();
+    connectLms();
+    connectLms(attributes: ['workspace_id' => $client->id]);
+    DistributionPolicy::factory()->openPool(...$limits)->create();
+    Queue::fake([SendOutboundDelivery::class]);
+    [$own, $first, $second] = collect([null, $client->id, $client->id])
+        ->map(fn (?int $workspaceId): Lead => tap(Lead::factory()->create($workspaceId === null ? [] : ['workspace_id' => $workspaceId]), fn (Lead $lead) => app(DistributionEngine::class)->route($lead)))
+        ->all();
+
+    expect(claimPoolLead($own, '7'))->toBeNull();
+
+    TenantContext::restrictToWorkspaces([$client->id]);
+
+    expect(claimPoolLead($first, '7'))->toBeNull()
+        ->and(claimPoolLead($second, '7'))->toBe($refusal);
+})->with([
+    'a day' => [['dailyClaimLimit' => 1], 'daily_limit'],
+    'waiting for the LMS' => [['maxPendingClaims' => 1], 'pending_limit'],
+]);
+
+it('counts an employee\'s claims on every client\'s leads of their LMS, also for a caller limited to one client', function () {
+    $client = Workspace::factory()->create();
+    connectLms();
+    DistributionPolicy::factory()->openPool(dailyClaimLimit: 1)->create();
+    Queue::fake([SendOutboundDelivery::class]);
+    [$elsewhere, $lead] = [Lead::factory()->create(), Lead::factory()->create(['workspace_id' => $client->id])];
+    app(DistributionEngine::class)->route($elsewhere);
+    app(DistributionEngine::class)->route($lead);
+    claimPoolLead($elsewhere, '7');
+
+    TenantContext::restrictToWorkspaces([$client->id]);
+
+    expect(claimPoolLead($lead, '7'))->toBe('daily_limit');
+});
+
+it('lets a caller limited to a client without its own LMS see the leads the organization\'s LMS holds for that client', function () {
+    $client = Workspace::factory()->create();
+    connectLms();
+    $held = Lead::factory()->create(['workspace_id' => $client->id, 'lms_record_id' => '12']);
+    $new = Lead::factory()->create(['workspace_id' => $client->id]);
+    Lead::factory()->create();
+
+    TenantContext::restrictToWorkspaces([$client->id]);
+
+    expect(app(PoolClaimService::class)->leadsOfCaller()->orderBy('id')->pluck('id')->all())->toBe([$held->id, $new->id]);
+});
+
+it('names the claimer in the directory of the lead\'s own LMS', function () {
+    $client = Workspace::factory()->create();
+    connectLms(IntegrationProvider::Simulated);
+    connectLms(IntegrationProvider::Simulated, ['workspace_id' => $client->id]);
+    DistributionPolicy::factory()->openPool()->create();
+
+    foreach ([0, $client->id] as $scope) {
+        LmsEmployee::query()->create(['lms_scope' => $scope, 'lms_employee_id' => '7', 'name' => 'Before']);
+    }
+
+    $lead = Lead::factory()->create(['workspace_id' => $client->id]);
+    app(DistributionEngine::class)->route($lead);
+    $decision = $lead->distributionDecisions()->sole();
+    app(DistributionEngine::class)->assignmentReported($lead, '7', 'After');
+
+    expect($decision->fresh()->outcome)->toBe(DecisionOutcome::Confirmed)
+        ->and(LmsEmployee::query()->orderBy('lms_scope')->pluck('name')->all())->toBe(['Before', 'After']);
 });

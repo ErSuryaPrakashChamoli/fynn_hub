@@ -9,6 +9,7 @@ use App\Filament\Resources\ApiClients\Schemas\ApiClientForm;
 use App\Models\ApiClient;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Security\ApiClientIssuer;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
@@ -44,6 +45,7 @@ class ListApiClients extends ListRecords
                         (bool) ($data['require_signature'] ?? true),
                         $data['allowed_ips'] ?? [],
                         $user,
+                        filled($data['workspace_id'] ?? null) ? Workspace::query()->find($data['workspace_id']) : null,
                     );
 
                     $this->showCredentials($credentials);

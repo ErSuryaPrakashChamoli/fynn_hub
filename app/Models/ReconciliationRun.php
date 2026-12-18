@@ -8,7 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['status', 'started_at', 'finished_at', 'checked', 'mismatches', 'updated', 'error', 'triggered_by'])]
+/**
+ * One comparison with one LMS: the organization's, or the client's own when
+ * the run has a workspace.
+ */
+#[Fillable(['workspace_id', 'status', 'started_at', 'finished_at', 'checked', 'mismatches', 'updated', 'error', 'triggered_by'])]
 class ReconciliationRun extends Model
 {
     use BelongsToOrganization;
@@ -25,6 +29,14 @@ class ReconciliationRun extends Model
             'mismatches' => 'integer',
             'updated' => 'integer',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Workspace, $this>
+     */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     /**

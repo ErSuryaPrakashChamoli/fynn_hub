@@ -55,9 +55,9 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### Fynn-ON LMS
 
-- **In FLI:** `LmsClient` interface; signed HTTP client per organisation (`TenantLmsClient`, `HttpLmsClient`); outbox with fixed idempotency keys and backoff; event receiver with signatures, deduplication and gap recovery; reconciliation runs; status mapping; distribution engine that asks the LMS to confirm every assignment; simulated LMS for tests and demos.
+- **In FLI:** `LmsClient` interface; signed HTTP client per organisation, or per client that has its own LMS (`TenantLmsClient`, `HttpLmsClient`, AD-40); outbox with fixed idempotency keys and backoff; event receiver with signatures, deduplication and gap recovery; reconciliation runs; status mapping; distribution engine that asks the LMS to confirm every assignment; simulated LMS for tests and demos.
 - **Missing in code:** nothing on FLI's side for L1–L5. M4-07 re-checks the contract against the LMS repository when its API is built.
-- **Needed:** the LMS team builds L1–L8 (about 19.5 developer-days for L1–L5, estimated in the v2 plan). Connection settings per organisation are entered in FLI.
+- **Needed:** the LMS team builds L1–L8 (about 19.5 developer-days for L1–L5, estimated in the v2 plan). Connection settings per organisation, or per client, are entered in FLI. A client's own LMS also needs its own API key, issued with "LMS of" set to that client.
 - **Testable without it:** everything, against the simulated LMS.
 
 ### FynnEdge website

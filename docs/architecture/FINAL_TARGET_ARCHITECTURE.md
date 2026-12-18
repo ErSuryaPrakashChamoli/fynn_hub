@@ -66,7 +66,7 @@ Plans are code-defined (`App\Enums\Plan`) with features (`App\Enums\Feature`) an
 
 ## 3. Integration architecture
 
-- **Connections are per organisation** (`integration_connections`): provider (`fynn_on`, `generic_webhook`, `fake`), base URL, encrypted credentials, status, last health. The LMS client and the website status push are built per connection. No global fallback exists, so nothing can be delivered to another tenant's system.
+- **Connections are per organisation, or per client that has its own** (`integration_connections`, AD-40): provider (`fynn_on`, `generic_webhook`, `fake`), base URL, encrypted credentials, status, last health. The LMS client and the website status push are built per connection. No global fallback exists, and a client with its own connection never falls back to the organisation's, so nothing can be delivered to another tenant's or client's system.
 - **Outbox** (`outbound_deliveries`): every external write is a row first, with a fixed idempotency key, and is then sent by a queued job with backoff. Success is recorded only from the remote acknowledgement.
 - **Inbox** (`inbound_messages`): every inbound webhook or event is stored durably before it is acknowledged, deduplicated by idempotency key and processed asynchronously. It can be replayed with safeguards.
 - **Provider adapters** implement narrow interfaces (`LmsClient`, later `SocialPublisher`, `AdPlatformReader`, `MessagingChannel`, `AiGateway`). Each adapter declares its capabilities. The UI shows unsupported operations as unavailable instead of pretending.

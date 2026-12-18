@@ -321,3 +321,31 @@ it('leaves privacy requests to owners and admins who see every client', function
         return User::factory()->role(UserRole::Admin)->create();
     }],
 ]);
+
+it('offers only the employees of the LMS that holds the lead for an assignment', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $lead = Lead::factory()->delivered()->create();
+    connectLms(IntegrationProvider::Simulated);
+    connectLms(IntegrationProvider::Simulated, ['workspace_id' => $lead->workspace_id]);
+    LmsEmployee::query()->create(['lms_employee_id' => '7', 'name' => 'Ravi of the agency']);
+    LmsEmployee::query()->create(['lms_scope' => $lead->workspace_id, 'lms_employee_id' => '7', 'name' => 'Priya of the client']);
+    LmsEmployee::query()->create(['lms_scope' => $lead->workspace_id, 'lms_employee_id' => '8', 'name' => 'Only at the client']);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('requestAssignment', data: ['lms_employee_id' => '8', 'reason' => 'Knows this customer'])
+        ->assertHasActionErrors(['lms_employee_id']);
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('requestAssignment', data: ['lms_employee_id' => '7', 'reason' => 'Knows this customer'])
+        ->assertHasNoActionErrors();
+
+    expect($lead->distributionDecisions()->sole()->requested_employee_name)->toBe('Ravi of the agency');
+
+    $lead->forceFill(['lms_scope' => $lead->workspace_id, 'assignment_status' => null])->save();
+
+    Livewire::test(ViewLead::class, ['record' => $lead->getRouteKey()])
+        ->callAction('requestAssignment', data: ['lms_employee_id' => '7', 'reason' => 'Knows this customer'])
+        ->assertHasNoActionErrors();
+
+    expect($lead->distributionDecisions()->latest('id')->first()->requested_employee_name)->toBe('Priya of the client');
+});
