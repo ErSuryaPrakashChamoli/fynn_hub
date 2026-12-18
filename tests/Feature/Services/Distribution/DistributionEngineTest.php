@@ -400,6 +400,26 @@ it('asks the LMS for the employee a member chose and records the request and its
         ->properties->reason->toBe('Customer asked for a Tamil speaker');
 });
 
+it('asks again, confirming nothing, when the LMS does not say whether it assigned the lead', function () {
+    connectLms();
+    Http::fake(['https://lms.example.test/api/fynnhub/v1/leads/*/assignment' => Http::sequence()
+        ->push(['message' => 'ok'])
+        ->push(['assigned' => true, 'assignee' => ['lms_employee_id' => 'E-2', 'name' => 'Ben']]),
+    ]);
+    $lead = Lead::factory()->delivered()->create();
+
+    app(DistributionEngine::class)->requestManually($lead, 'E-2', 'Ben', User::factory()->admin()->create(), 'Customer asked for Ben');
+    $delivery = $lead->deliveries()->where('event', 'lead.assign')->sole();
+
+    expect($delivery->status)->toBe(DeliveryStatus::Retrying)
+        ->and(decisionTrail($lead))->toBe([[DistributionStrategy::Manual, DecisionOutcome::Requested, 'E-2']]);
+
+    $this->travelTo($delivery->next_attempt_at);
+    sendToLms($delivery);
+
+    expect(decisionTrail($lead))->toBe([[DistributionStrategy::Manual, DecisionOutcome::Confirmed, 'E-2']]);
+});
+
 it('refuses a manual request without a reason', function () {
     connectSimulatedLms();
     $lead = Lead::factory()->create();

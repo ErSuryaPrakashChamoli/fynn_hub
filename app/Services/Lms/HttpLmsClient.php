@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
  * Idempotency-Key on writes and a FynnEdge HMAC signature on every request.
  * The URL and credentials come from the connection it is given (through()),
  * or the current organization's own, read at call time; never from global
- * settings.
+ * settings. A 2xx without the field the contract requires of that answer is
+ * unexpected, not a success: usually the URL is not the LMS's API.
  */
 class HttpLmsClient implements LmsClient
 {
@@ -64,7 +65,7 @@ class HttpLmsClient implements LmsClient
 
     public function showLead(string $centralLeadId): RemoteResponse
     {
-        return $this->send('GET', $this->path('show_lead', ['central_lead_id' => $centralLeadId]), 'show_lead');
+        return $this->send('GET', $this->path('show_lead', ['central_lead_id' => $centralLeadId]), 'show_lead', expects: 'state');
     }
 
     public function listLeads(?CarbonInterface $updatedSince = null, ?string $cursor = null, int $limit = 100): RemoteResponse
@@ -75,17 +76,17 @@ class HttpLmsClient implements LmsClient
             'limit' => $limit,
         ], fn (mixed $value): bool => $value !== null);
 
-        return $this->send('GET', $this->path('list_leads').'?'.http_build_query($query), 'list_leads');
+        return $this->send('GET', $this->path('list_leads').'?'.http_build_query($query), 'list_leads', expects: 'data');
     }
 
     public function leadEvents(string $centralLeadId, int $afterSequence = 0): RemoteResponse
     {
-        return $this->send('GET', $this->path('lead_events', ['central_lead_id' => $centralLeadId]).'?after_sequence='.$afterSequence, 'lead_events');
+        return $this->send('GET', $this->path('lead_events', ['central_lead_id' => $centralLeadId]).'?after_sequence='.$afterSequence, 'lead_events', expects: 'data');
     }
 
     public function health(): RemoteResponse
     {
-        return $this->send('GET', $this->path('health'), 'health');
+        return $this->send('GET', $this->path('health'), 'health', expects: 'status');
     }
 
     /**
@@ -101,7 +102,7 @@ class HttpLmsClient implements LmsClient
     {
         $query = http_build_query(['central_lead_id' => $centralLeadId, ...array_filter($criteria, fn (mixed $value): bool => $value !== null)]);
 
-        return $this->send('GET', $this->path('assignment_candidates').'?'.$query, 'assignment_candidates');
+        return $this->send('GET', $this->path('assignment_candidates').'?'.$query, 'assignment_candidates', expects: 'candidates');
     }
 
     public function requestAssignment(string $centralLeadId, array $payload, string $idempotencyKey): RemoteResponse
@@ -109,7 +110,7 @@ class HttpLmsClient implements LmsClient
         return $this->send('POST', $this->path('request_assignment', ['central_lead_id' => $centralLeadId]), 'request_assignment', $payload, [
             'Idempotency-Key' => $idempotencyKey,
             'X-FynnEdge-Event' => 'lead.assign',
-        ]);
+        ], 'assigned');
     }
 
     /**
@@ -129,8 +130,9 @@ class HttpLmsClient implements LmsClient
     /**
      * @param  array<string, mixed>|null  $payload
      * @param  array<string, string>  $headers
+     * @param  string|null  $expects  the field without which a 2xx is not the LMS's answer
      */
-    private function send(string $method, string $pathWithQuery, string $operation, ?array $payload = null, array $headers = []): RemoteResponse
+    private function send(string $method, string $pathWithQuery, string $operation, ?array $payload = null, array $headers = [], ?string $expects = null): RemoteResponse
     {
         $connection = $this->connection();
 
@@ -169,11 +171,17 @@ class HttpLmsClient implements LmsClient
                 : $request->withBody($body, 'application/json')->send($method, $url);
 
             $json = $response->json();
+            $isUnexpected = $response->successful() && $expects !== null && ! isset($json[$expects]);
             $result = new RemoteResponse(
                 $response->status(),
                 is_array($json) ? $json : null,
                 $this->elapsed($started),
-                $response->successful() ? null : $this->describe($response->status(), is_array($json) ? $json : null, $response->body()),
+                match (true) {
+                    $isUnexpected => "LMS answered {$response->status()} without \"{$expects}\", so this is not the answer its API should give. Check the connection's URL.",
+                    $response->successful() => null,
+                    default => $this->describe($response->status(), is_array($json) ? $json : null, $response->body()),
+                },
+                $isUnexpected,
             );
         } catch (ConnectionException $exception) {
             $result = new RemoteResponse(null, null, $this->elapsed($started), 'Could not reach the LMS: '.Str::limit($exception->getMessage(), 300));

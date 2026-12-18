@@ -635,6 +635,7 @@ paths:
             lmsBaseUrl: { default: 'https://lms.example.com' }
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+        - { name: X-FynnEdge-Event, in: header, required: true, schema: { type: string, const: lead.create } }
         - $ref: '#/components/parameters/Timestamp'
         - $ref: '#/components/parameters/Signature'
       requestBody:
@@ -659,6 +660,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [accepted, lms_record_id]
                 properties:
                   accepted: { type: boolean, const: false }
                   duplicate: { type: boolean, const: true }
@@ -670,6 +672,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [accepted, reason_codes]
                 properties:
                   accepted: { type: boolean, const: false }
                   reason_codes: { type: array, items: { type: string }, example: [invalid_mobile] }
@@ -686,22 +689,14 @@ paths:
         - $ref: '#/components/parameters/Signature'
       responses:
         '200':
-          description: A page of leads that came from FynnHub.
+          description: A page of leads that came from FynnHub. `next_cursor` is null on the last page.
           content:
             application/json:
               schema:
                 type: object
+                required: [data, next_cursor]
                 properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        central_lead_id: { type: string }
-                        lms_record_type: { type: string }
-                        lms_record_id: { type: string }
-                        sequence: { type: integer, description: Last event sequence for this lead. }
-                        state: { $ref: '#/components/schemas/LmsStateSnapshot' }
+                  data: { type: array, items: { $ref: '#/components/schemas/LmsLeadState' } }
                   next_cursor: { type: [string, 'null'] }
 
   /api/fynnhub/v1/leads/{central_lead_id}:
@@ -715,18 +710,10 @@ paths:
         - $ref: '#/components/parameters/Signature'
       responses:
         '200':
-          description: The lead's state.
+          description: The lead's state, as in the list of leads.
           content:
             application/json:
-              schema:
-                allOf:
-                  - type: object
-                    properties:
-                      central_lead_id: { type: string }
-                      lms_record_type: { type: string }
-                      lms_record_id: { type: string }
-                      sequence: { type: integer }
-                  - $ref: '#/components/schemas/LmsStateSnapshot'
+              schema: { $ref: '#/components/schemas/LmsLeadState' }
         '404': { description: Unknown central_lead_id. }
 
   /api/fynnhub/v1/leads/{central_lead_id}/events:
@@ -746,6 +733,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/LmsEvent' } }
 
@@ -778,6 +766,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [candidates]
                 properties:
                   candidates:
                     type: array
@@ -809,8 +798,9 @@ paths:
         rules. The LMS stays the authority: it may refuse (409) and FLI
         tries the next option.
 
-        FynnHub treats 2xx with `assigned` not false as confirmed; 2xx with
-        `assigned: false`, 409 and 422 as refused; other errors as retryable.
+        FynnHub treats 2xx with `assigned: true` as confirmed; 2xx with
+        `assigned: false`, 409 and 422 as refused; anything else, including
+        a 2xx without `assigned`, as retryable.
       operationId: lmsRequestAssignment
       servers:
         - url: '{lmsBaseUrl}'
@@ -819,6 +809,7 @@ paths:
       parameters:
         - { name: central_lead_id, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/IdempotencyKey'
+        - { name: X-FynnEdge-Event, in: header, required: true, schema: { type: string, const: lead.assign } }
         - $ref: '#/components/parameters/Timestamp'
         - $ref: '#/components/parameters/Signature'
       requestBody:
@@ -841,6 +832,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [assigned, assignee]
                 properties:
                   assigned: { type: boolean, const: true }
                   assignee:
@@ -854,6 +846,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [assigned, reason_code]
                 properties:
                   assigned: { type: boolean, const: false }
                   reason_code: { type: string, example: capacity }
@@ -869,10 +862,10 @@ paths:
         - $ref: '#/components/parameters/Signature'
       responses:
         '200':
-          description: Healthy.
+          description: The API and its database work. Answer 503 when they do not.
           content:
             application/json:
-              schema: { type: object, properties: { status: { type: string, example: ok } } }
+              schema: { type: object, required: [status], properties: { status: { type: string, const: ok } } }
 
   # ---------------------------------------------------------------------------
   # NOT IMPLEMENTED IN THE WEBSITE: where FynnHub pushes status changes.
@@ -1194,9 +1187,23 @@ components:
           manager: { lms_employee_id: E-010, name: Anil Kapoor, designation: Manager }
           team_leader: { lms_employee_id: E-032, name: Neha Gupta, designation: Team Leader }
 
+    LmsLeadState:
+      type: object
+      description: |
+        One lead as the LMS has it. `sequence` is that of the lead's last
+        event, 0 when it has none. FynnHub reads the statuses, people and
+        amounts from `state` only, so it is always given, never null.
+      required: [central_lead_id, lms_record_id, sequence, state]
+      properties:
+        central_lead_id: { type: string }
+        lms_record_type: { type: string }
+        lms_record_id: { type: string }
+        sequence: { type: integer, minimum: 0 }
+        state: { $ref: '#/components/schemas/LmsStateSnapshot' }
+
     LmsStateSnapshot:
       type: [object, 'null']
-      description: Optional full state; overlays the event's effect. Also the body of GET /api/fynnhub/v1/leads/{id}.
+      description: Optional full state; overlays the event's effect.
       properties:
         record_status: { type: [string, 'null'] }
         follow_up_status: { type: [string, 'null'] }

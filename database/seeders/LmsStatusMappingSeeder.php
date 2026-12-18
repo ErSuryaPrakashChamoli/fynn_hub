@@ -50,6 +50,16 @@ class LmsStatusMappingSeeder extends Seeder
             ['follow_up_status', 'Eligible for Other Bank', 'Eligible with another lender', LmsMilestone::Qualified, LmsOutcome::NotEligible],
             ['follow_up_status', 'Dropped', 'Dropped', null, LmsOutcome::Dropped],
 
+            // Follow-ups on a customer, which exist only once the lead became one.
+            ['follow_up_status', 'Awaiting Low ROI', 'Waiting for a lower interest rate', LmsMilestone::Application, null],
+            ['follow_up_status', 'Awaiting PF Waiver', 'Waiting for a processing fee waiver', LmsMilestone::Application, null],
+            ['follow_up_status', 'Delay Multifunding', 'Delayed by funding from several lenders', LmsMilestone::Application, null],
+            ['follow_up_status', 'Journey Started', 'Loan journey started', LmsMilestone::Application, null],
+            ['follow_up_status', 'Converted', 'Converted to a customer', LmsMilestone::Application, null],
+            ['follow_up_status', 'Out of Station', 'Customer out of station', LmsMilestone::Application, null],
+            ['follow_up_status', 'On Hold', 'On hold', null, LmsOutcome::OnHold],
+            ['follow_up_status', 'Lost', 'Lost', null, LmsOutcome::Dropped],
+
             ['eligibility_status', 'eligible', 'Eligible', LmsMilestone::Qualified, null],
             ['eligibility_status', 'not_eligible', 'Not eligible', null, LmsOutcome::NotEligible],
             ['eligibility_status', 'consent_pending', 'Consent pending', null, null],

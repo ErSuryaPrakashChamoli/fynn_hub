@@ -4,25 +4,24 @@ Assessed against section 11 of the owner's directive "Complete the entire
 commercial release". Updated at the end of every milestone.
 
 **Decision on 2026-12-18: NOT READY.** Milestones M1 (baseline audit),
-M2 (core commercial features) and M3 (marketing features) are complete.
-M3 closed with its 16 planned tasks and the two code gaps found while
-closing it: M3-17 (Facebook and Instagram comments and mentions; live after
-O-06) and M3-18 (ad spend sync beyond Meta: Google Ads, LinkedIn and
-Microsoft Advertising; live after O-07, O-20 and O-21). Two M3 tasks are
+M2 (core commercial features), M3 (marketing features) and M4 (lead
+intelligence) are complete on FLI's side. M4's assignment, capacity and
+team figures, and everything the LMS reports back, fill in once the LMS
+team builds its API (L1–L8); none of it has been started. Two M3 tasks are
 built as far as the code allows and wait for a provider choice: the SMS
-adapter (O-10) and the mail webhook adapter (O-05). M4 to M6 are open. No
+adapter (O-10) and the mail webhook adapter (O-05). M5 and M6 are open. No
 integration has been verified against a live provider.
 
 ## 1. Acceptance criteria
 
 | # | Criterion (directive §11) | Status | Evidence or what is missing |
 |---|---|---|---|
-| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 92 complete and verified, 24 implemented but not live-verified, 11 partially implemented, 4 blocked by an external dependency, 2 not implemented, 1 deferred (after M4-06; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
-| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the items in M4–M5 are open |
+| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 92 complete and verified, 24 implemented but not live-verified, 11 partially implemented, 4 blocked by an external dependency, 2 not implemented, 1 deferred (after M4-06, unchanged by M4-07; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
+| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the other items in M5 are open |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,697 passed, 0 failed, 0 skipped on `a0785cc` (`fli/commercial-release`, end of M3, with real FFmpeg and ClamAV) |
-| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2 and M3 migration forward, back and forward, and all 177 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,911 passed, 0 failed, 7 skipped at the end of M4 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV |
+| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration forward, back and forward, and all 183 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Not met | M5; provider choice O-04 |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
 | 9 | Documentation and runbooks complete | Partly | `docs/DEPLOYMENT.md` and the go-live checklist exist; commercial operations documents in M6-05 |
@@ -54,7 +53,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 17 | Lead acquisition | Built; Meta and Google not live | O-06, O-07, W1–W3 |
 | 18 | Lead intelligence and attribution | Complete | W5 for website consent |
 | 19 | Lead distribution engine | FLI side complete | L6–L8 (team names arrive with L6) |
-| 20 | CRM and LMS integrations | Built, not live | M4-07; L1–L5 |
+| 20 | CRM and LMS integrations | Built, not live | L1–L5; a CRM other than Fynn-ON needs an adapter |
 | 21 | Sales feedback and conversion analysis | FLI side complete | L4 (the LMS's events) |
 | 22 | Marketing analytics and reporting | FLI side complete | Team and per-employee figures live with L4 and L6 |
 | 23 | Agency finance and profitability | Complete except e-invoicing | P16-06 waits for the accountant (O-15) |
@@ -70,3 +69,4 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 2026-12-17 | M2 core commercial features complete | NOT READY |
 | 2026-12-17 | M3 marketing features: the 16 planned tasks complete; M3-17 and M3-18 added | NOT READY |
 | 2026-12-18 | M3 marketing features complete, with M3-17 and M3-18 | NOT READY |
+| 2026-12-18 | M4 lead intelligence complete on FLI's side; live use waits for the LMS's API (L1–L8) | NOT READY |

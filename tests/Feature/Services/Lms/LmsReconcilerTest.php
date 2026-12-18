@@ -164,9 +164,9 @@ it('looks back a week the first time, then from an hour before the last complete
     ]);
 });
 
-it('marks the run failed and raises an alert when the LMS cannot list leads, and clears it on the next success', function () {
+it('marks the run failed and raises an alert when the LMS cannot list leads, and clears it on the next success', function (Closure $answer) {
     Http::fake([RECONCILE_LIST_URL => Http::sequence()
-        ->push(['message' => 'Down'], 500)
+        ->pushResponse($answer())
         ->push(['data' => [], 'next_cursor' => null]),
     ]);
 
@@ -178,7 +178,10 @@ it('marks the run failed and raises an alert when the LMS cannot list leads, and
     app(LmsReconciler::class)->run();
 
     expect(Alert::query()->where('key', 'lms.reconciliation_failed')->sole()->status)->toBe(AlertStatus::Resolved);
-});
+})->with([
+    'an error' => [fn () => Http::response(['message' => 'Down'], 500)],
+    'a web page instead of the list' => [fn () => Http::response('<!doctype html><title>Sign in</title>')],
+]);
 
 it('skips the run when the organization has no LMS connection', function () {
     IntegrationConnection::query()->delete();

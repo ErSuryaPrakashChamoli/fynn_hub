@@ -335,7 +335,15 @@ Relevant files (read-only):
 
 ## LMS (FYNN-ON)
 
-Facts from the read-only inspection:
+Facts from the read-only inspection, checked again on 2026-12-18 against
+the LMS at commit `da7a5c0` (2026-12-04), its latest local commit: none of
+L1–L8 has been started, and every file named below still exists.
+
+What FynnHub sends and reads is held to `docs/api/openapi.yaml` by
+automated tests (`tests/Feature/Services/Lms/LmsContractTest.php`), so that
+file is the one to build from. An answer that leaves out a field the
+contract marks as required is treated as a fault and retried, not as a
+success.
 
 - **No machine API.** `bootstrap/app.php` registers only `web`, `commands`
   and the `/up` health route. There is no `routes/api.php` and no API token
@@ -347,13 +355,18 @@ Facts from the read-only inspection:
   - `data` is JSON (`customer_name`, `mobile_number`, ...);
   - `status` is one of `pending`, `review`, `approved`, `rejected`;
   - `is_duplicate` and `duplicate_of_id` (mobile-number check in
-    `app/Services/Ocr/AiDocumentMappingService.php`);
+    `app/Services/Ocr/AiDocumentMappingService.php`: the digits of the
+    number, among the records of the same schema that are not duplicates
+    themselves);
   - there is no column for an outside system's ID.
 - **Work after intake.**
   - Records are assigned through `app/Models/CustomerAssignment.php`, with
     transfers and reassignments in `CustomerAssignmentTransfer.php` and
     `CustomerReassignment.php`.
   - Follow-ups are in `app/Models/FollowUp.php` (`follow_ups.status`).
+    There are two lists of statuses: for assigned leads
+    (`CustomerAssignment::FOLLOW_UP_STATUSES`) and for customers
+    (`app/Filament/Resources/FollowUps/Schemas/FollowUpForm.php`).
   - A record becomes a customer in
     `app/Filament/Resources/Customers/Pages/CreateCustomer.php`
     (`afterCreate` moves the assignment). The record keeps the link in
@@ -363,6 +376,10 @@ Facts from the read-only inspection:
     others.
   - `app/Observers/CustomerObserver.php` already runs on customer updates
     (registered in `app/Providers/AppServiceProvider.php`).
+  - Employees have two identifiers: `employees.id`, which assignments use,
+    and `employees.emp_id`, the unique staff ID. Use `emp_id` as
+    `lms_employee_id` everywhere in this API (L3, L4, L6, L7, L8): FynnHub
+    recognises an employee by it, and shows it to members.
 
 FynnHub's status mapping uses these names for the LMS values it receives:
 
@@ -373,7 +390,11 @@ FynnHub's status mapping uses these names for the LMS values it receives:
 | `eligibility_status`, `journey_status`, `underwriting_status`, `disbursal_status` | the `customers` columns of the same names |
 
 The mapping of values to FynnHub milestones is editable in FynnHub under
-**Configuration → LMS status mapping**.
+**Configuration → LMS status mapping**. Every value the LMS's code can
+store at `da7a5c0` has a mapping, including, since 2026-12-18, the eight
+customer follow-up statuses that had none. Send the values exactly as
+stored; FynnHub alerts on one it does not know. When the LMS adds a status,
+add its mapping in FynnHub first.
 
 ### L1. Machine API foundation and FynnHub authentication
 
@@ -432,7 +453,10 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
      `data.customer_name`. If invalid, answer 422 with `reason_codes`;
      FynnHub does not retry a 422.
   3. Check for an existing record with the same mobile number, reusing the
-     rule in `AiDocumentMappingService`. The business decides the behaviour:
+     rule in `AiDocumentMappingService`. That rule compares all digits and
+     only within one schema, so a number stored as `+91 98765 43210` does
+     not match FynnHub's `9876543210`: compare the last 10 digits, and
+     decide whether other schemas count. The business decides the behaviour:
      either answer **409** with the existing `lms_record_type` and
      `lms_record_id` (FynnHub then marks the lead "already in LMS"), or
      create the record flagged `is_duplicate` and answer 201 with a warning.
@@ -498,20 +522,24 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
 
 - **Application:** FYNN-ON LMS.
 - **Required change:** Under the same API (contracts in `docs/api/openapi.yaml`):
-  - `GET /api/fynnhub/v1/leads/{central_lead_id}`: the lead's current state
-    (`LmsStateSnapshot`):
+  - `GET /api/fynnhub/v1/leads/{central_lead_id}`: the lead as the LMS has
+    it (`LmsLeadState`): `central_lead_id`, `lms_record_id`, the last event
+    `sequence` and, inside `state` (`LmsStateSnapshot`):
     - status fields;
     - LMS lead/application IDs;
     - assignee, manager, team leader and caller (name and LMS employee ID);
-    - lender, approved and disbursed amounts, disbursal date;
-    - the last event `sequence`.
+    - lender, approved and disbursed amounts, disbursal date.
+
+    Until 2026-12-18 the contract showed these fields next to
+    `central_lead_id`, not inside `state`. FynnHub always read `state`, as
+    in the list below, so the contract was corrected.
   - `GET /api/fynnhub/v1/leads?updated_since=&cursor=&limit=`: leads that
     came from FynnHub and changed since a time. Used by the nightly
     reconciliation.
   - `GET /api/fynnhub/v1/leads/{central_lead_id}/events?after_sequence=`:
     events after a sequence. Used to fill a gap when an event is lost.
   - `GET /api/fynnhub/v1/health`: `{status: "ok"}` when the API and its
-    database are working. FynnHub calls it every 5 minutes.
+    database are working, otherwise 503. FynnHub calls it every 5 minutes.
 - **Reason:** FynnHub must recover from missed events (gap recovery after 10
   minutes), reconcile daily, and monitor the LMS connection.
 - **Exact file/module (verified):**
@@ -519,6 +547,14 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
     `currentAssignment()`), the linked `Customer` (via
     `ai_customer_records.customer_id`: status columns, lender and amounts)
     and `FollowUp` (latest status).
+  - Amounts and lender on `customers`: `approved_loan_amount` (or
+    `sanctioned_loan_amount` once sanctioned) for `approved_amount`;
+    `sanctioned_bank`, or `other_sanctioned_bank` when it is filled, for
+    `lender`; `disbursal_date` for `disbursed_at`. The last is a date
+    without a time: send midnight in India (`2026-12-04T00:00:00+05:30`).
+    The disbursed amounts found are in `customer_settlements`
+    (`sales_disbursal_amount` and `mis_disbursal_amount`); which of them
+    counts is for the LMS team to confirm.
   - The controller is new (path not verified).
 - **API/DB impact:** Read-only endpoints. The events endpoint needs the
   stored event log from L4.
@@ -568,6 +604,9 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   | `application.disbursed` | Disbursal recorded (`amount`, `disbursed_at`, `lender`) | `CustomerObserver::updated` |
   | `application.owner_changed` | The customer's owner changes | Assignment models |
   | `lead.deleted` | The record is deleted | `AiCustomerRecord` model |
+
+  `CustomerObserver` has only an `updated()` method today; the other events
+  need their own triggers.
 
   Send from a queued job with retries. Keep unsent events in a table (an
   outbox) so none are lost if FynnHub is unreachable. A 2xx answer listing
@@ -625,8 +664,13 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   The names are suggestions.
 - **Reason:** Keep credentials out of code and let each environment
   (staging, production) point at its own FynnHub.
-- **Exact file/module:** `config/services.php` (not verified whether it
-  already has a related block), `.env` and `.env.example`.
+- **Exact file/module (verified):** `config/services.php`, which has only
+  `postmark`, `resend`, `ses` and `slack` today; `.env` and `.env.example`.
+- **More than one organisation:** one LMS installation belongs to one
+  FynnHub organisation, or to one of its clients (since 2026-12-18, M4-06).
+  It holds one pair of keys in each direction. For a client's own LMS,
+  FynnHub's API key is issued with "LMS of" set to that client, and can
+  then only report on, list and claim that client's leads.
 - **API/DB impact:** None.
 - **Security implications:**
   - Use different secrets per environment.
@@ -654,7 +698,7 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
   served, or the performance-weighted draw) and never keeps its own copy of
   the rules.
 - **Exact file/module:** Employees are `app/Models/Employee.php`
-  (`exit_status`); leave or inactivity may come from
+  (`exit_status`; `emp_id` is the `lms_employee_id` to return); leave or inactivity may come from
   `app/Models/EmployeeInactivityRequest.php`; current workload from
   `app/Models/CustomerAssignment.php`. Where capacity limits would live is
   not verified: the LMS has no per-employee lead limit today. Teams follow
@@ -694,7 +738,16 @@ The mapping of values to FynnHub milestones is editable in FynnHub under
 - **Reason:** FLI decides whom to ask; the LMS decides whether it happens.
   An assignment counts in FLI only when the LMS confirms it.
 - **Exact file/module:** `app/Services/CustomerAssignmentService.php`
-  (`assign()` already records a hand-over to one employee).
+  (`assign()` already records a hand-over to one employee). Three things to
+  watch:
+  - it takes `employees.id`, so look the employee up by `emp_id` first;
+  - it skips a record that is already assigned and says so only in its
+    `skipped` count: answer 409 then (or the existing assignee, when it is
+    the employee asked for), never `assigned: true`;
+  - `assigned_by` may be null, which fits an assignment FynnHub asked for.
+
+  The answer must say `assigned: true` or `assigned: false`; FynnHub asks
+  again after a 2xx that says neither.
 - **API/DB impact:** One new endpoint; the create-lead handler reads one more
   block.
 - **Security implications:** Same authentication as L1. Refuse employees

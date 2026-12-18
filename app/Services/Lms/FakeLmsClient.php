@@ -14,6 +14,7 @@ use App\Services\Outbound\RemoteResponse;
 use App\Support\Tenancy\WorkspaceScope;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -86,7 +87,7 @@ class FakeLmsClient implements LmsClient
         ];
 
         Cache::put(self::CachePrefix.'key:'.$idempotencyKey, $record, now()->addDay());
-        Cache::put(self::CachePrefix.'lead:'.$record['central_lead_id'], [...$record, 'status' => 'pending'], now()->addDay());
+        Cache::put(self::CachePrefix.'lead:'.$record['central_lead_id'], [...Arr::except($record, ['accepted', 'warnings']), 'sequence' => 0, 'state' => ['record_status' => 'pending']], now()->addDay());
 
         $assignment = data_get($payload, 'assignment.mode') === 'requested'
             ? $this->assign((string) data_get($payload, 'assignment.requested_lms_employee_id'))

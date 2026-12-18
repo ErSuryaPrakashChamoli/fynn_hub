@@ -66,6 +66,16 @@ it('reports the organization\'s LMS alone while no client has its own', function
         ->details->toBe(['waiting_deliveries' => 0, 'failed_deliveries_24h' => 0, 'overdue_held_events' => 0]);
 });
 
+it('does not take a web page for a healthy LMS', function () {
+    connectLms();
+    Http::fake(['*' => Http::response('<!doctype html><title>Sign in</title>')]);
+
+    expect(lmsHealth())
+        ->status->toBe(HealthStatus::Down)
+        ->message->toContain('Check the connection\'s URL')
+        ->and(openLmsAlerts())->toBe(['lms.down' => 'The LMS API is not responding']);
+});
+
 it('checks each client\'s own LMS apart, with its own alerts and the worst status overall', function () {
     connectLms();
     connectLms(attributes: ['workspace_id' => $this->acme->id, 'base_url' => 'https://acme-lms.example.test']);

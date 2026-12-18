@@ -98,6 +98,10 @@ Each release links `shared/.env` to `.env` and `shared/storage` to
 4. Run `php artisan db:seed --force` once. It creates the platform
    administrator and the default organisation with its lead sources, loan
    products and LMS status mappings. It can be run again safely.
+   Run it again after a release that adds LMS status mappings: rows that
+   exist are kept as they are, missing ones are added to the default
+   organisation. Other organisations add them under Configuration → LMS
+   status mapping.
 5. Switch `current` to the release, reload PHP-FPM, start Horizon and the
    scheduler (section 8).
 6. Sign in, turn on two-factor authentication, and create the

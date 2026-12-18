@@ -1,6 +1,6 @@
 # Integration Status — FLI (FynnHub)
 
-Last updated 2026-12-18 (M3-18 part 3). **No integration has yet run against a live
+Last updated 2026-12-18 (M4-07). **No integration has yet run against a live
 provider.** "Contract-tested" means automated tests against recorded or
 documented responses; it is not live verification. Live verification is
 recorded here only with the date, the environment and the evidence.
@@ -56,7 +56,9 @@ confirmed when the account is opened. Owner items (O-xx) are in
 ### Fynn-ON LMS
 
 - **In FLI:** `LmsClient` interface; signed HTTP client per organisation, or per client that has its own LMS (`TenantLmsClient`, `HttpLmsClient`, AD-40); outbox with fixed idempotency keys and backoff; event receiver with signatures, deduplication and gap recovery; reconciliation runs; status mapping; distribution engine that asks the LMS to confirm every assignment; simulated LMS for tests and demos.
-- **Missing in code:** nothing on FLI's side for L1–L5. M4-07 re-checks the contract against the LMS repository when its API is built.
+- **Contract:** `docs/api/openapi.yaml`. `LmsContractTest` checks every request FLI sends and every answer of the simulated LMS against it. An LMS answer without a field the contract requires is a fault that is retried, so a wrong URL cannot look like a healthy LMS, an empty list of leads or a confirmed assignment.
+- **LMS repository:** checked again on 2026-12-18 at `da7a5c0` (2026-12-04), its latest local commit: no machine API exists, so none of L1–L8 has been started.
+- **Missing in code:** nothing on FLI's side for L1–L5. The contract is to be checked against the real endpoints when the LMS team delivers them.
 - **Needed:** the LMS team builds L1–L8 (about 19.5 developer-days for L1–L5, estimated in the v2 plan). Connection settings per organisation, or per client, are entered in FLI. A client's own LMS also needs its own API key, issued with "LMS of" set to that client.
 - **Testable without it:** everything, against the simulated LMS.
 

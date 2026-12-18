@@ -37,7 +37,8 @@ use Throwable;
  * as success.
  *
  * Assignment requests (event lead.assign): 2xx = assigned; 409/422 = refused
- * (the distribution fallback runs); otherwise retried, then failed.
+ * (the distribution fallback runs); otherwise, as for a 2xx that does not
+ * say whether the lead was assigned, retried, then failed.
  *
  * Conversions for ad platforms (GA4, Meta) go through ConversionForwarder,
  * which checks consent and the destination again and reads each
