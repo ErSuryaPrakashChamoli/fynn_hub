@@ -48,7 +48,8 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
-| `FLI_RANK_PROVIDER`, `FLI_DATAFORSEO_LOGIN`, `FLI_DATAFORSEO_PASSWORD`, `FLI_RANK_DAILY_KEYWORDS` | Empty until the owner chooses a rank-check provider (O-11); keyword positions then come from imports only. For DataForSEO: `dataforseo`, and the API login and API password from DataForSEO's API Access page (not the account password). Each check is charged to that account; `FLI_RANK_DAILY_KEYWORDS` (500) caps each organisation's checks a day (section 7, step 8) |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | From FLI's LinkedIn app with the Advertising API product (section 7, step 8). Without them, LinkedIn members cannot be connected and LinkedIn spend comes from imports only |
+| `FLI_RANK_PROVIDER`, `FLI_DATAFORSEO_LOGIN`, `FLI_DATAFORSEO_PASSWORD`, `FLI_RANK_DAILY_KEYWORDS` | Empty until the owner chooses a rank-check provider (O-11); keyword positions then come from imports only. For DataForSEO: `dataforseo`, and the API login and API password from DataForSEO's API Access page (not the account password). Each check is charged to that account; `FLI_RANK_DAILY_KEYWORDS` (500) caps each organisation's checks a day (section 7, step 9) |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | The first platform administrator, used once by the seeder. Remove the password afterwards |
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
@@ -134,7 +135,7 @@ Note: the event cache (`bootstrap/cache/events.php`, written by
 `optimize`) lists the event listeners. A release that adds a listener must
 run `optimize` (step 5) or the listener will not run.
 
-## 7. Meta, WhatsApp, conversions, Google accounts and rank checks
+## 7. Meta, WhatsApp, conversions, Google accounts, LinkedIn and rank checks
 
 1. In the Meta app, add the Webhooks product for **Page** with the callback
    URL `https://<host>/api/webhooks/meta` and the verify token from
@@ -226,7 +227,25 @@ run `optimize` (step 5) or the listener will not run.
    connected again with the Google Ads box ticked. `FLI_GOOGLE_ADS_URL`
    carries the API version (v26 by default); move it to a newer version
    before Google's sunset date of the one in use.
-8. Daily keyword positions (DataForSEO): with the settings in section 2,
+8. LinkedIn ad spend (owner item O-20): in FLI's LinkedIn developer app,
+   with the Advertising API product granted, add
+   `https://<host>/oauth/linkedin/callback` as an authorized redirect URL and
+   set the app's client ID and secret as `LINKEDIN_CLIENT_ID` and
+   `LINKEDIN_CLIENT_SECRET`. While the app is in the development tier, add
+   each client's ad account to the app in LinkedIn's developer portal.
+   Members who manage integrations then connect a LinkedIn member with a
+   role on the client's ad accounts under Integrations → Ad platform
+   accounts, and set each LinkedIn ad account to the LinkedIn Marketing API
+   with that member and its account ID. Those accounts are read with the
+   others at 06:45 IST (`fynnhub:ads-sync`). Connected members are checked
+   daily at 08:25 IST (`php artisan fynnhub:ad-platform-check` runs it by
+   hand): a warning comes 7 days before a member's 60-day access runs out,
+   and the member must connect again before then. `FLI_LINKEDIN_VERSION`
+   names LinkedIn's monthly API version (202611 by default); LinkedIn
+   serves each for at least a year, so move it forward before it is sunset.
+   `FLI_LINKEDIN_API_URL`, `FLI_LINKEDIN_TOKEN_URL` and
+   `FLI_LINKEDIN_TIMEOUT` stay at their defaults in production.
+9. Daily keyword positions (DataForSEO): with the settings in section 2,
    members who can change an SEO project turn on **Daily positions** on the
    project with a place and a language. `fynnhub:seo-rankings` runs every
    hour at 35 past: it reads back the checks DataForSEO has finished and

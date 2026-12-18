@@ -21,6 +21,7 @@ Schedule::command('fynnhub:listening-sync')->hourly()->withoutOverlapping(30)->o
 Schedule::command('fynnhub:meta-check-tokens')->dailyAt('08:00')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:whatsapp-check')->dailyAt('08:10')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:google-check')->dailyAt('08:20')->timezone('Asia/Kolkata')->onOneServer();
+Schedule::command('fynnhub:ad-platform-check')->dailyAt('08:25')->timezone('Asia/Kolkata')->onOneServer();
 Schedule::command('fynnhub:google-imports')->dailyAt('09:15')->timezone('Asia/Kolkata')->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:google-reviews')->hourlyAt(20)->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:meta-comments')->hourlyAt(50)->withoutOverlapping()->onOneServer();

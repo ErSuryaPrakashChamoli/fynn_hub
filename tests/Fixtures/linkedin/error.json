@@ -1,0 +1,6 @@
+{
+    "code": "CODE",
+    "message": "MESSAGE",
+    "serviceErrorCode": SERVICE_ERROR_CODE,
+    "status": STATUS
+}

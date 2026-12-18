@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Models\AdPlatformConnection;
 use App\Models\ClientContact;
 use App\Models\Contact;
 use App\Models\Creator;
@@ -63,6 +64,16 @@ function storeSensitiveValue(string $case): array
 
             return ['table' => 'meta_pages', 'id' => $page->id, 'column' => 'page_access_token', 'plain' => $page->page_access_token];
         })(),
+        'LinkedIn access token' => (function (): array {
+            $connection = AdPlatformConnection::factory()->create();
+
+            return ['table' => 'ad_platform_connections', 'id' => $connection->id, 'column' => 'access_token', 'plain' => $connection->access_token];
+        })(),
+        'ad platform refresh token' => (function (): array {
+            $connection = AdPlatformConnection::factory()->refreshable()->create();
+
+            return ['table' => 'ad_platform_connections', 'id' => $connection->id, 'column' => 'refresh_token', 'plain' => $connection->refresh_token];
+        })(),
         'API signing secret' => (function (): array {
             $credentials = issueApiClient(ApiClientKind::Partner);
 
@@ -98,6 +109,8 @@ test('stores the value encrypted, never as plain text', function (string $case):
     'creator phone',
     'Meta access token',
     'Facebook Page token',
+    'LinkedIn access token',
+    'ad platform refresh token',
     'API signing secret',
     'two-factor secret',
 ]);

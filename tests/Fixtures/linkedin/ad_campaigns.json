@@ -1,0 +1,25 @@
+{
+    "errors": {},
+    "results": {
+        "301001": {
+            "account": "urn:li:sponsoredAccount:508123456",
+            "campaignGroup": "urn:li:sponsoredCampaignGroup:600001",
+            "id": 301001,
+            "name": "Home loan lead forms",
+            "status": "ACTIVE",
+            "type": "SPONSORED_UPDATES"
+        },
+        "301002": {
+            "account": "urn:li:sponsoredAccount:508123456",
+            "campaignGroup": "urn:li:sponsoredCampaignGroup:600001",
+            "id": 301002,
+            "name": "Business loan awareness",
+            "status": "ACTIVE",
+            "type": "SPONSORED_UPDATES"
+        }
+    },
+    "statuses": {
+        "301001": 200,
+        "301002": 200
+    }
+}

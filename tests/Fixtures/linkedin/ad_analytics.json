@@ -1,0 +1,72 @@
+{
+    "elements": [
+        {
+            "pivotValues": [
+                "urn:li:sponsoredCampaign:301001"
+            ],
+            "dateRange": {
+                "start": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 1
+                },
+                "end": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 1
+                }
+            },
+            "costInLocalCurrency": "1520.7531",
+            "impressions": 4100,
+            "clicks": 62,
+            "oneClickLeads": 4
+        },
+        {
+            "pivotValues": [
+                "urn:li:sponsoredCampaign:301002"
+            ],
+            "dateRange": {
+                "start": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 1
+                },
+                "end": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 1
+                }
+            },
+            "costInLocalCurrency": "300.5",
+            "impressions": 900,
+            "clicks": 11,
+            "oneClickLeads": 0
+        },
+        {
+            "pivotValues": [
+                "urn:li:sponsoredCampaign:301001"
+            ],
+            "dateRange": {
+                "start": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 2
+                },
+                "end": {
+                    "month": 12,
+                    "year": 2026,
+                    "day": 2
+                }
+            },
+            "costInLocalCurrency": "980",
+            "impressions": 2500,
+            "clicks": 40,
+            "oneClickLeads": 2
+        }
+    ],
+    "paging": {
+        "count": 10,
+        "links": [],
+        "start": 0
+    }
+}

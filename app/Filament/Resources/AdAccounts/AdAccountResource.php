@@ -14,10 +14,12 @@ use App\Filament\Resources\AdAccounts\RelationManagers\SpendRelationManager;
 use App\Filament\Resources\AdSpendImports\AdSpendImportResource;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Models\AdAccount;
+use App\Models\AdPlatformConnection;
 use App\Models\GoogleConnection;
 use App\Models\MetaConnection;
 use App\Services\Ads\AdSpendSyncs;
 use App\Services\Ads\GoogleAdsSpendSync;
+use App\Services\Ads\LinkedInAdsSpendSync;
 use App\Services\Platform\Entitlements;
 use App\Support\Tenancy\TenantContext;
 use BackedEnum;
@@ -46,8 +48,9 @@ use UnitEnum;
 /**
  * Each client's ad accounts, the source of their spend, and that spend.
  * Spend comes from imports, or from the Meta Marketing API through a Meta
- * Business token, or from the Google Ads API through a Google account
- * connected with Google Ads access.
+ * Business token, the Google Ads API through a Google account connected
+ * with Google Ads access, or the LinkedIn Marketing API through a
+ * connected LinkedIn member.
  */
 class AdAccountResource extends Resource
 {
@@ -90,7 +93,7 @@ class AdAccountResource extends Resource
                 TextInput::make('external_id')
                     ->label('Account ID')
                     ->maxLength(100)
-                    ->helperText('As the platform shows it, e.g. act_1234567890 or 123-456-7890.')
+                    ->helperText('As the platform shows it, e.g. act_1234567890, 123-456-7890 or 508123456.')
                     ->required(fn (Get $get): bool => self::source($get('source'))?->isApi() === true),
                 Select::make('currency')
                     ->options(array_combine(self::Currencies, self::Currencies))
@@ -120,6 +123,12 @@ class AdAccountResource extends Resource
                     ->maxLength(12)
                     ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::GoogleAdsApi)
                     ->helperText('Only when the Google account reaches this account through a manager account, e.g. 987-654-3210.'),
+                Select::make('ad_platform_connection_id')
+                    ->label('LinkedIn member')
+                    ->options(fn (): array => AdPlatformConnection::optionsFor(AdPlatform::LinkedIn))
+                    ->visible(fn (Get $get): bool => self::source($get('source')) === AdDataSource::LinkedInApi)
+                    ->required(fn (Get $get): bool => self::source($get('source')) === AdDataSource::LinkedInApi)
+                    ->helperText('Connected under Integrations → Ad platform accounts, with a role on this ad account in Campaign Manager.'),
                 Toggle::make('is_active')->label('Active')->default(true)->visibleOn('edit'),
             ])
             ->columns(2);
@@ -140,6 +149,7 @@ class AdAccountResource extends Resource
                             ->state(fn (AdAccount $record): ?string => match ($record->source) {
                                 AdDataSource::MetaApi => $record->metaConnection?->name,
                                 AdDataSource::GoogleAdsApi => $record->googleConnection?->label().(filled($record->login_customer_id) ? ', manager account '.$record->login_customer_id : ''),
+                                AdDataSource::LinkedInApi => $record->adPlatformConnection?->label(),
                                 AdDataSource::Import => null,
                             })
                             ->placeholder('—'),
@@ -221,7 +231,7 @@ class AdAccountResource extends Resource
      * must be usable. A Google customer ID is kept as Google shows it.
      *
      * @param  array<string, mixed>  $data
-     * @return array{source: AdDataSource, external_id: ?string, meta_connection_id: ?int, google_connection_id: ?int, login_customer_id: ?string}
+     * @return array{source: AdDataSource, external_id: ?string, meta_connection_id: ?int, google_connection_id: ?int, login_customer_id: ?string, ad_platform_connection_id: ?int}
      *
      * @throws ValidationException
      */
@@ -257,12 +267,28 @@ class AdAccountResource extends Resource
             $externalId = substr($customerId, 0, 3).'-'.substr($customerId, 3, 3).'-'.substr($customerId, 6);
         }
 
+        if ($source === AdDataSource::LinkedInApi) {
+            $accountId = LinkedInAdsSpendSync::accountId($externalId);
+            $problems = array_filter([
+                'data.ad_platform_connection_id' => AdPlatformConnection::query()->whereKey($data['ad_platform_connection_id'] ?? null)->first()?->isUsable(AdPlatform::LinkedIn) === true
+                    ? null : 'Choose a LinkedIn member connected under Integrations → Ad platform accounts.',
+                'data.external_id' => $accountId !== '' ? null : 'The ad account ID is the number Campaign Manager shows next to the account name, such as 508123456.',
+            ]);
+
+            if ($problems !== []) {
+                throw ValidationException::withMessages($problems);
+            }
+
+            $externalId = $accountId;
+        }
+
         return [
             'source' => $source,
             'external_id' => $externalId,
             'meta_connection_id' => $source === AdDataSource::MetaApi ? (int) $data['meta_connection_id'] : null,
             'google_connection_id' => $source === AdDataSource::GoogleAdsApi ? (int) $data['google_connection_id'] : null,
             'login_customer_id' => $loginCustomerId,
+            'ad_platform_connection_id' => $source === AdDataSource::LinkedInApi ? (int) $data['ad_platform_connection_id'] : null,
         ];
     }
 

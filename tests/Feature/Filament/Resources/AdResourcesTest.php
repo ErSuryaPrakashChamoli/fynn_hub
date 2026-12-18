@@ -7,12 +7,14 @@ use App\Enums\LmsMilestone;
 use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Pages\AdPerformance;
+use App\Filament\Resources\AdAccounts\AdAccountResource;
 use App\Filament\Resources\AdAccounts\Pages\CreateAdAccount;
 use App\Filament\Resources\AdAccounts\Pages\EditAdAccount;
 use App\Filament\Resources\AdAccounts\Pages\ViewAdAccount;
 use App\Filament\Resources\AdSpendImports\Pages\CreateAdSpendImport;
 use App\Filament\Resources\AdSpendImports\Pages\ViewAdSpendImport;
 use App\Models\AdAccount;
+use App\Models\AdPlatformConnection;
 use App\Models\AdSpendImport;
 use App\Models\AdSpendSnapshot;
 use App\Models\AuditLog;
@@ -27,6 +29,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 uses(LazilyRefreshDatabase::class);
@@ -58,10 +61,13 @@ it('reads a Meta account\'s spend through the Marketing API only with a Meta Bus
         ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'google', 'name' => 'Acme', 'currency' => 'INR'])
         ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import', 'google_ads_api'])
         ->fillForm(['platform' => 'linkedin'])
+        ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import', 'linkedin_api'])
+        ->fillForm(['platform' => 'microsoft'])
         ->assertFormFieldExists('source', fn ($field): bool => array_keys($field->getOptions()) === ['import'])
         ->fillForm(['platform' => 'meta', 'source' => 'meta_api', 'external_id' => ' act_99 '])
         ->assertFormFieldHidden('google_connection_id')
         ->assertFormFieldHidden('login_customer_id')
+        ->assertFormFieldHidden('ad_platform_connection_id')
         ->call('create')
         ->assertHasFormErrors(['meta_connection_id' => 'required'])
         ->fillForm(['meta_connection_id' => $connection->id])
@@ -180,6 +186,107 @@ it('reads a Google Ads account\'s spend on request and stops reading it when swi
     Livewire::actingAs($this->manager)
         ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
         ->assertActionHidden('syncSpend');
+});
+
+it('reads a LinkedIn account\'s spend through a connected LinkedIn member', function () {
+    $member = AdPlatformConnection::factory()->create(['name' => 'Priya (LinkedIn)']);
+    AdPlatformConnection::factory()->inactive()->create(['name' => 'Old member']);
+    AdPlatformConnection::factory()->create(['name' => 'Signed out', 'access_token' => null]);
+    AdPlatformConnection::factory()->create(['name' => 'Switched off', 'is_active' => false]);
+    AdPlatformConnection::factory()->create(['name' => 'Microsoft user', 'platform' => AdPlatform::Microsoft]);
+    AdAccount::factory()->create(['platform' => AdPlatform::Google, 'external_id' => '508123456']);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm(['workspace_id' => $this->workspace->id, 'platform' => 'linkedin', 'name' => 'Acme LinkedIn', 'currency' => 'INR', 'source' => 'linkedin_api'])
+        ->assertFormFieldExists('ad_platform_connection_id', fn ($field): bool => $field->getOptions() === [$member->id => 'Priya (LinkedIn)'])
+        ->assertFormFieldHidden('google_connection_id')
+        ->assertFormFieldHidden('meta_connection_id')
+        ->call('create')
+        ->assertHasFormErrors(['ad_platform_connection_id' => 'required', 'external_id' => 'required'])
+        ->fillForm(['external_id' => ' urn:li:sponsoredAccount:508123456 ', 'ad_platform_connection_id' => $member->id])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(AdAccount::query()->where('platform', AdPlatform::LinkedIn)->sole())
+        ->source->toBe(AdDataSource::LinkedInApi)
+        ->external_id->toBe('508123456')
+        ->ad_platform_connection_id->toBe($member->id)
+        ->google_connection_id->toBeNull()
+        ->meta_connection_id->toBeNull();
+});
+
+it('refuses a LinkedIn account FLI could not read', function (array $fields, array $errors) {
+    $member = AdPlatformConnection::factory()->create();
+    AdAccount::factory()->create(['platform' => AdPlatform::LinkedIn, 'external_id' => '508000001']);
+    $fields = array_map(fn (mixed $value): mixed => $value === 'MEMBER' ? $member->id : $value, ['workspace_id' => $this->workspace->id, 'platform' => 'linkedin', 'name' => 'Acme LinkedIn', 'currency' => 'INR', 'source' => 'linkedin_api', 'external_id' => '508123456', 'ad_platform_connection_id' => 'MEMBER', ...$fields]);
+
+    Livewire::actingAs($this->manager)
+        ->test(CreateAdAccount::class)
+        ->fillForm($fields)
+        ->call('create')
+        ->assertHasFormErrors($errors);
+
+    expect(AdAccount::query()->count())->toBe(1);
+})->with([
+    'no LinkedIn member' => [['ad_platform_connection_id' => null], ['ad_platform_connection_id' => 'required']],
+    'an account ID with letters' => [['external_id' => 'act_508123456'], ['external_id' => 'The ad account ID is the number Campaign Manager shows next to the account name, such as 508123456.']],
+    'a campaign URN' => [['external_id' => 'urn:li:sponsoredCampaign:508123456'], ['external_id' => 'The ad account ID is the number Campaign Manager shows next to the account name, such as 508123456.']],
+    'an account already set up' => [['external_id' => 'urn:li:sponsoredAccount:508000001'], ['external_id' => 'This ad account is already set up.']],
+    'the LinkedIn API for a Google account' => [['platform' => 'google'], ['source']],
+]);
+
+it('refuses a LinkedIn member FLI cannot read through, even when sent past the form\'s choices', function (array $member) {
+    $connection = AdPlatformConnection::factory()->create($member);
+
+    expect(fn () => AdAccountResource::sourceSettings(['source' => 'linkedin_api', 'external_id' => '508123456', 'ad_platform_connection_id' => $connection->id], AdPlatform::LinkedIn))
+        ->toThrow(ValidationException::class, 'Choose a LinkedIn member connected under Integrations → Ad platform accounts.');
+})->with([
+    'switched off' => [['is_active' => false]],
+    'without a token' => [['access_token' => null]],
+    'a user of another platform' => [['platform' => AdPlatform::Microsoft]],
+]);
+
+it('forgets the LinkedIn member of an account moved to imports', function () {
+    $connection = AdPlatformConnection::factory()->create();
+
+    expect(AdAccountResource::sourceSettings(['source' => 'import', 'external_id' => '508123456', 'ad_platform_connection_id' => $connection->id], AdPlatform::LinkedIn))
+        ->toMatchArray(['source' => AdDataSource::Import, 'external_id' => '508123456', 'ad_platform_connection_id' => null]);
+});
+
+it('refuses a LinkedIn member FLI can no longer use', function () {
+    $member = AdPlatformConnection::factory()->create(['name' => 'Priya (LinkedIn)']);
+    $account = AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::LinkedIn, 'external_id' => '508123456', 'source' => AdDataSource::LinkedInApi, 'ad_platform_connection_id' => $member->id]);
+    $member->update(['is_active' => false, 'access_token' => null]);
+
+    Livewire::actingAs($this->manager)
+        ->test(EditAdAccount::class, ['record' => $account->getRouteKey()])
+        ->fillForm(['name' => 'Acme LinkedIn India'])
+        ->call('save')
+        ->assertHasFormErrors(['ad_platform_connection_id']);
+
+    expect($account->fresh()->name)->not->toBe('Acme LinkedIn India');
+});
+
+it('reads a LinkedIn account\'s spend on request', function () {
+    $this->travelTo(now()->setDate(2026, 12, 17));
+    $member = AdPlatformConnection::factory()->create(['name' => 'Priya (LinkedIn)']);
+    $account = AdAccount::factory()->create(['workspace_id' => $this->workspace->id, 'platform' => AdPlatform::LinkedIn, 'name' => 'Acme LinkedIn', 'external_id' => '508123456', 'source' => AdDataSource::LinkedInApi, 'ad_platform_connection_id' => $member->id]);
+    Http::preventStrayRequests();
+    Http::fake(['api.linkedin.com/*' => fn (Request $request) => Http::response(match (true) {
+        str_contains($request->url(), '/adAnalytics') => jsonFixture('linkedin/ad_analytics'),
+        str_contains($request->url(), '/adCampaigns') => jsonFixture('linkedin/ad_campaigns'),
+        default => jsonFixture('linkedin/ad_account'),
+    })]);
+
+    Livewire::actingAs($this->manager)
+        ->test(ViewAdAccount::class, ['record' => $account->getRouteKey()])
+        ->assertSee(['LinkedIn Marketing API', 'Priya (LinkedIn)'])
+        ->assertActionExists('syncSpend', fn ($action): bool => $action->getLabel() === 'Read spend from LinkedIn')
+        ->callAction('syncSpend')
+        ->assertNotified('3 campaign days read');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'dateRange=(start:(year:2026,month:11,day:18),end:(year:2026,month:12,day:17))'));
 });
 
 it('imports a spend export: upload, map the columns, import', function () {

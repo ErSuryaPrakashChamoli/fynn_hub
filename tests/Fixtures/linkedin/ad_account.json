@@ -1,0 +1,15 @@
+{
+    "currency": "INR",
+    "id": 508123456,
+    "name": "Acme Lending",
+    "reference": "urn:li:organization:2414183",
+    "servingStatuses": [
+        "RUNNABLE"
+    ],
+    "status": "ACTIVE",
+    "test": false,
+    "type": "BUSINESS",
+    "version": {
+        "versionTag": "3"
+    }
+}

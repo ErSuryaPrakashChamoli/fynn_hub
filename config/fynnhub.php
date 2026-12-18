@@ -365,6 +365,31 @@ return [
         'timeout' => (int) env('FLI_GOOGLE_TIMEOUT', 15),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | LinkedIn Marketing API (ad spend)
+    |--------------------------------------------------------------------------
+    |
+    | FLI's LinkedIn app (Developer Portal, with the Advertising API
+    | product) signs members in to read the ad accounts they have a role
+    | on. Its redirect URL must be <APP_URL>/oauth/linkedin/callback.
+    | LinkedIn's access tokens last 60 days and only its marketing partners
+    | get refresh tokens, so members connect again before they run out.
+    |
+    */
+
+    'linkedin_ads' => [
+        'client_id' => env('LINKEDIN_CLIENT_ID'),
+        'client_secret' => env('LINKEDIN_CLIENT_SECRET'),
+        'auth_url' => 'https://www.linkedin.com/oauth/v2/authorization',
+        'token_url' => env('FLI_LINKEDIN_TOKEN_URL', 'https://www.linkedin.com/oauth/v2/accessToken'),
+        'scopes' => ['r_ads', 'r_ads_reporting'],
+        'api_url' => env('FLI_LINKEDIN_API_URL', 'https://api.linkedin.com/rest'),
+        // LinkedIn serves each monthly version for at least a year.
+        'version' => env('FLI_LINKEDIN_VERSION', '202611'),
+        'timeout' => (int) env('FLI_LINKEDIN_TIMEOUT', 15),
+    ],
+
     'seo' => [
         'audit_max_pages' => (int) env('FLI_SEO_AUDIT_MAX_PAGES', 100),
         'audit_timeout_seconds' => 10,

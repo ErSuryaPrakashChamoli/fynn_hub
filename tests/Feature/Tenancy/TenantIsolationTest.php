@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AdPlatform;
 use App\Enums\ApiClientKind;
 use App\Enums\CampaignStatus;
 use App\Enums\ConsentPurpose;
@@ -16,12 +17,14 @@ use App\Enums\StatusHistoryKind;
 use App\Enums\UserRole;
 use App\Enums\WorkflowTrigger;
 use App\Enums\WorkspaceAccess;
+use App\Filament\Resources\AdAccounts\AdAccountResource;
 use App\Filament\Resources\ReputationItems\ReputationItemResource;
 use App\Jobs\ProcessLeadImport;
 use App\Jobs\SendOutboundDelivery;
 use App\Jobs\SendScheduledReport;
 use App\Mail\ScheduledReport;
 use App\Models\AdAccount;
+use App\Models\AdPlatformConnection;
 use App\Models\AdSpendSnapshot;
 use App\Models\AiUsage;
 use App\Models\Asset;
@@ -636,6 +639,19 @@ it('keeps AI usage, its monthly count and the AI setting within each organizatio
         ->and(app(AiAssistant::class)->unavailableReason($this->organization->fresh()))->toBe('AI drafting is switched off in organization settings.');
 
     $this->actingAs($member)->get(route('filament.admin.resources.ai-usages.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('foreign-model');
+});
+
+it('keeps connected LinkedIn members within each organization', function () {
+    $member = User::factory()->role(UserRole::IntegrationAdmin, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn () => AdPlatformConnection::factory()->create(['name' => 'Foreign member']));
+
+    $this->actingAs($member)->get(route('filament.admin.resources.ad-platform-connections.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('Foreign member');
+
+    TenantContext::run($this->organization, function () use ($foreign): void {
+        expect(AdPlatformConnection::optionsFor(AdPlatform::LinkedIn))->toBe([])
+            ->and(fn () => AdAccountResource::sourceSettings(['source' => 'linkedin_api', 'external_id' => '508123456', 'ad_platform_connection_id' => $foreign->id], AdPlatform::LinkedIn))
+            ->toThrow(ValidationException::class, 'Choose a LinkedIn member connected under Integrations → Ad platform accounts.');
+    });
 });
 
 it('keeps monthly client reports, integration connections and Meta connections within each organization', function () {

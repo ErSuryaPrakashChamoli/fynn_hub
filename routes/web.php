@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\ProposalResponseController;
+use App\Http\Controllers\Integrations\AdPlatformOAuthController;
 use App\Http\Controllers\Integrations\GoogleOAuthController;
 use App\Http\Controllers\Marketing\LinkController;
 use App\Http\Controllers\Marketing\UnsubscribeController;
@@ -64,3 +65,17 @@ Route::get('oauth/google/connect/{organization:slug}', [GoogleOAuthController::c
 Route::get('oauth/google/callback', [GoogleOAuthController::class, 'callback'])
     ->middleware('throttle:20,1')
     ->name('google.callback');
+
+/*
+| Connecting a LinkedIn member the same way, through FLI's app with that
+| platform; the callback is the redirect URL registered for the app.
+*/
+Route::get('oauth/{platform}/connect/{organization:slug}', [AdPlatformOAuthController::class, 'connect'])
+    ->where('platform', 'linkedin')
+    ->middleware('throttle:20,1')
+    ->name('ad-platforms.connect');
+
+Route::get('oauth/{platform}/callback', [AdPlatformOAuthController::class, 'callback'])
+    ->where('platform', 'linkedin')
+    ->middleware('throttle:20,1')
+    ->name('ad-platforms.callback');

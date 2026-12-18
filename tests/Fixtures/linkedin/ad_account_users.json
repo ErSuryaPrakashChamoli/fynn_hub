@@ -1,0 +1,26 @@
+{
+    "elements": [
+        {
+            "account": "urn:li:sponsoredAccount:508123456",
+            "changeAuditStamps": {
+                "created": {
+                    "time": 1765432100000
+                },
+                "lastModified": {
+                    "time": 1765432100000
+                }
+            },
+            "role": "VIEWER",
+            "user": "urn:li:person:K1RwyVNukt",
+            "version": {
+                "versionTag": "89"
+            }
+        }
+    ],
+    "paging": {
+        "count": 1,
+        "links": [],
+        "start": 0,
+        "total": 1
+    }
+}

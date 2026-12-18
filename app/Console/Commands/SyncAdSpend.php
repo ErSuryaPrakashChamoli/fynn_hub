@@ -15,7 +15,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:ads-sync {--days=7 : How many past days to read again}')]
-#[Description('Read the daily spend per ad of ad accounts read through their platform\'s API (Meta Marketing API, Google Ads API)')]
+#[Description('Read the daily spend per ad of ad accounts read through their platform\'s API (Meta Marketing API, Google Ads API, LinkedIn Marketing API)')]
 class SyncAdSpend extends Command
 {
     public function handle(AdSpendSyncs $syncs, Entitlements $entitlements): int

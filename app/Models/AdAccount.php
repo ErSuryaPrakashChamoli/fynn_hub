@@ -19,10 +19,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * spreadsheet imports or from the platform's API: for Meta through a
  * connected Meta Business token (`meta_connection_id`), for Google Ads
  * through a connected Google account (`google_connection_id`), directly or
- * through the manager account `login_customer_id`.
+ * through the manager account `login_customer_id`, for LinkedIn through a
+ * connected LinkedIn member (`ad_platform_connection_id`).
  */
 #[Fillable([
-    'organization_id', 'workspace_id', 'platform', 'name', 'external_id', 'currency', 'source', 'meta_connection_id', 'google_connection_id', 'login_customer_id', 'is_active',
+    'organization_id', 'workspace_id', 'platform', 'name', 'external_id', 'currency', 'source', 'meta_connection_id', 'google_connection_id', 'login_customer_id', 'ad_platform_connection_id', 'is_active',
     'last_synced_at', 'last_sync_error', 'created_by_user_id',
 ])]
 class AdAccount extends Model
@@ -57,6 +58,14 @@ class AdAccount extends Model
     public function googleConnection(): BelongsTo
     {
         return $this->belongsTo(GoogleConnection::class);
+    }
+
+    /**
+     * @return BelongsTo<AdPlatformConnection, $this>
+     */
+    public function adPlatformConnection(): BelongsTo
+    {
+        return $this->belongsTo(AdPlatformConnection::class);
     }
 
     /**

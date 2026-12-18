@@ -33,6 +33,7 @@ dataset('panel pages', [
     'api clients' => ['filament.admin.resources.api-clients.index', Permission::ManageApiClients],
     'meta connections' => ['filament.admin.resources.meta-connections.index', Permission::ManageIntegrations],
     'meta lead forms' => ['filament.admin.resources.meta-lead-forms.index', Permission::ManageIntegrations],
+    'ad platform accounts' => ['filament.admin.resources.ad-platform-connections.index', Permission::ManageIntegrations],
     'alerts' => ['filament.admin.resources.alerts.index', Permission::ViewMonitoring],
     'reconciliation' => ['filament.admin.resources.reconciliation-runs.index', Permission::ViewMonitoring],
     'lead sources' => ['filament.admin.resources.lead-sources.index', Permission::ManageSources],

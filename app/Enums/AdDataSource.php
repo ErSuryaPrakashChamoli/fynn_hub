@@ -13,6 +13,7 @@ enum AdDataSource: string implements HasLabel
     case Import = 'import';
     case MetaApi = 'meta_api';
     case GoogleAdsApi = 'google_ads_api';
+    case LinkedInApi = 'linkedin_api';
 
     public function getLabel(): string
     {
@@ -20,6 +21,7 @@ enum AdDataSource: string implements HasLabel
             self::Import => 'Spreadsheet imports',
             self::MetaApi => 'Meta Marketing API',
             self::GoogleAdsApi => 'Google Ads API',
+            self::LinkedInApi => 'LinkedIn Marketing API',
         };
     }
 
@@ -32,6 +34,7 @@ enum AdDataSource: string implements HasLabel
             self::Import => null,
             self::MetaApi => AdPlatform::Meta,
             self::GoogleAdsApi => AdPlatform::Google,
+            self::LinkedInApi => AdPlatform::LinkedIn,
         };
     }
 

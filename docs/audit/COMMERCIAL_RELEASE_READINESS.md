@@ -8,8 +8,8 @@ M2 (core commercial features) are complete, and so are the 16 planned tasks
 of M3 (marketing features). Two code gaps found while closing M3 were added
 as M3-17 (Facebook and Instagram comments and mentions, built and
 contract-tested on 2026-12-18; live after O-06) and M3-18 (ad spend sync
-beyond Meta: Google Ads built and contract-tested on 2026-12-18, live
-after O-07; LinkedIn and Microsoft Advertising next). M4 to M6 are open. No integration has been
+beyond Meta: Google Ads and LinkedIn built and contract-tested on
+2026-12-18, live after O-07 and O-20; Microsoft Advertising next). M4 to M6 are open. No integration has been
 verified against a live provider.
 
 ## 1. Acceptance criteria
@@ -21,7 +21,7 @@ verified against a live provider.
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
 | 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 2,338 passed, 0 failed, 0 skipped on `d95a438` (`fli/commercial-release`, end of M3's planned tasks, with real FFmpeg and ClamAV) |
-| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2 and M3 migration forward, back and forward, and all 175 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
+| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2 and M3 migration forward, back and forward, and all 177 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Not met | M5; provider choice O-04 |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
 | 9 | Documentation and runbooks complete | Partly | `docs/DEPLOYMENT.md` and the go-live checklist exist; commercial operations documents in M6-05 |
@@ -43,7 +43,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 7 | Content studio and editorial calendar | Complete | — |
 | 8 | Digital asset and video management | Complete | — |
 | 9 | Social scheduling and publishing | Built, not live | O-06; Business Profile posts O-13 |
-| 10 | Paid advertising | Partial | Meta and Google Ads spend read through their APIs, not live (O-06, O-07); LinkedIn and Microsoft Advertising spend from imports until M3-18's next parts |
+| 10 | Paid advertising | Partial | Meta, Google Ads and LinkedIn spend read through their APIs, not live (O-06, O-07, O-20); Microsoft Advertising spend from imports until M3-18's last part |
 | 11 | SEO and organic growth | Built, not live | Rank checks O-11, speed checks O-12, Business Profile O-13; search volume and backlinks come from imports |
 | 12 | Website marketing and conversion tracking | Built, not live | Conversions and imports O-06, O-07, O-08; the snippet on the website (W6) |
 | 13 | Email, SMS and WhatsApp | Partial | SMS provider adapter after O-10; mail provider webhook after O-05; WhatsApp live check O-06, O-09 |

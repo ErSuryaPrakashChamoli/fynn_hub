@@ -27,6 +27,7 @@ class AdSpendSyncs
         return match ($source) {
             AdDataSource::MetaApi => app(MetaAdsInsightsSync::class),
             AdDataSource::GoogleAdsApi => app(GoogleAdsSpendSync::class),
+            AdDataSource::LinkedInApi => app(LinkedInAdsSpendSync::class),
             AdDataSource::Import => null,
         };
     }
