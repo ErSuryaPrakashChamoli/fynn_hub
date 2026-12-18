@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\Auth\AcceptInvitation;
 use App\Filament\Pages\Tenancy\EditOrganizationProfile;
 use App\Filament\Pages\Tenancy\RegisterOrganization;
+use App\Filament\Support\SubscriptionBanner;
 use App\Http\Middleware\SetTenantContext;
 use App\Models\Organization;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -17,6 +18,7 @@ use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -53,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Amber,
             ])
+            ->renderHook(PanelsRenderHook::CONTENT_START, fn (): string => app(SubscriptionBanner::class)->render())
             ->databaseNotifications()
             ->databaseNotificationsPolling('60s')
             ->navigationGroups([

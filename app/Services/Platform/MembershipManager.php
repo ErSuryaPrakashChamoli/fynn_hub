@@ -61,7 +61,7 @@ class MembershipManager
                 ->update(['revoked_at' => now()]);
 
             if (! $this->entitlements->canAddSeat($organization)) {
-                throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+                throw ValidationException::withMessages(['email' => $this->entitlements->refusalToAdd($organization, 'Your plan has no free seats. Remove a member or upgrade the plan.')]);
             }
 
             $token = Str::random(48);
@@ -171,7 +171,7 @@ class MembershipManager
             $this->assertStillMayGrant($organization, $role, $actor);
 
             if (! $this->entitlements->canAddSeat($organization)) {
-                throw ValidationException::withMessages(['email' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+                throw ValidationException::withMessages(['email' => $this->entitlements->refusalToAdd($organization, 'Your plan has no free seats. Remove a member or upgrade the plan.')]);
             }
 
             $user = User::query()->create([
@@ -245,7 +245,7 @@ class MembershipManager
             }
 
             if ($isActive && ! $current->is_active && ! $this->entitlements->canAddSeat($organization)) {
-                throw ValidationException::withMessages(['is_active' => 'Your plan has no free seats. Remove a member or upgrade the plan.']);
+                throw ValidationException::withMessages(['is_active' => $this->entitlements->refusalToAdd($organization, 'Your plan has no free seats. Remove a member or upgrade the plan.')]);
             }
 
             $membership->forceFill(['role' => $role, 'custom_role_id' => $customRole?->getKey(), 'workspace_access' => $access, 'is_active' => $isActive])->save();

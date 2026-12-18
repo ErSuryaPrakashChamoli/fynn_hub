@@ -4,8 +4,6 @@ namespace App\Filament\Pages\Tenancy;
 
 use App\Enums\Feature;
 use App\Enums\OperatingMode;
-use App\Enums\OrganizationStatus;
-use App\Enums\Plan;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\Ai\AiAssistant;
@@ -25,9 +23,8 @@ use Filament\Schemas\Schema;
 
 /**
  * Organization settings for owners: name, timezone, operating mode, the
- * alert address and whether AI drafting is used. Plan and status are
- * platform decisions: only a platform administrator can change them, and
- * the server enforces it.
+ * alert address and whether AI drafting is used. The plan and status are
+ * shown only: they change through the subscription.
  */
 class EditOrganizationProfile extends EditTenantProfile
 {
@@ -115,14 +112,8 @@ class EditOrganizationProfile extends EditTenantProfile
                     ->columns(2),
                 Section::make('Subscription')
                     ->schema([
-                        Select::make('plan')
-                            ->options(Plan::class)
-                            ->required()
-                            ->disabled(fn (): bool => ! self::isPlatformAdmin()),
-                        Select::make('status')
-                            ->options(OrganizationStatus::class)
-                            ->required()
-                            ->disabled(fn (): bool => ! self::isPlatformAdmin()),
+                        TextEntry::make('plan')->helperText('Change it under Administration, Subscription.'),
+                        TextEntry::make('status')->badge(),
                         TextEntry::make('usage')
                             ->label('Usage this month')
                             ->state(fn (Organization $record): string => self::usage($record)),
@@ -150,10 +141,6 @@ class EditOrganizationProfile extends EditTenantProfile
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        if (! self::isPlatformAdmin()) {
-            unset($data['plan'], $data['status']);
-        }
-
         $data['settings'] = [...$this->tenant->settings ?? [], ...$data['settings'] ?? []];
 
         if (array_key_exists('review', $data['settings'])) {
@@ -201,13 +188,6 @@ class EditOrganizationProfile extends EditTenantProfile
                 $user instanceof User ? $user : null,
             );
         }
-    }
-
-    private static function isPlatformAdmin(): bool
-    {
-        $user = Filament::auth()->user();
-
-        return $user instanceof User && $user->isPlatformAdmin();
     }
 
     private static function aiUsage(Organization $organization): string

@@ -6,6 +6,7 @@ use App\Enums\InboundChannel;
 use App\Enums\InboundStatus;
 use App\Enums\LeadChannel;
 use App\Enums\MetaConnectionStatus;
+use App\Enums\OrganizationStatus;
 use App\Models\Alert;
 use App\Models\ConsentRecord;
 use App\Models\InboundMessage;
@@ -14,6 +15,7 @@ use App\Models\LeadSource;
 use App\Models\MetaLeadForm;
 use App\Models\MetaPage;
 use App\Models\SourceFieldMapping;
+use App\Services\Intake\InboundReplayer;
 use App\Services\Meta\MetaLeadFetcher;
 use Database\Seeders\LeadSourceSeeder;
 use Database\Seeders\LoanProductSeeder;
@@ -97,6 +99,24 @@ it('rejects leads for Pages FynnHub does not manage and raises an alert', functi
     expect($this->message->fresh()->status)->toBe(InboundStatus::Rejected)
         ->and(Alert::query()->withoutGlobalScopes()->whereNull('organization_id')->where('key', 'meta.page_not_connected')->exists())->toBeTrue()
         ->and(Alert::query()->where('key', 'meta.page_not_connected')->exists())->toBeFalse();
+});
+
+it('takes no leads in while the organization is suspended, and lets them be replayed afterwards', function () {
+    Http::fake(['graph.facebook.com/*' => Http::response(jsonFixture('meta/graph_lead', ['LEADGEN_ID' => '9001', 'FORM_ID' => '222']))]);
+    $this->organization->update(['status' => OrganizationStatus::Suspended]);
+
+    app(MetaLeadFetcher::class)->fetch($this->message);
+
+    Http::assertNothingSent();
+    expect($this->message->fresh())
+        ->status->toBe(InboundStatus::Rejected)
+        ->status_reason->toContain('suspended')
+        ->and(app(InboundReplayer::class)->canReplay($this->message->fresh()))->toBeTrue();
+
+    $this->organization->update(['status' => OrganizationStatus::Active]);
+    app(MetaLeadFetcher::class)->fetch($this->message->fresh());
+
+    expect(Lead::query()->sole()->meta_lead_id)->toBe('9001');
 });
 
 it('marks the connection invalid and keeps the lead retryable when the token has expired', function () {

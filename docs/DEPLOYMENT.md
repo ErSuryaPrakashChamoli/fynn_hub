@@ -46,6 +46,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_REQUIRE_MFA` | `true` |
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
+| `FLI_TRIAL_DAYS`, `FLI_PAST_DUE_DAYS`, `FLI_GRACE_DAYS` | How long a trial lasts (30), and how long an unpaid subscription stays past due (7, everything works) and in grace (7, no new members or workspaces) before the organisation is suspended. Organisations that existed before this release keep their plan without an end until a platform administrator sets one under Administration → All organizations |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | From FLI's LinkedIn app with the Advertising API product (section 7, step 8). Without them, LinkedIn members cannot be connected and LinkedIn spend comes from imports only |
@@ -358,6 +359,10 @@ With more than one server, run the scheduler on all of them: every task is
 - `fynnhub:monitor` checks integrations every 5 minutes. Organisation
   alerts go to the organisation's alert address or its owners; platform
   alerts to `FYNNHUB_ALERT_EMAIL` and `FYNNHUB_ALERT_WEBHOOK_URL`.
+- `fynnhub:subscriptions` moves trials and unpaid subscriptions on every
+  hour at :05. It fails, with the error in the log, when one organisation's
+  subscription could not be read; the others still move on. A request for a
+  larger plan and an ended subscription are platform alerts.
 - Uptime: an external check on `/up` every minute.
 - Logs: `storage/logs`, rotated daily (`LOG_CHANNEL=daily`) or shipped to a
   log service.

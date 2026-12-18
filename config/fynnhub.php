@@ -37,6 +37,19 @@ return [
     ],
 
     /*
+    | Subscriptions: how long a trial lasts, how long an unpaid period stays
+    | past due (everything works) and then in grace (no new members or
+    | workspaces) before the organization is suspended, and how many days
+    | before a trial or period ends its owners are reminded.
+    */
+    'subscriptions' => [
+        'trial_days' => (int) env('FLI_TRIAL_DAYS', 30),
+        'past_due_days' => (int) env('FLI_PAST_DUE_DAYS', 7),
+        'grace_days' => (int) env('FLI_GRACE_DAYS', 7),
+        'remind_days_before' => [7, 3, 1],
+    ],
+
+    /*
     | Key for the HMAC "blind indexes" that let encrypted mobile numbers and
     | email addresses be searched and deduplicated. Falls back to APP_KEY.
     | Changing it after go-live requires re-indexing every contact.

@@ -52,6 +52,14 @@ enum Plan: string implements HasLabel
     }
 
     /**
+     * Plans are listed from the smallest to the largest.
+     */
+    public function isSmallerThan(self $other): bool
+    {
+        return array_search($this, self::cases(), true) < array_search($other, self::cases(), true);
+    }
+
+    /**
      * @param  'seats'|'workspaces'|'leads_per_month'|'ai_drafts_per_month'  $limit
      */
     public function limit(string $limit): ?int

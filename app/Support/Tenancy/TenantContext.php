@@ -4,6 +4,7 @@ namespace App\Support\Tenancy;
 
 use App\Models\Organization;
 use Closure;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Context;
 
 /**
@@ -101,7 +102,9 @@ final class TenantContext
 
     /**
      * Run a callback as the given organization (null: as the system), then
-     * restore whatever was set before.
+     * restore whatever was set before. Inside the panel its tenant moves
+     * along: the panel limits queries to its tenant and gives it every new
+     * record, also when the work is for another organization.
      *
      * @template TResult
      *
@@ -112,14 +115,23 @@ final class TenantContext
     {
         $previousOrganization = self::id();
         $previousWorkspaces = self::workspaceIds();
+        $panelTenant = Filament::getTenant();
 
         self::set($organization);
+
+        if ($panelTenant !== null && $panelTenant->getKey() !== self::id()) {
+            Filament::setTenant(self::organization(), isQuiet: true);
+        }
 
         try {
             return $callback();
         } finally {
             self::set($previousOrganization);
             self::restrictToWorkspaces($previousWorkspaces);
+
+            if ($panelTenant !== null) {
+                Filament::setTenant($panelTenant, isQuiet: true);
+            }
         }
     }
 

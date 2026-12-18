@@ -220,8 +220,8 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### Payment provider
 
-- **In FLI:** plans and entitlements; platform admins change plans.
-- **Missing in code:** subscription lifecycle (M5-01, buildable now) and the provider adapter with webhooks (M5-02).
+- **In FLI:** plans, entitlements and each organisation's subscription with its whole life (M5-01); platform administrators set plans and record payments by hand.
+- **Missing in code:** the provider adapter with checkout and webhooks (M5-02).
 - **Needed:** O-04.
 
 ### AI (Anthropic)

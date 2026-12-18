@@ -6,6 +6,15 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ## Unreleased — commercial release (`fli/commercial-release`)
 
+### 2026-12-18 — Milestone M5, SaaS commercialisation
+
+- Subscriptions (M5-01, P1-13 except taking payments): every organization now has a subscription. An unpaid one stays past due for 7 days, in which everything works, then 7 days in grace, in which no members or workspaces can be added, and then ends: the organization is suspended and its data is kept. A trial that runs out goes to grace too. Owners are reminded 7, 3 and 1 days before a trial or a subscription they cancelled ends or a paid period renews, are told at each stage by email and in the panel, and see a notice at the top of every page. The stages last `FLI_PAST_DUE_DAYS` and `FLI_GRACE_DAYS`, a trial `FLI_TRIAL_DAYS` (30).
+- Administration → Subscription shows owners their plan, its end, what they use of it and what each plan includes. They can plan a smaller plan for the renewal, end the subscription with the paid period, take either back, and ask the platform for a larger plan. A plan is refused, naming each limit, while the organization has more members, workspaces or leads this month than it allows.
+- Administration → All organizations, for platform administrators only, lists every organization with its plan, subscription, members and leads this month (no records of the organization itself). There they set a plan, record a payment, extend a trial, suspend an organization and lift the suspension, or end a subscription. Each change is in that organization's audit log. Payments are recorded by hand until a payment provider is connected (M5-02).
+- Changed: the plan and status in the organization settings are shown only; platform administrators change them in All organizations. Organizations that exist already keep their plan without an end, and trials keep their end date: a trial that is already over gets its 7 days of grace after the release.
+- Changed: a suspended organization no longer takes in Meta leads, as was already so for the website, the partner API and Google. They stay in the inbox as rejected and can be replayed once it is active again.
+- Fixed: work done in the panel for another organization or for the platform could be filed under the organization open in the panel; found while building the list above (M5-01).
+
 ### 2026-12-18 — Milestone M4, lead intelligence
 
 - LMS contract re-checked (M4-07, P14-05, P13-09): tests now hold every request FLI sends to the LMS, and every answer of the simulated LMS, to `docs/api/openapi.yaml`. The contract names the fields each answer must have. The LMS's customer follow-up statuses (awaiting a lower interest rate, awaiting a processing fee waiver, delayed by funding from several lenders, journey started, converted, out of station, on hold, lost) have a label and a meaning in the default organization's LMS status mapping; run `php artisan db:seed --force` after the release to add them, existing mappings are kept.

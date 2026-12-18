@@ -32,7 +32,7 @@ class OrganizationProvisioner
      */
     public const array ReservedSlugs = ['new', 'login', 'logout', 'profile', 'password-reset', 'email-verification', 'multi-factor-authentication', 'register', 'invitations'];
 
-    public function __construct(private WorkspaceManager $workspaces) {}
+    public function __construct(private WorkspaceManager $workspaces, private SubscriptionManager $subscriptions) {}
 
     /**
      * @param  array{name: string, operating_mode: OperatingMode|string, plan?: Plan|string, timezone?: string, slug?: string}  $attributes
@@ -47,10 +47,11 @@ class OrganizationProvisioner
                 'plan' => $attributes['plan'] ?? Plan::Trial,
                 'status' => OrganizationStatus::Active,
                 'timezone' => $attributes['timezone'] ?? 'Asia/Kolkata',
-                'trial_ends_at' => ($attributes['plan'] ?? Plan::Trial) === Plan::Trial ? now()->addDays(30) : null,
+                'trial_ends_at' => ($attributes['plan'] ?? Plan::Trial) === Plan::Trial ? now()->addDays((int) config('fynnhub.subscriptions.trial_days')) : null,
             ]);
 
             $this->workspaces->defaultFor($organization);
+            $this->subscriptions->for($organization);
 
             TenantContext::run($organization, function (): void {
                 $this->createStarterSources();

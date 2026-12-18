@@ -52,7 +52,7 @@ class WorkspaceManager
             Organization::query()->whereKey($organization->getKey())->lockForUpdate()->first();
 
             if (! $this->entitlements->canAddWorkspace($organization)) {
-                throw ValidationException::withMessages(['name' => 'Your plan does not allow more workspaces. Archive one or upgrade the plan.']);
+                throw ValidationException::withMessages(['name' => $this->entitlements->refusalToAdd($organization, 'Your plan does not allow more workspaces. Archive one or upgrade the plan.')]);
             }
 
             return TenantContext::run($organization, fn (): Workspace => Workspace::query()->create([

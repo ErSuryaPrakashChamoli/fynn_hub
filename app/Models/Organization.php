@@ -6,6 +6,7 @@ use App\Concerns\RecordsAuditTrail;
 use App\Enums\OperatingMode;
 use App\Enums\OrganizationStatus;
 use App\Enums\Plan;
+use App\Enums\SuspensionReason;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\OrganizationFactory;
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * The has-many relationships below are the inverse side Filament's tenancy
  * needs for each tenant-aware panel resource.
  */
-#[Fillable(['name', 'slug', 'operating_mode', 'status', 'plan', 'timezone', 'settings', 'trial_ends_at', 'suspended_at'])]
+#[Fillable(['name', 'slug', 'operating_mode', 'status', 'plan', 'timezone', 'settings', 'trial_ends_at', 'suspended_at', 'suspension_reason'])]
 class Organization extends Model implements HasCurrentTenantLabel
 {
     /** @use HasFactory<OrganizationFactory> */
@@ -44,6 +45,7 @@ class Organization extends Model implements HasCurrentTenantLabel
             'settings' => 'array',
             'trial_ends_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'suspension_reason' => SuspensionReason::class,
         ];
     }
 
@@ -115,6 +117,14 @@ class Organization extends Model implements HasCurrentTenantLabel
     public function defaultWorkspace(): HasOne
     {
         return $this->hasOne(Workspace::class)->where('is_default', true);
+    }
+
+    /**
+     * @return HasOne<Subscription, $this>
+     */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class);
     }
 
     /**

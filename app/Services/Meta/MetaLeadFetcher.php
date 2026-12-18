@@ -36,7 +36,8 @@ class MetaLeadFetcher
     /**
      * Fetch and ingest one lead. The Page decides the organization: the
      * work runs inside the Page's tenant, and a message already owned by a
-     * different organization than the Page's is refused.
+     * different organization than the Page's is refused. A suspended
+     * organization takes no leads in, as with every other source.
      */
     public function fetch(InboundMessage $message): void
     {
@@ -52,6 +53,12 @@ class MetaLeadFetcher
 
         if ($message->organization_id === null) {
             $message->forceFill(['organization_id' => $page->organization_id])->save();
+        }
+
+        if ($page->organization?->isActive() !== true) {
+            $this->reject($message, 'The organization is suspended. Replay this message once it is active again.');
+
+            return;
         }
 
         TenantContext::run($page->organization_id, fn () => $this->fetchForPage($message, $page, $notification));
