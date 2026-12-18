@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Models\WorkflowRun;
 use App\Services\Audit\AuditLogger;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -224,6 +225,7 @@ class PersonalDataRequests
                 ->whereIn('lead_id', $leadIds)
                 ->where('status', PoolEntryStatus::Open)
                 ->update(['status' => PoolEntryStatus::Withdrawn, 'closed_at' => now()]);
+            $this->deleteNotifications($leads);
 
             foreach ($leads as $lead) {
                 $lead->statusChanges()->create([
@@ -272,6 +274,21 @@ class PersonalDataRequests
     private function leads(Contact $contact): Collection
     {
         return Lead::query()->where('contact_id', $contact->getKey())->orderBy('id')->get();
+    }
+
+    /**
+     * A workflow's notification to a team member names the customer, under
+     * a title that ends with the lead's reference. They are looked up before
+     * they are deleted, so that the delete locks no others.
+     *
+     * @param  Collection<int, Lead>  $leads
+     */
+    private function deleteNotifications(Collection $leads): void
+    {
+        foreach ($leads as $lead) {
+            $ids = DatabaseNotification::query()->where('data', 'like', '%'.$lead->reference.'"%')->pluck('id');
+            DatabaseNotification::query()->whereKey($ids)->delete();
+        }
     }
 
     /**
