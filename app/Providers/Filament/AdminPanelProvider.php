@@ -40,6 +40,8 @@ class AdminPanelProvider extends PanelProvider
             ->tenantProfile(EditOrganizationProfile::class)
             ->tenantMiddleware([SetTenantContext::class], isPersistent: true)
             ->searchableTenantMenu()
+            // Pages outside an organization, such as the profile, cannot show it.
+            ->tenantMenu(fn (): bool => Filament::getTenant() !== null)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->login()
             ->routes(fn () => Route::get('invitations/{token}', AcceptInvitation::class)
