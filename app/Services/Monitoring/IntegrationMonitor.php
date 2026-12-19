@@ -44,7 +44,8 @@ class IntegrationMonitor
      * Run the checks. Inside an organization: its LMS, website and Meta
      * checks plus the shared queue check. As the system (scheduler): every
      * active organization's checks, keyed "slug:integration", plus the
-     * queue check once.
+     * queue check once. The queue is checked first, so that it is checked
+     * also when a check that needs it fails.
      *
      * @return array<string, IntegrationHealthCheck>
      */
@@ -54,6 +55,7 @@ class IntegrationMonitor
             return [...$this->runForCurrentTenant(), Integration::Queue->value => TenantContext::run(null, fn (): IntegrationHealthCheck => $this->checkQueue())];
         }
 
+        $queue = $this->checkQueue();
         $checks = [];
 
         TenantContext::each(function (Organization $organization) use (&$checks): void {
@@ -62,9 +64,7 @@ class IntegrationMonitor
             }
         });
 
-        $checks[Integration::Queue->value] = $this->checkQueue();
-
-        return $checks;
+        return [...$checks, Integration::Queue->value => $queue];
     }
 
     /**

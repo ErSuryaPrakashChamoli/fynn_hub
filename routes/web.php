@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Finance\ProposalResponseController;
 use App\Http\Controllers\Finance\SubscriptionPaymentController;
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Integrations\AdPlatformOAuthController;
 use App\Http\Controllers\Integrations\GoogleOAuthController;
 use App\Http\Controllers\Marketing\LinkController;
@@ -15,6 +16,14 @@ use Illuminate\Support\Facades\Route;
 | guests to sign in and takes members to their organization.
 */
 Route::get('/', fn (): RedirectResponse => redirect()->route('filament.admin.tenant'))->name('home');
+
+/*
+| For an outside uptime check: 503 while something behind FLI is down. No
+| session, which lives in Redis and may be what is down.
+*/
+Route::get('health', HealthController::class)
+    ->withoutMiddleware('web')
+    ->name('health');
 
 /*
 | Unsubscribe links in marketing messages: signed, public, and open to
