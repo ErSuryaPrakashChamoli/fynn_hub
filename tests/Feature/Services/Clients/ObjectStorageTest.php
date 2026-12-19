@@ -59,20 +59,22 @@ uses(LazilyRefreshDatabase::class);
 /**
  * Point the s3 disk at an in-memory bucket: the AWS SDK builds and signs
  * every request as for a real S3-compatible service, and this handler
- * answers it instead of the network. The commands named in the
- * test.bucket_refuses setting are answered with Access Denied, as a bucket
- * whose policy forbids them does; test.bucket_misbehaves makes it keep
+ * answers it instead of the network. The key has the four rights
+ * docs/DEPLOYMENT.md names, so a request that sets an access control list is
+ * answered with Access Denied, and so are the commands named in the
+ * test.bucket_refuses setting; test.bucket_misbehaves makes the bucket keep
  * what it should delete or give back something else.
  *
- * @return ArrayObject<string, array{body: string, type: ?string}>
+ * @return ArrayObject<string, array{body: string, type: ?string, parts?: int}>
  */
 function inMemoryBucket(): ArrayObject
 {
     $objects = new ArrayObject;
+    $parts = new ArrayObject;
 
-    $handler = function (CommandInterface $command) use ($objects): PromiseInterface {
+    $handler = function (CommandInterface $command) use ($objects, $parts): PromiseInterface {
         $key = (string) ($command['Key'] ?? '');
-        $denied = in_array($command->getName(), (array) config('test.bucket_refuses'), true);
+        $denied = isset($command['ACL']) || in_array($command->getName(), (array) config('test.bucket_refuses'), true);
 
         if ($denied) {
             return Create::rejectionFor(new S3Exception('Access Denied', $command, ['code' => 'AccessDenied', 'response' => new Response(403)]));
@@ -83,6 +85,14 @@ function inMemoryBucket(): ArrayObject
         return match ($command->getName()) {
             'PutObject' => Create::promiseFor(new Result(tap([], function () use ($objects, $key, $command): void {
                 $objects[$key] = ['body' => (string) $command['Body'], 'type' => $command['ContentType'] ?? null];
+            }))),
+            'CreateMultipartUpload' => Create::promiseFor(new Result(['UploadId' => 'upload-1'])),
+            'UploadPart' => Create::promiseFor(new Result(tap(['ETag' => '"part"'], function () use ($parts, $command): void {
+                $parts[$command['PartNumber']] = (string) $command['Body'];
+            }))),
+            'CompleteMultipartUpload' => Create::promiseFor(new Result(tap([], function () use ($objects, $parts, $key): void {
+                $parts->ksort();
+                $objects[$key] = ['body' => implode('', $parts->getArrayCopy()), 'type' => null, 'parts' => count($parts)];
             }))),
             'HeadObject' => isset($objects[$key])
                 ? Create::promiseFor(new Result(['ContentLength' => strlen($objects[$key]['body']), 'ContentType' => $objects[$key]['type'], 'LastModified' => now()]))
@@ -273,6 +283,16 @@ it('reads the files members upload on other pages from the bucket, then deletes 
         'importRankings',
         data: ['file' => UploadedFile::fake()->createWithContent('rankings.csv', "Keyword,Position,Date\nhome loan,4,2026-12-10\n")],
     ), '1 positions imported'],
+]);
+
+it('leaves who can read a file to the bucket, also for files it uploads in parts', function (string $contents, int $numberOfParts) {
+    Storage::disk('s3')->put('file.bin', $contents, 'private');
+
+    expect($this->bucket['file.bin']['body'] === $contents)->toBeTrue()
+        ->and($this->bucket['file.bin']['parts'] ?? 1)->toBe($numberOfParts);
+})->with([
+    'a small file' => ['text', 1],
+    'a file over 16 MB' => [fn (): string => random_bytes(17 * 1024 * 1024), 4],
 ]);
 
 it('never takes a write or delete the bucket refused for done', function () {
