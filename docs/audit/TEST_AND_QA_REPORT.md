@@ -8,6 +8,11 @@ with the commit it ran on. Runs use real FFmpeg 8.0.1 and a real ClamAV
 
 | Date | Commit | Branch | What ran | Passed | Failed | Skipped | Assertions |
 |---|---|---|---|---|---|---|---|
+| 2026-12-19 | DEF-36 commit (M6-03) | `fli/commercial-release` | Full PHP suite after uploads stopped asking for an access control list. Two workers, one process each, in isolated copies whose code was checked to be identical to the project's before and after. Skipped: the tests that need FFmpeg, ClamAV or a bucket, run in the next row | 3,426 | 0 | 15 | 18,068 |
+| 2026-12-19 | DEF-36 commit (M6-03) | `fli/commercial-release` | The 15 tests skipped above, with real FFmpeg 8.0.1, a real ClamAV 1.5.5 daemon and a real S3-compatible server (SeaweedFS 4.58, on this machine, with a key limited to the four rights of the deployment guide) | 15 | 0 | 0 | 134 |
+| 2026-12-19 | `7b25e6a` | `fli/saas-foundation` | Full PHP suite, the same way | 1,456 | 0 | 14 | 7,510 |
+| 2026-12-19 | `7b25e6a` | `fli/saas-foundation` | The 14 tests skipped above, with the same real tools and server | 14 | 0 | 0 | 127 |
+| 2026-12-19 | DEF-36 commit (M6-03) | `fli/commercial-release` | `fynnhub:storage-check` with production settings against the same server: passed with a correct key, with and without AWS's checksums. A wrong secret, a read-only key, a missing bucket, a public bucket and a server that did not answer were each refused with their own reason, without a secret or a signed link in the output | 7 of 7 | 0 | — | — |
 | 2026-12-19 | `bdbfd7f` | `fli/saas-foundation` | The launch release after its storage, outage and first-installation fixes: full PHP suite in isolated copies, two workers, 8 batches, the code checked before and after | 1,454 | 0 | 7 | 7,506 |
 | 2026-12-19 | `bdbfd7f` | `fli/saas-foundation` | The 7 tests skipped above, with real FFmpeg 8.0.1 and a real ClamAV 1.5.5 daemon | 7 | 0 | 0 | 89 |
 | 2026-12-19 | `bdbfd7f` | `fli/saas-foundation` | MySQL 8.4 (local scratch database, dropped afterwards): all 118 migrations forward, a new installation seeded twice, all reset, replayed with the same schema; the concurrency suite, 9 scenarios | All | 0 | — | — |
@@ -83,6 +88,7 @@ The commercial branch's own runs are added below as milestones finish.
 | Encryption at rest | `EncryptionAtRestTest` (10 kinds of secret and personal data) | Passing |
 | Test safety | `TestDatabaseGuardTest` (added 2026-12-17) | Passing |
 | Security reading of the code | 2026-12-19 (M6-04), by the developer, not an outside party: output to pages is escaped; SQL put together from variables uses fixed columns and enum values only; webhook signatures are compared in constant time; pages open without signing in are rate limited and need a signature or a key, except sign-in, signup and the health checks; no code runs shell commands from user input or unserialises data; `composer audit` and `npm audit` are clean | Nothing to fix. An outside penetration test has not been done |
+| Files in a real bucket | `ObjectStorageWithBucketTest` against SeaweedFS 4.58 on this machine, 2026-12-19: documents, receipts, library images, creator files, a 17 MB upload in parts, signed links, CSV and XLSX imports, and a video processed by FFmpeg. Without the fix for DEF-36 every one of them failed | Passing; skipped in CI, which has no bucket. A provider's bucket waits for O-01 |
 | Real provider sandbox flows | None yet: no provider account exists (see `INTEGRATION_STATUS.md`) | Not started |
 | Browser tests | The website snippet runs in a simulated browser (`npm run test:js`). Real-browser tests need `pestphp/pest-plugin-browser` and a browser download, which are not installed | Not in place; adding the plugin needs approval |
 

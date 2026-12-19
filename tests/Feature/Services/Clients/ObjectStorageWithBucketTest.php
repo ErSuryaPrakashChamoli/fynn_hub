@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AssetScanStatus;
+use App\Enums\CreatorFileKind;
 use App\Enums\ImportStatus;
 use App\Enums\RenditionStatus;
 use App\Enums\SourceDriver;
@@ -8,6 +9,7 @@ use App\Enums\UserRole;
 use App\Filament\Resources\ReputationSources\Pages\ManageReputationSources;
 use App\Models\AdAccount;
 use App\Models\Expense;
+use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\ReputationSource;
 use App\Models\User;
@@ -17,8 +19,10 @@ use App\Services\Clients\ClientDocumentStore;
 use App\Services\Content\AssetLibrary;
 use App\Services\Content\Media\LocalMediaFile;
 use App\Services\Content\Scanning\ScanResult;
+use App\Services\Creators\CreatorFiles;
 use App\Services\Finance\ExpenseLedger;
 use App\Services\Imports\LeadImportManager;
+use App\Services\Imports\OutcomeImportManager;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -65,6 +69,7 @@ beforeEach(function () {
         'fynnhub.clients.documents_disk' => 's3',
         'fynnhub.finance.receipts_disk' => 's3',
         'fynnhub.assets.disk' => 's3',
+        'fynnhub.creators.files_disk' => 's3',
         'fynnhub.imports.disk' => 's3',
     ]);
     Storage::forgetDisk('s3');
@@ -167,6 +172,28 @@ it('imports ad spend and a file uploaded on a page, and deletes both', function 
     )->assertHasNoActionErrors()->assertNotified('1 imported');
 
     expect($this->bucket->allFiles())->toBe([]);
+});
+
+it('keeps creator files and imports sales outcomes, and deletes both', function () {
+    $path = CreatorFiles::directory(CreatorFileKind::Draft).'/reel.mp4';
+    $this->bucket->put($path, 'a draft reel', 'private');
+    $files = app(CreatorFiles::class);
+
+    $file = $files->record(CreatorFileKind::Draft, ['workspace_id' => Workspace::factory()->create()->id], $path, 'reel.mp4', null, $this->user, 1)->refresh();
+
+    expect($file)->disk->toBe('s3')->size->toBe(12)->sha256->toBe(hash('sha256', 'a draft reel'))
+        ->and(bodyOf($files->download($file, $this->user)))->toBe('a draft reel');
+
+    $files->delete($file, $this->user);
+    $lead = Lead::factory()->create(['received_at' => now()->subDays(5)]);
+    $this->bucket->put('outcome-imports/1/sales.csv', "Lead reference,Stage\n{$lead->reference},Qualified\n", 'private');
+    $manager = app(OutcomeImportManager::class);
+
+    $import = $manager->prepare('outcome-imports/1/sales.csv', 'sales.csv', $this->user);
+    $manager->start($import, $import->column_map, $this->user);
+
+    expect($import->fresh())->status->toBe(ImportStatus::Completed)->recorded_rows->toBe(1)
+        ->and($this->bucket->allFiles())->toBe([]);
 });
 
 it('makes every file from a video kept in the bucket', function () {

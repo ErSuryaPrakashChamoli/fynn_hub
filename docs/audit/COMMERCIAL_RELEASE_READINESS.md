@@ -14,10 +14,11 @@ adapter (O-10) and the mail webhook adapter (O-05). From M5, online
 payment waits for the owner's choice of provider (O-04), self-service signup
 for published terms (O-22) and data retention for a decided period (O-02).
 M6 is done as far as it can be without the owner: the further AI uses, the
-quality pass, and the deployment and operations documents. Open in it are
-the live AI check (O-03), the storage check against a real S3-compatible
-server (O-01) and the evidence from a production server (O-01). No
-integration has been verified against a live provider.
+storage check against a real S3-compatible server on the development
+machine, the quality pass, and the deployment and operations documents.
+Open in it are the live AI check (O-03) and the evidence from a production
+server, its bucket included (O-01). No integration has been verified against
+a live provider.
 
 ## 1. Acceptance criteria
 
@@ -27,7 +28,7 @@ integration has been verified against a live provider.
 | 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions, payments, signup and retention work inside FLI (M5), payments against a stand-in for the provider |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met by tests and a reading of the code (2026-12-19) | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each module has its own cases. No outside penetration test has been done |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,423 passed, 0 failed, 7 skipped at M6-04 (`fli/commercial-release`, 2026-12-19). CI has not run on this branch: it has not been pushed |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,426 passed, 0 failed, 15 skipped at M6-03 (`fli/commercial-release`, 2026-12-19). CI has not run on this branch: it has not been pushed |
 | 6 | Migrations and recovery validated | Met in rehearsal | On MySQL 8.4 locally, 2026-12-19: all 189 migrations forward, back and forward; the upgrade from the launch schema with data in it, nothing lost or changed; an encrypted backup restored and identical; the launch release running on the commercial schema after going back. A restore of a production backup waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Partly | The subscription lifecycle works (M5-01), and so does paying for it online, with its invoice (M5-02), in tests and against a local stand-in for the provider. No payment has gone through a real provider: that needs the owner's choice and keys (O-04). Until then platform administrators record payments |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |

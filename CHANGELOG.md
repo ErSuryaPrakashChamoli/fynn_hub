@@ -13,11 +13,12 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
   - Analyse with AI, on an SEO project (Suggest improvements), Cost per lead, a social account and a custom report. The answer is kept under Marketing → Analysis notes as an AI draft, beside the figures the AI was given, until a member has checked it against them and saved it. A report grouped by employee cannot be sent.
   - Reports → Ask a question: the AI turns a question about leads into a custom report's settings and is given no figures. FLI shows how it read the question and works out the answer from the leads the member may see; the report can be saved. When a setting is not on FLI's lists there is no answer, rather than one about other leads.
 - The page for paying online lines up its Plan box with the one below it.
-- Object storage (M6-03, P1-19), not yet run against a real S3-compatible server:
+- Object storage (M6-03, P1-19), run against a real S3-compatible server on the development machine, not yet against a provider's bucket (O-01):
   - `php artisan fynnhub:storage-check` tries every disk uploaded files are kept on, as the panel uses it, and fails when a bucket can be read without a signed link. Run it after the first deployment and after changing a storage setting.
   - Settings for services that refuse AWS's checksums (`AWS_REQUEST_CHECKSUM_CALCULATION`, `AWS_RESPONSE_CHECKSUM_VALIDATION`).
   - Fixed: spreadsheet imports failed when the imports disk was a bucket (DEF-31).
   - Fixed: a write or delete the bucket refused passed for done. It is now an error, and the malware alert says when an infected file could not be deleted (DEF-32).
+  - Fixed: every upload to a bucket needed a right the deployment guide does not give, so none would have been accepted (DEF-36).
   - Fixed: customer spreadsheets uploaded but never imported were kept for good. They are now deleted after 30 days, and ad spend files when their import ends (DEF-33).
 - Operations (M6-04, M6-05):
   - `/health`, for an outside uptime check, answers 503 and names what fails: the database, the cache, the scheduler or the background jobs. `/up` still says only that the web server answers.
