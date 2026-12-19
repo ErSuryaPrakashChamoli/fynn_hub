@@ -3,7 +3,7 @@
 Assessed against section 11 of the owner's directive "Complete the entire
 commercial release". Updated at the end of every milestone.
 
-**Decision on 2026-12-18: NOT READY.** Milestones M1 (baseline audit),
+**Decision on 2026-12-19: NOT READY.** Milestones M1 (baseline audit),
 M2 (core commercial features), M3 (marketing features), M4 (lead
 intelligence) and M5 (SaaS commercialisation) are complete on FLI's side.
 M4's assignment, capacity and
@@ -13,7 +13,11 @@ built as far as the code allows and wait for a provider choice: the SMS
 adapter (O-10) and the mail webhook adapter (O-05). From M5, online
 payment waits for the owner's choice of provider (O-04), self-service signup
 for published terms (O-22) and data retention for a decided period (O-02).
-M6 is open. No integration has been verified against a live provider.
+M6 is done as far as it can be without the owner: the further AI uses, the
+quality pass, and the deployment and operations documents. Open in it are
+the live AI check (O-03), the storage check against a real S3-compatible
+server (O-01) and the evidence from a production server (O-01). No
+integration has been verified against a live provider.
 
 ## 1. Acceptance criteria
 
@@ -22,17 +26,17 @@ M6 is open. No integration has been verified against a live provider.
 | 1 | All required roadmap items implemented | Not met | 134 tracker rows: 96 complete and verified, 27 implemented but not live-verified, 6 partially implemented, 4 blocked by an external dependency, none not implemented, 1 deferred (after M6-02; after M5-02, the last of M5, 96, 26, 6, 4, 1, 1; after M5-06 96, 25, 7, 4, 1, 1; after M5-05 95, 25, 7, 4, 2, 1; after M5-04 94, 25, 8, 4, 2, 1; after M5-03 92, 25, 10, 4, 2, 1; after M4-06 92, 24, 11, 4, 2, 1; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
 | 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions, payments, signup and retention work inside FLI (M5), payments against a stand-in for the provider |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
-| 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,315 passed, 0 failed, 7 skipped at M5-02 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV at the end of M5 |
-| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration and those of M5 forward, back and forward, all 188 migrations up, reset and replayed on an empty database on 2026-12-18, and all 189 with that of M6-02 up and the newest back and forward on 2026-12-19, on MySQL 8.4 locally; backup restore waits for the host (O-01) |
+| 4 | Multi-tenant isolation and security verified | Met by tests and a reading of the code (2026-12-19) | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each module has its own cases. No outside penetration test has been done |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,423 passed, 0 failed, 7 skipped at M6-04 (`fli/commercial-release`, 2026-12-19). CI has not run on this branch: it has not been pushed |
+| 6 | Migrations and recovery validated | Met in rehearsal | On MySQL 8.4 locally, 2026-12-19: all 189 migrations forward, back and forward; the upgrade from the launch schema with data in it, nothing lost or changed; an encrypted backup restored and identical; the launch release running on the commercial schema after going back. A restore of a production backup waits for the host (O-01) |
 | 7 | Subscription and payment lifecycle works where enabled | Partly | The subscription lifecycle works (M5-01), and so does paying for it online, with its invoice (M5-02), in tests and against a local stand-in for the provider. No payment has gone through a real provider: that needs the owner's choice and keys (O-04). Until then platform administrators record payments |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
-| 9 | Documentation and runbooks complete | Partly | `docs/DEPLOYMENT.md` and the go-live checklist exist; commercial operations documents in M6-05 |
+| 9 | Documentation and runbooks complete | Met as far as it can be without a server | `docs/DEPLOYMENT.md` (backup, restore and rollback as rehearsed on 2026-12-19), `docs/OPERATIONS.md` (M6-05) and the go-live checklist. None of it has been carried out on a production server (O-01) |
 | 10 | Limitations and supported integrations documented | Met for today | `INTEGRATION_STATUS.md`, `FINAL_PRODUCT_GAP_ANALYSIS.md` |
 
 ## 2. Capabilities
 
-The 26 capabilities of the product vision, with their state on 2026-12-18.
+The 26 capabilities of the product vision, with their state on 2026-12-19.
 Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 
 | # | Capability | State | Open work |
@@ -74,3 +78,4 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 2026-12-18 | M3 marketing features complete, with M3-17 and M3-18 | NOT READY |
 | 2026-12-18 | M4 lead intelligence complete on FLI's side; live use waits for the LMS's API (L1–L8) | NOT READY |
 | 2026-12-19 | M5 SaaS commercialisation complete on FLI's side; online payment waits for the provider (O-04), open signup for the terms (O-22) | NOT READY |
+| 2026-12-19 | M6 quality pass and documents complete on FLI's side; live AI, real storage and the production server wait for the owner (O-01, O-03) | NOT READY |

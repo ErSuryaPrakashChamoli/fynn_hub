@@ -47,7 +47,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | SMS (DLT) | DLT registry, template matching and the SMS driver; no provider adapter yet | Yes (a test gateway) | — | No | O-10 |
 | Payment provider (Razorpay Payment Links) | Payment pages opened, asked about and closed; signed webhook; refunds recorded; behind the `PaymentProvider` contract, off until the owner chooses | Yes (requests, answers and notifications in Razorpay's documented shapes) | No | No | O-04 |
 | AI (Anthropic) | Yes | Yes | No sandbox exists | No | O-03 |
-| Object storage (S3-compatible) | Yes | Yes (in-memory S3 answers) | Planned against a local S3 server (M6-03) | No | O-01 |
+| Object storage (S3-compatible) | Yes | Yes (in-memory S3 answers, refusals included) | Not yet run: `fynnhub:storage-check` is ready for it (M6-03) | No | O-01 |
 | ClamAV | Yes | Yes | Real clamd 1.5.5 with a test signature database | No (production host) | O-01 |
 | FFmpeg | Yes | Yes | Real FFmpeg 8.0.1 | No (production host) | O-01 |
 

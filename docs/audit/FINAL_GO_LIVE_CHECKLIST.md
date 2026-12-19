@@ -11,7 +11,7 @@ strength of a mocked or recorded response alone.
 
 ## 1. Progress tracker
 
-Updated: 2026-12-16.
+Updated: 2026-12-19.
 
 | Item | State |
 |---|---|
@@ -20,7 +20,7 @@ Updated: 2026-12-16.
 | GitHub CI | Run 49755837170 on `0b2cedb`: both jobs passed. No run yet on the later commits |
 | `main` | `ddc3a9a` (2026-12-14). The pull request from `fli/saas-foundation` is not opened yet |
 | Production deployment | Not started: no server, domain or credentials exist (H1) |
-| Backup and restore evidence | None yet: needs the production database (H1) |
+| Backup and restore evidence | Rehearsed on a scratch MySQL 8.4 database with made-up data on 2026-12-19, with the commands of `docs/DEPLOYMENT.md` section 10: the restored copy was identical. None from production yet (H1) |
 | Legal approval (P1) | Not received |
 
 Completed, pending and blocked work is listed in section 8, with the tests
@@ -30,14 +30,14 @@ executed.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | Full automated suite on the latest code | Passed 2026-12-16 on `ba04330`: 1,413 tests (section 8) | `php artisan test --compact`, with the real-tool settings below |
-| 2 | Database migrations on MySQL 8.4 | Passed 2026-12-16: 117 migrations forward, all rolled back, forward again | MySQL 8.4.13, scratch database, dropped afterwards; CI job `mysql-migrations` repeats it on every push |
-| 3 | Dependency security checks | Passed 2026-12-16 after updating 18 Symfony components to their 8.2 patch releases (33 advisories published that morning, 7 packages); `npm audit --omit=dev`: 0 | `composer audit`: no advisories |
+| 1 | Full automated suite on the latest code | Passed 2026-12-19 on the code of `a614c55`: 1,454 tests, and the 7 that need real tools in a run of their own (section 8) | `php artisan test --compact`, with the real-tool settings below |
+| 2 | Database migrations on MySQL 8.4 | Passed 2026-12-19: 118 migrations forward, a new installation seeded twice, all rolled back, forward again | MySQL 8.4.13, scratch database, dropped afterwards; CI job `mysql-migrations` repeats it on every push |
+| 3 | Dependency security checks | Passed 2026-12-19, no advisories. On 2026-12-16 after updating 18 Symfony components to their 8.2 patch releases (33 advisories published that morning, 7 packages); `npm audit --omit=dev`: 0 | `composer audit`: no advisories |
 | 4 | Real FFmpeg and ClamAV checks | Passed on this machine (FFmpeg 8.0.1, ClamAV 1.5.5) | `VideoProcessingWithFfmpegTest`, `ClamAvScannerWithClamdTest`; CI installs both from the next push |
 | 5 | Tenant isolation and permissions | Passed (part of the suite) | `TenantIsolationTest`, `PanelAuthorizationTest`, resource tests |
-| 6 | Concurrency | Passed 2026-12-16: 9 of 9 racing scenarios | `tests/Concurrency/run.php` on MySQL 8.4.13 (same person, many people, same idempotency key, pool claim, invoice numbers new and same series, last seat, last workspace, owners) |
+| 6 | Concurrency | Passed 2026-12-19: 9 of 9 racing scenarios | `tests/Concurrency/run.php` on MySQL 8.4.13 (same person, many people, same idempotency key, pool claim, invoice numbers new and same series, last seat, last workspace, owners) |
 | 7 | Integration contract tests | Passed (part of the suite) | `ApiContractTest` (OpenAPI file parses; every v1 route documented), webhook, LMS outbox and event tests |
-| 8 | Code quality | Passed | `vendor/bin/pint`: no changes; website snippet tests (`npm run test:js`): 4 of 4 |
+| 8 | Code quality | Passed | `vendor/bin/pint`: no changes; website snippet tests (`npm run test:js`): 8 of 8 |
 | 9 | Push to `fli/saas-foundation` | **Owner**: `git push origin fli/saas-foundation` from VS Code | This shell cannot authenticate to GitHub |
 | 10 | GitHub CI on the latest commit | Pending step 9 | GitHub Actions tab |
 | 11 | Pull request into `main` | Pending step 10; description to use: section 7 | |
@@ -62,7 +62,7 @@ platform. Each line says what to provision and how to check it.
 | PHP-FPM and Nginx | As `DEPLOYMENT.md` §4 | `nginx -t`; security headers present (`curl -I`) | Not provided |
 | MySQL | 8.4, utf8mb4, a user with rights on its own database only | `SELECT VERSION();` | Not provided |
 | Redis | Queues, cache, locks, sessions | `redis-cli ping` | Not provided |
-| Object storage | Private S3-compatible bucket, versioning on, 30-day lifecycle for old versions | Upload and download an asset through the panel; bucket policy denies public reads | Not provided |
+| Object storage | Private S3-compatible bucket, versioning on, 30-day lifecycle for old versions | `php artisan fynnhub:storage-check` passes; upload and download an asset through the panel | Not provided |
 | SMTP | Account on the sending domain with SPF and DKIM | Send an invitation; check SPF/DKIM pass in the received headers | Not provided |
 | ClamAV | `clamd` and `freshclam` running | `clamdscan --version`; upload the EICAR test file: it is refused and deleted | Not provided |
 | FFmpeg | `ffmpeg` and `ffprobe` with libx264 | `ffmpeg -version`; upload a short video: thumbnail, preview and three platform versions appear | Not provided |
@@ -71,7 +71,7 @@ platform. Each line says what to provision and how to check it.
 | Logging | Daily files or a log service | `storage/logs` rotates | Not provided |
 | Error tracking | A service such as Sentry (not built in; adding its package is a new dependency for the owner to approve) | A test exception reaches the service | Owner decision |
 | Backups | Nightly encrypted `mysqldump`, copied off the server; 30 daily and 12 monthly | List the backup store; restore test (section 6) | Not provided |
-| Uptime monitoring | External check of `/up` every minute | The monitor shows the site up | Not provided |
+| Uptime monitoring | External checks of `/up` and `/health` every minute, with an alert to the person on call | The monitor shows both up; stopping the scheduler for 15 minutes on staging raises its alert | Not provided |
 | Keys | `APP_KEY` and `FYNNHUB_BLIND_INDEX_KEY` generated once, copies in a password manager apart from backups | Two named people can retrieve them | Not provided |
 
 ## 4. Security and privacy (directive §6)
@@ -139,13 +139,13 @@ the person and the evidence (screenshot, command output, record ID) for each.
 | 4 | Platform administrator (`db:seed --force` once), seeder password removed afterwards | | ☐ |
 | 5 | Two-factor authentication on for every administrator | | ☐ |
 | 6 | Horizon and scheduler running | `/horizon`, `schedule:list` | ☐ |
-| 7 | Private storage | Upload, download; a direct bucket URL is refused | ☐ |
+| 7 | Private storage | `php artisan fynnhub:storage-check` passes: it stores, reads, links and deletes a file on every disk and makes sure the bucket is not public; then upload and download one asset in the panel | ☐ |
 | 8 | Integrations configured (only those live-verified) | Section 5 rows ticked with evidence | ☐ |
 | 9 | Monitoring and alerts (`FYNNHUB_ALERT_EMAIL`, uptime, error tracking) | A test alert received | ☐ |
 | 10 | Encrypted backups configured | Backup job and storage location | ☐ |
 | 11 | First backup taken | File name, size, time | ☐ |
 | 12 | Restore test into a scratch database | `migrate:status` clean; a lead and an invoice open in staging | ☐ |
-| 13 | Application health | `/up` 200; `/api/v1/ping` 200 with the website key | ☐ |
+| 13 | Application health | `/up` and `/health` 200; `/api/v1/ping` 200 with the website key | ☐ |
 | 14 | Sign-in, permissions, tenant isolation | Two test organisations; neither sees the other | ☐ |
 | 15 | Agency onboarding | Organisation created, member invited and signed in | ☐ |
 | 16 | Client onboarding | Client workspace, contact, portal user signed in | ☐ |
@@ -166,6 +166,21 @@ before merging: the *Files changed* tab shows only this repository's
 application, tests, docs and CI files; no `.env`, keys or dumps.
 
 ## 8. Work log for this release
+
+### Completed (2026-12-19)
+
+- Uploads and spreadsheet imports work, and fail loudly, when files are in a bucket; `fynnhub:storage-check` tries every disk (DEF-31 to DEF-33). Not yet run against a real S3-compatible server.
+- The first installation can be seeded: `db:seed --force` failed until now (DEF-34).
+- An outage of the background jobs is reported without them, and `/health` lets an outside check see a stopped scheduler (DEF-35).
+- Backup, restore, a change of `APP_KEY` and going back from the commercial release to this one rehearsed on scratch MySQL 8.4 databases.
+
+| Test on the code of `a614c55` | Result |
+|---|---|
+| Full suite | 1,454 passed, 7,506 assertions, 7 skipped |
+| The 7 skipped tests, real FFmpeg 8.0.1 and ClamAV 1.5.5 | 7 passed |
+| MySQL 8.4.13: 118 migrations forward, seeded twice, all back, forward | Passed, the same schema |
+| Concurrency suite on MySQL 8.4.13 | 9 of 9 scenarios passed |
+| `composer audit`, `npm audit --omit=dev` | No advisories / 0 vulnerabilities |
 
 Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.
 
@@ -192,7 +207,7 @@ Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.
 | Full suite after the Symfony update | 1,374 passed, 0 skipped |
 | Full suite on `2074bb6`, real FFmpeg and ClamAV | 1,396 passed, 7,323 assertions, 0 skipped |
 | Full suite on `a264d59` (policy overlap, override reason) | 1,410 passed, 7,376 assertions, 0 skipped |
-| Full suite on `ba04330` (overdue review alert), the last code commit of this release | 1,413 passed, 7,390 assertions, 0 skipped |
+| Full suite on `ba04330` (overdue review alert), then the last code commit of this release | 1,413 passed, 7,390 assertions, 0 skipped |
 | MySQL 8.4.13: 117 migrations forward, all back, forward | Passed |
 | MySQL 8.4.13: new migration forward, back, forward | Passed |
 | Concurrency suite on MySQL 8.4.13 | 9 of 9 scenarios passed |
