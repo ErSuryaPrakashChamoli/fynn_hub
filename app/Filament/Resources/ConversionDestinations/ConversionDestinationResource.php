@@ -82,8 +82,9 @@ class ConversionDestinationResource extends Resource
                     ->description(function (ConversionDestination $record): ?string {
                         $results = app(ConversionDestinations::class)->results($record);
 
-                        return $results === null ? null : "Of those sent, Google: {$results['accepted']} accepted · {$results['refused']} refused · {$results['awaited']} awaited · {$results['not_known']} not known";
-                    }),
+                        return $results === null ? null : "Google: {$results['accepted']} accepted · {$results['refused']} refused · {$results['awaited']} awaited · {$results['not_known']} not known";
+                    })
+                    ->wrap(),
                 TextColumn::make('checked_at')->label('Setup checked')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
                     ->description(fn (ConversionDestination $record): ?string => $record->last_error),
                 IconColumn::make('is_active')->label('Reporting')->boolean(),

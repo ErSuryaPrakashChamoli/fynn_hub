@@ -202,9 +202,9 @@ it('shows what Google Ads made of the conversions it took, and nothing of the ki
 
     $page = Livewire::actingAs($this->admin)
         ->test(ManageConversionDestinations::class)
-        ->assertSee(['3 sent · 0 waiting · 0 not sent · 0 failed', 'Of those sent, Google: 2 accepted · 1 refused · 0 awaited · 0 not known']);
+        ->assertSee(['3 sent · 0 waiting · 0 not sent · 0 failed', 'Google: 2 accepted · 1 refused · 0 awaited · 0 not known']);
 
-    expect(substr_count($page->html(), 'Of those sent, Google'))->toBe(1);
+    expect(substr_count($page->html(), 'Google: 2 accepted'))->toBe(1);
 });
 
 it('is not offered on a plan without paid ads', function () {
