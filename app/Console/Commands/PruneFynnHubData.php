@@ -3,25 +3,28 @@
 namespace App\Console\Commands;
 
 use App\Enums\AlertStatus;
+use App\Enums\ImportStatus;
 use App\Enums\InboundStatus;
 use App\Models\Alert;
 use App\Models\HttpCallLog;
 use App\Models\InboundMessage;
 use App\Models\IntegrationHealthCheck;
+use App\Models\LeadImport;
 use App\Models\WebsiteEvent;
+use App\Services\Imports\ImportFiles;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('fynnhub:prune')]
-#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts and website events')]
+#[Description('Apply FynnHub retention: drop old inbound request bodies, HTTP call logs, health checks, resolved alerts, website events and spreadsheets left from imports')]
 class PruneFynnHubData extends Command
 {
     /**
      * Retention applies to every organization at once, whatever tenant the
      * process happens to be working as.
      */
-    public function handle(): int
+    public function handle(ImportFiles $importFiles): int
     {
         $bodies = InboundMessage::query()
             ->withoutGlobalScopes()
@@ -48,6 +51,22 @@ class PruneFynnHubData extends Command
         } while ($deleted === 5000);
 
         $this->components->info("Pruned {$bodies} request body(ies), {$logs} HTTP log(s), {$checks} health check(s), {$alerts} resolved alert(s), {$events} website event(s).");
+
+        $files = 0;
+
+        LeadImport::query()
+            ->withoutGlobalScopes()
+            ->whereNotNull('file_path')
+            ->whereNotIn('status', [ImportStatus::Queued, ImportStatus::Processing])
+            ->where('updated_at', '<', now()->subDays((int) config('fynnhub.retention.import_file_days')))
+            ->eachById(function (LeadImport $import) use ($importFiles, &$files): void {
+                if ($importFiles->delete((string) $import->file_path)) {
+                    $import->forceFill(['file_path' => null])->saveQuietly();
+                    $files++;
+                }
+            });
+
+        $this->components->info("Deleted {$files} spreadsheet(s) left from imports.");
 
         return self::SUCCESS;
     }

@@ -420,6 +420,9 @@ return [
     'retention' => [
         'inbound_message_body_days' => 90,
         'resolved_alert_days' => 180,
+        // Spreadsheets of customers that were uploaded but never imported, or
+        // whose file the storage refused to delete after the import.
+        'import_file_days' => 30,
         'website_event_days' => (int) env('FLI_WEBSITE_EVENT_RETENTION_DAYS', 400),
     ],
 

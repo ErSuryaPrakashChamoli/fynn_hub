@@ -8,6 +8,7 @@ use App\Filament\Resources\SeoProjects\SeoProjectResource;
 use App\Filament\Support\DomainRules;
 use App\Models\SeoProject;
 use App\Models\User;
+use App\Services\Imports\ImportFiles;
 use App\Services\Seo\SeoProjects;
 use App\Services\Seo\SeoRankingImporter;
 use App\Support\Tenancy\TenantContext;
@@ -18,7 +19,6 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @property SeoProject $record
@@ -73,17 +73,16 @@ class ViewSeoProject extends ViewRecord
                     ->required(),
             ])
             ->action(function (array $data): void {
-                $disk = Storage::disk((string) config('fynnhub.imports.disk'));
 
                 try {
-                    $result = DomainRules::attempt(fn (): array => app(SeoRankingImporter::class)->import(
+                    $result = DomainRules::attempt(fn (): array => app(ImportFiles::class)->use((string) $data['file'], fn (string $file): array => app(SeoRankingImporter::class)->import(
                         $this->record,
-                        $disk->path((string) $data['file']),
+                        $file,
                         (string) ($data['file_name'] ?? $data['file']),
                         $this->user(),
-                    ));
+                    )));
                 } finally {
-                    $disk->delete((string) $data['file']);
+                    app(ImportFiles::class)->delete((string) $data['file']);
                 }
 
                 $notification = Notification::make()

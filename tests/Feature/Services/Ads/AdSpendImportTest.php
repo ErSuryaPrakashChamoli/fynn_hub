@@ -139,3 +139,22 @@ it('refuses a file already imported into the account, and an unmapped spend colu
 
     expect(fn () => $this->manager->start($import, (array) $import->column_map, $this->user))->toThrow(ValidationException::class, 'the day and the spend');
 });
+
+it('deletes the uploaded file once it is imported or cannot be', function () {
+    importSpend([['Date', 'Campaign', 'Spend'], ['14/12/2026', 'Home loans', '100']]);
+
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+
+    $import = spendFile([['Date', 'Campaign', 'Spend'], ['15/12/2026', 'Home loans', '100']], 'next.csv');
+    $this->manager->fail($import, 'The import stopped.');
+
+    expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('asks for the file again when it is gone before the import runs', function () {
+    $import = spendFile([['Date', 'Campaign', 'Spend'], ['14/12/2026', 'Home loans', '100']]);
+    Storage::disk('local')->delete($import->file_path);
+    $this->manager->start($import, $import->column_map, $this->user);
+
+    expect($import->fresh())->status->toBe(ImportStatus::Failed)->error->toContain('Upload it again');
+});

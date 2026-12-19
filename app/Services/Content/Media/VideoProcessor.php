@@ -10,6 +10,7 @@ use App\Models\AssetVersion;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Makes, with FFmpeg, the files a clean video needs on its way to the
@@ -162,10 +163,14 @@ class VideoProcessor
         $path = sprintf('%s/%d/renditions/%d/%s.%s', config('fynnhub.assets.directory'), $version->organization_id, $version->getKey(), $kind->value, $kind->extension());
 
         $stream = fopen($output, 'rb');
-        Storage::disk($version->disk)->put($path, $stream);
+        $isStored = Storage::disk($version->disk)->put($path, $stream);
 
         if (is_resource($stream)) {
             fclose($stream);
+        }
+
+        if ($isStored === false) {
+            throw new RuntimeException('The finished file could not be stored.');
         }
 
         $details = $kind === RenditionKind::Thumbnail ? $this->imageSize($output) : ($this->probe->inspectFile($output) ?? []);

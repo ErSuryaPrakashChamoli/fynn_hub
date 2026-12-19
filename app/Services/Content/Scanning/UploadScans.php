@@ -70,13 +70,13 @@ class UploadScans
         }
 
         if ($result->status === AssetScanStatus::Infected) {
-            Storage::disk($file['disk'])->delete($file['path']);
+            $outcome = self::deleteInfected($file['disk'], $file['path']);
 
             $this->alerts->raise(
                 'file.infected.'.$upload->getMorphClass().'.'.$upload->getKey(),
                 AlertSeverity::Critical,
                 'Malware found in an uploaded file',
-                "{$upload->scannedFileLabel()} (\"{$file['name']}\", {$result->detail}) was deleted before anyone could download it.",
+                "{$upload->scannedFileLabel()} (\"{$file['name']}\", {$result->detail}) {$outcome}",
                 context: ['type' => $upload->getMorphClass(), 'id' => $upload->getKey()],
             );
         }
@@ -92,6 +92,18 @@ class UploadScans
         }
 
         return true;
+    }
+
+    /**
+     * Delete an infected file and say what became of it. It can no longer
+     * be downloaded either way; when the storage refuses, the alert has to
+     * say that it is still there.
+     */
+    public static function deleteInfected(string $disk, string $path): string
+    {
+        return rescue(fn (): bool => Storage::disk($disk)->delete($path), false)
+            ? 'was deleted before anyone could download it.'
+            : "could not be deleted from storage. Nobody can download it from the panel; delete it on the \"{$disk}\" disk: {$path}";
     }
 
     /**
