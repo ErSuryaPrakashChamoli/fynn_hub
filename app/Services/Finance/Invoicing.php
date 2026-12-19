@@ -370,7 +370,7 @@ class Invoicing
 
             $invoice->forceFill([
                 'amount_paid' => self::decimal($paid),
-                'status' => $paid >= Invoice::toMinor($invoice->total) ? InvoiceStatus::Paid : InvoiceStatus::Issued,
+                'status' => $paid + Invoice::toMinor($invoice->amount_credited) >= Invoice::toMinor($invoice->total) ? InvoiceStatus::Paid : InvoiceStatus::Issued,
             ])->save();
 
             return $payment;

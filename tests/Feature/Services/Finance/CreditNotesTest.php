@@ -137,6 +137,16 @@ it('leaves a refund due when a paid invoice is credited', function () {
         ->and($document['balance'])->toBe('₹2,360.00');
 });
 
+it('settles an invoice when a payment covers what credit notes left to pay', function () {
+    $invoice = issuedForCredit([10000]);
+    $this->creditNotes->issue($invoice, [$invoice->lines->sole()->id => '2000'], 'Part of the work was dropped');
+
+    app(Invoicing::class)->recordPayment($invoice, '9440', CarbonImmutable::today('Asia/Kolkata'), PaymentMethod::BankTransfer);
+
+    expect($invoice->refresh()->status)->toBe(InvoiceStatus::Paid)
+        ->and($invoice->balanceMinor())->toBe(0);
+});
+
 it('keeps an invoice settled when a payment is removed but credit notes cover the rest', function () {
     $invoice = issuedForCredit([10000]);
     $payment = app(Invoicing::class)->recordPayment($invoice, '5900', CarbonImmutable::today('Asia/Kolkata'), PaymentMethod::Upi);
