@@ -237,3 +237,13 @@ it('downloads only a ready platform version of the asset\'s current video', func
 
     app(AssetLibrary::class)->downloadRendition($asset->fresh(), $rendition, User::factory()->admin()->create());
 })->with(['failed', 'pending', 'older version'])->throws(ValidationException::class, 'This version of the video is not ready.');
+
+it('does not call a file ready when the disk could not keep it', function () {
+    fakeFfmpeg();
+    $version = videoAwaitingScan(['scan_status' => AssetScanStatus::Clean]);
+    $rendition = AssetRendition::factory()->create(['asset_version_id' => $version->id, 'kind' => RenditionKind::Preview, 'status' => RenditionStatus::Pending]);
+    Storage::disk('local')->makeDirectory(config('fynnhub.assets.directory')."/{$version->organization_id}/renditions/{$version->id}/".RenditionKind::Preview->value.'.'.RenditionKind::Preview->extension());
+
+    expect(fn () => app(VideoProcessor::class)->render($rendition))->toThrow(RuntimeException::class, 'could not be stored')
+        ->and($rendition->fresh()->status)->toBe(RenditionStatus::Pending);
+});

@@ -15,6 +15,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Content\Media\MediaProbe;
 use App\Services\Content\Media\VideoProcessor;
 use App\Services\Content\Scanning\ScanResult;
+use App\Services\Content\Scanning\UploadScans;
 use App\Services\Monitoring\AlertManager;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -127,13 +128,13 @@ class AssetLibrary
         }
 
         if ($result->status === AssetScanStatus::Infected) {
-            Storage::disk($version->disk)->delete($version->path);
+            $outcome = UploadScans::deleteInfected($version->disk, $version->path);
 
             $this->alerts->raise(
                 'asset.infected.'.$version->getKey(),
                 AlertSeverity::Critical,
                 'Malware found in an uploaded file',
-                "\"{$version->original_name}\" ({$result->detail}) was deleted before anyone could download it.",
+                "\"{$version->original_name}\" ({$result->detail}) {$outcome}",
                 context: ['asset_id' => $version->asset_id, 'version' => $version->number],
             );
         }

@@ -9,8 +9,8 @@ use App\Models\LeadImport;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Imports\ImportFields;
+use App\Services\Imports\ImportFiles;
 use App\Services\Imports\LeadImportManager;
-use App\Services\Imports\SpreadsheetReader;
 use App\Services\Reports\CsvExport;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -23,7 +23,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -151,14 +150,12 @@ class ViewLeadImport extends ViewRecord
      */
     private function firstRow(): array
     {
-        $disk = Storage::disk((string) config('fynnhub.imports.disk'));
-
-        if ($this->record->file_path === null || ! $disk->exists($this->record->file_path)) {
+        if (! app(ImportFiles::class)->exists($this->record->file_path)) {
             return [];
         }
 
         try {
-            return app(SpreadsheetReader::class)->rows($disk->path($this->record->file_path), $this->record->format, (array) $this->record->headers)->current() ?? [];
+            return app(ImportFiles::class)->rows($this->record->file_path, $this->record->format, (array) $this->record->headers)->current() ?? [];
         } catch (Throwable) {
             return [];
         }

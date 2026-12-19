@@ -8,9 +8,9 @@ use App\Filament\Resources\OutcomeImports\OutcomeImportResource;
 use App\Filament\Support\DomainRules;
 use App\Models\OutcomeImport;
 use App\Models\User;
+use App\Services\Imports\ImportFiles;
 use App\Services\Imports\OutcomeFields;
 use App\Services\Imports\OutcomeImportManager;
-use App\Services\Imports\SpreadsheetReader;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Radio;
@@ -20,7 +20,6 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -119,14 +118,12 @@ class ViewOutcomeImport extends ViewRecord
      */
     private function firstRow(): array
     {
-        $disk = Storage::disk((string) config('fynnhub.imports.disk'));
-
-        if ($this->record->file_path === null || ! $disk->exists($this->record->file_path)) {
+        if (! app(ImportFiles::class)->exists($this->record->file_path)) {
             return [];
         }
 
         try {
-            return app(SpreadsheetReader::class)->rows($disk->path($this->record->file_path), $this->record->format, (array) $this->record->headers)->current() ?? [];
+            return app(ImportFiles::class)->rows($this->record->file_path, $this->record->format, (array) $this->record->headers)->current() ?? [];
         } catch (Throwable) {
             return [];
         }

@@ -29,7 +29,7 @@ use Throwable;
 class LeadImportManager
 {
     public function __construct(
-        private SpreadsheetReader $reader,
+        private ImportFiles $files,
         private SpreadsheetLeadAdapter $adapter,
         private LeadIntake $intake,
         private AuditLogger $audit,
@@ -53,8 +53,7 @@ class LeadImportManager
                 throw ValidationException::withMessages(['file' => 'Upload a CSV or Excel (.xlsx) file.']);
             }
 
-            $absolutePath = $disk->path($path);
-            $hash = hash_file('sha256', $absolutePath);
+            [$hash, $headers] = $this->files->inspect($path, $format);
 
             $previous = LeadImport::query()
                 ->where('lead_source_id', $source->getKey())
@@ -64,12 +63,6 @@ class LeadImportManager
 
             if ($previous !== null) {
                 throw ValidationException::withMessages(['file' => "This file was already uploaded to {$source->name} on {$previous->created_at->format('d M Y')} (import #{$previous->getKey()})."]);
-            }
-
-            try {
-                $headers = $this->reader->headers($absolutePath, $format);
-            } catch (Throwable $exception) {
-                throw ValidationException::withMessages(['file' => 'The file could not be read: '.Str::limit($exception->getMessage(), 200)]);
             }
         } catch (ValidationException $exception) {
             $disk->delete($path);
@@ -159,9 +152,8 @@ class LeadImportManager
         }
 
         $import->loadMissing('source');
-        $path = $this->absolutePath($import);
 
-        if ($path === null) {
+        if (! $this->files->exists($import->file_path)) {
             $this->fail($import, 'The uploaded file is no longer available. Upload it again.');
 
             return;
@@ -170,7 +162,7 @@ class LeadImportManager
         $import->forceFill(['status' => ImportStatus::Processing, 'started_at' => $import->started_at ?? now()])->save();
 
         try {
-            $total = iterator_count($this->reader->rows($path, $import->format, $import->headers));
+            $total = iterator_count($this->files->rows($import->file_path, $import->format, $import->headers));
             $limit = (int) config('fynnhub.imports.max_rows');
 
             if ($total > $limit) {
@@ -183,7 +175,7 @@ class LeadImportManager
 
             $done = array_flip($import->rows()->pluck('row_number')->all());
 
-            foreach ($this->reader->rows($path, $import->format, $import->headers) as $number => $row) {
+            foreach ($this->files->rows($import->file_path, $import->format, $import->headers) as $number => $row) {
                 if (! isset($done[$number])) {
                     $this->processRow($import, $number, $row);
                 }
@@ -308,16 +300,10 @@ class LeadImportManager
         ];
     }
 
-    private function absolutePath(LeadImport $import): ?string
-    {
-        $disk = Storage::disk((string) config('fynnhub.imports.disk'));
-
-        return $import->file_path !== null && $disk->exists($import->file_path) ? $disk->path($import->file_path) : null;
-    }
-
     /**
      * The upload holds customer data in plain text: it is deleted as soon
-     * as it is no longer needed.
+     * as it is no longer needed. When the storage refuses, its path is kept and
+     * fynnhub:prune tries again.
      */
     private function deleteFile(LeadImport $import): void
     {
@@ -325,8 +311,9 @@ class LeadImportManager
             return;
         }
 
-        Storage::disk((string) config('fynnhub.imports.disk'))->delete($import->file_path);
-        $import->forceFill(['file_path' => null])->save();
+        if ($this->files->delete($import->file_path)) {
+            $import->forceFill(['file_path' => null])->save();
+        }
     }
 
     /**
@@ -342,6 +329,11 @@ class LeadImportManager
         }
 
         $this->deleteFile($import);
+
+        if ($import->file_path !== null) {
+            throw ValidationException::withMessages(['import' => 'The uploaded file could not be deleted from storage. Try again later.']);
+        }
+
         $import->delete();
 
         $this->audit->log('lead_import.deleted', "Import of \"{$import->file_name}\" deleted (its leads are kept)", properties: ['import_id' => $import->getKey(), 'organization_id' => TenantContext::id()]);

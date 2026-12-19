@@ -42,7 +42,7 @@ class OutcomeImportManager
     public const int MaxErrors = 100;
 
     public function __construct(
-        private SpreadsheetReader $reader,
+        private ImportFiles $files,
         private SalesOutcomeRecorder $recorder,
         private BlindIndex $index,
         private AuditLogger $audit,
@@ -66,17 +66,11 @@ class OutcomeImportManager
                 throw ValidationException::withMessages(['file' => 'Upload a CSV or Excel (.xlsx) file.']);
             }
 
-            $hash = (string) hash_file('sha256', $disk->path($path));
+            [$hash, $headers] = $this->files->inspect($path, $format);
             $previous = OutcomeImport::query()->where('file_hash', $hash)->where('status', '!=', ImportStatus::Failed)->first();
 
             if ($previous !== null) {
                 throw ValidationException::withMessages(['file' => "This file was already uploaded on {$previous->created_at->format('d M Y')} (outcome import #{$previous->getKey()})."]);
-            }
-
-            try {
-                $headers = $this->reader->headers($disk->path($path), $format);
-            } catch (Throwable $exception) {
-                throw ValidationException::withMessages(['file' => 'The file could not be read: '.Str::limit($exception->getMessage(), 200)]);
             }
         } catch (ValidationException $exception) {
             $disk->delete($path);
@@ -159,9 +153,7 @@ class OutcomeImportManager
             return;
         }
 
-        $disk = Storage::disk((string) config('fynnhub.imports.disk'));
-
-        if ($import->file_path === null || ! $disk->exists($import->file_path)) {
+        if (! $this->files->exists($import->file_path)) {
             $this->fail($import, 'The uploaded file is no longer available. Upload it again.');
 
             return;
@@ -175,7 +167,7 @@ class OutcomeImportManager
         try {
             TenantContext::restrictToWorkspaces($membership->visibleWorkspaceIds());
 
-            foreach ($this->reader->rows($disk->path($import->file_path), $import->format, (array) $import->headers) as $number => $row) {
+            foreach ($this->files->rows($import->file_path, $import->format, (array) $import->headers) as $number => $row) {
                 if (++$counts['total_rows'] > (int) config('fynnhub.imports.max_rows')) {
                     $this->fail($import, 'The file has more than '.config('fynnhub.imports.max_rows').' rows. Split it into smaller files.');
 
@@ -235,6 +227,11 @@ class OutcomeImportManager
         }
 
         $this->deleteFile($import);
+
+        if ($import->file_path !== null) {
+            throw ValidationException::withMessages(['import' => 'The uploaded file could not be deleted from storage. Try again later.']);
+        }
+
         $import->delete();
         $this->audit->log('outcome_import.deleted', "Sales outcome import \"{$import->file_name}\" deleted (progress it recorded stays)", properties: ['import_id' => $import->getKey()], user: $user);
     }
@@ -414,7 +411,8 @@ class OutcomeImportManager
 
     /**
      * The upload holds customer data: it is deleted once it is no longer
-     * needed.
+     * needed. When the storage refuses, its path is kept and
+     * fynnhub:prune tries again.
      */
     private function deleteFile(OutcomeImport $import): void
     {
@@ -422,8 +420,9 @@ class OutcomeImportManager
             return;
         }
 
-        Storage::disk((string) config('fynnhub.imports.disk'))->delete($import->file_path);
-        $import->forceFill(['file_path' => null])->save();
+        if ($this->files->delete($import->file_path)) {
+            $import->forceFill(['file_path' => null])->save();
+        }
     }
 
     private static function key(string $value): string

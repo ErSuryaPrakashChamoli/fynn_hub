@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\Analysis\AnalysisFigures;
 use App\Services\Analysis\AnalysisSources;
 use App\Services\Google\SearchConsoleImport;
+use App\Services\Imports\ImportFiles;
 use App\Services\Seo\RankChecks;
 use App\Services\Seo\SearchConsoleReport;
 use App\Services\Seo\SeoProjects;
@@ -42,7 +43,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @property SeoProject $record
@@ -334,18 +334,17 @@ class ViewSeoProject extends ViewRecord
                     ->required(),
             ])
             ->action(function (array $data): void {
-                $disk = Storage::disk((string) config('fynnhub.imports.disk'));
 
                 try {
-                    $result = DomainRules::attempt(fn (): array => app(SeoRankingImporter::class)->import(
+                    $result = DomainRules::attempt(fn (): array => app(ImportFiles::class)->use((string) $data['file'], fn (string $file): array => app(SeoRankingImporter::class)->import(
                         $this->record,
-                        $disk->path((string) $data['file']),
+                        $file,
                         (string) ($data['file_name'] ?? $data['file']),
                         $this->user(),
                         filled($data['competitor_id'] ?? null) ? $this->record->competitors()->findOrFail((int) $data['competitor_id']) : null,
-                    ));
+                    )));
                 } finally {
-                    $disk->delete((string) $data['file']);
+                    app(ImportFiles::class)->delete((string) $data['file']);
                 }
 
                 $notification = Notification::make()

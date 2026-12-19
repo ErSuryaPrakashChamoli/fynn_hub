@@ -17,6 +17,7 @@ use App\Models\ReputationSource;
 use App\Models\User;
 use App\Services\Google\GoogleBusinessProfile;
 use App\Services\Google\GoogleBusinessReviews;
+use App\Services\Imports\ImportFiles;
 use App\Services\Meta\MetaComments;
 use App\Services\Platform\Entitlements;
 use App\Services\Reputation\ReputationImporter;
@@ -42,7 +43,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use UnitEnum;
 
 /**
@@ -199,12 +199,11 @@ class ReputationSourceResource extends Resource
             ->action(function (ReputationSource $record, array $data): void {
                 $user = Filament::auth()->user();
                 assert($user instanceof User);
-                $disk = Storage::disk((string) config('fynnhub.imports.disk'));
 
                 try {
-                    $result = DomainRules::attempt(fn (): array => app(ReputationImporter::class)->import($record, $disk->path((string) $data['file']), (string) ($data['file_name'] ?? $data['file']), $user));
+                    $result = DomainRules::attempt(fn (): array => app(ImportFiles::class)->use((string) $data['file'], fn (string $file): array => app(ReputationImporter::class)->import($record, $file, (string) ($data['file_name'] ?? $data['file']), $user)));
                 } finally {
-                    $disk->delete((string) $data['file']);
+                    app(ImportFiles::class)->delete((string) $data['file']);
                 }
 
                 $notification = Notification::make()

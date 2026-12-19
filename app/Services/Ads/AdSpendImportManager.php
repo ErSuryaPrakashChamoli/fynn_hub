@@ -10,6 +10,7 @@ use App\Models\AdSpendImport;
 use App\Models\AdSpendSnapshot;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Imports\ImportFiles;
 use App\Services\Imports\SpreadsheetReader;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -32,7 +33,7 @@ class AdSpendImportManager
      */
     public const int MaxErrors = 100;
 
-    public function __construct(private SpreadsheetReader $reader, private AuditLogger $audit, private AdSpendWriter $writer) {}
+    public function __construct(private ImportFiles $files, private AuditLogger $audit, private AdSpendWriter $writer) {}
 
     /**
      * Register a stored upload: readable, not imported into this account
@@ -52,7 +53,7 @@ class AdSpendImportManager
                 throw ValidationException::withMessages(['file' => 'Upload a CSV or Excel (.xlsx) file.']);
             }
 
-            $hash = (string) hash_file('sha256', $disk->path($path));
+            [$hash, $headers] = $this->files->inspect($path, $format);
             $previous = AdSpendImport::query()
                 ->where('ad_account_id', $account->getKey())
                 ->where('file_hash', $hash)
@@ -61,12 +62,6 @@ class AdSpendImportManager
 
             if ($previous !== null) {
                 throw ValidationException::withMessages(['file' => "This file was already imported into {$account->name} on {$previous->created_at->format('d M Y')}."]);
-            }
-
-            try {
-                $headers = $this->reader->headers($disk->path($path), $format);
-            } catch (Throwable $exception) {
-                throw ValidationException::withMessages(['file' => 'The file could not be read: '.Str::limit($exception->getMessage(), 200)]);
             }
         } catch (ValidationException $exception) {
             $disk->delete($path);
@@ -138,9 +133,7 @@ class AdSpendImportManager
             return;
         }
 
-        $disk = Storage::disk((string) config('fynnhub.imports.disk'));
-
-        if (! $disk->exists($import->file_path)) {
+        if (! $this->files->exists($import->file_path)) {
             $this->fail($import, 'The uploaded file is no longer available. Upload it again.');
 
             return;
@@ -155,7 +148,7 @@ class AdSpendImportManager
         $rowCount = 0;
 
         try {
-            foreach ($this->reader->rows($disk->path($import->file_path), $import->format, $import->headers) as $number => $row) {
+            foreach ($this->files->rows($import->file_path, $import->format, $import->headers) as $number => $row) {
                 $rowCount++;
 
                 if ($rowCount > (int) config('fynnhub.imports.max_rows')) {
@@ -204,12 +197,14 @@ class AdSpendImportManager
             'campaign_days' => $campaignDays,
             'failed_rows' => $failed,
         ]);
+        $this->files->delete($import->file_path);
     }
 
     public function fail(AdSpendImport $import, string $error): void
     {
         $import->forceFill(['status' => ImportStatus::Failed, 'error' => Str::limit($error, 990), 'completed_at' => now()])->save();
         $this->audit->log('ad_spend_import.failed', "Import of \"{$import->file_name}\" failed", $import, ['error' => $import->error]);
+        $this->files->delete($import->file_path);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\EmailSuppressions\Pages;
 use App\Filament\Resources\EmailSuppressions\EmailSuppressionResource;
 use App\Filament\Resources\LeadImports\LeadImportResource;
 use App\Filament\Support\DomainRules;
+use App\Services\Imports\ImportFiles;
 use App\Services\Marketing\EmailSuppressions;
 use App\Support\Tenancy\TenantContext;
 use Filament\Actions\Action;
@@ -14,7 +15,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\Storage;
 
 class ListEmailSuppressions extends ListRecords
 {
@@ -67,16 +67,15 @@ class ListEmailSuppressions extends ListRecords
                     ->required(),
             ])
             ->action(function (array $data): void {
-                $disk = Storage::disk((string) config('fynnhub.imports.disk'));
 
                 try {
-                    $result = DomainRules::attempt(fn (): array => app(EmailSuppressions::class)->import(
-                        $disk->path((string) $data['file']),
+                    $result = DomainRules::attempt(fn (): array => app(ImportFiles::class)->use((string) $data['file'], fn (string $file): array => app(EmailSuppressions::class)->import(
+                        $file,
                         (string) ($data['file_name'] ?? $data['file']),
                         EmailSuppressionResource::user(),
-                    ));
+                    )));
                 } finally {
-                    $disk->delete((string) $data['file']);
+                    app(ImportFiles::class)->delete((string) $data['file']);
                 }
 
                 $notification = Notification::make()
