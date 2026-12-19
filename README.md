@@ -44,6 +44,25 @@ The local LMS and website are simulated. To post traffic as they would, use
 `php artisan fynnhub:simulate-website-lead` and
 `php artisan fynnhub:simulate-lms-events`.
 
+### Demo organization
+
+To see every module set up and in use, add a sample agency with three clients
+and two months of work:
+
+```bash
+php artisan db:seed --class=DemoSeeder
+```
+
+It takes about half a minute, then lists the people you can sign in as and
+what to look at in each menu. Start with `owner@demo.fynnhub.test`; the
+password is `password` on a local copy, or `FLI_DEMO_PASSWORD`. Platform
+administrators also find it in their organization menu.
+
+The demo is an organization of its own, so the real one is left alone. It
+never runs in production, contacts nobody, and running it again changes
+nothing. Each module has its own seeder in `database/seeders/Demo`, in the
+order a new agency is set up.
+
 ## Tests
 
 ```bash

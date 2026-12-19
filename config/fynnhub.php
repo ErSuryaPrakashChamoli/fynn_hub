@@ -33,6 +33,21 @@ return [
         'slug' => env('FLI_DEFAULT_ORGANIZATION_SLUG', 'fynnedge'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Demo organization
+    |--------------------------------------------------------------------------
+    |
+    | Password of the people `db:seed --class=DemoSeeder` makes. Left empty it
+    | is "password" on a local copy and a random one, printed once, elsewhere.
+    | The demo is never made in production.
+    |
+    */
+
+    'demo' => [
+        'password' => env('FLI_DEMO_PASSWORD'),
+    ],
+
     // The currency of an organization that has not chosen one in its settings.
     'default_currency' => 'INR',
 
