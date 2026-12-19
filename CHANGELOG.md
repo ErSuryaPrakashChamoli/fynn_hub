@@ -4,7 +4,19 @@ Notable changes to FLI (FynnHub). Dates are when the change was committed.
 Tracker rows (P…) refer to `docs/audit/ROADMAP_TRACEABILITY_MATRIX.md`;
 tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
-## Unreleased — commercial release (`fli/commercial-release`)
+## Unreleased — release candidate for the controlled launch (`main`)
+
+Everything below is in one release line since 2026-12-19, when the launch
+and commercial branches were merged (AD-48). The development phase is
+closed; what is left before the launch is in
+`docs/audit/FINAL_GO_LIVE_CHECKLIST.md`.
+
+### 2026-12-19 — Close of the development phase
+
+- Google Ads conversions show whether Google accepted them (P8-02). Google takes a conversion at once and processes it later, for up to 24 hours; until now one it then refused still counted as sent. FLI asks for the result (`fynnhub:conversion-results`, every five minutes) and keeps it as accepted, refused with the reason, awaited or not known. Marketing → Conversion destinations counts them, Integrations → Deliveries shows and filters them, and refused ones can be sent again without counting twice. The organization is alerted when the cause lies in the client's Google Ads account, or when the latest five are all refused. Tested against Google's documented answers; not yet run with a real Google Ads account (O-07). One migration.
+- Fixed: a longer request ID from Google than expected could have stopped a conversion from being saved after it was sent (DEF-38).
+- Fixed: an invoice with a credit note for part of it stayed open, and became overdue, after the rest was paid (DEF-37).
+- Demo agency: `php artisan db:seed --class=DemoSeeder` makes a sample agency with three clients and two months of work in every module, to see how FLI is set up and used. It never runs in production and contacts nobody.
 
 ### 2026-12-19 — Milestone M6, AI and final quality assurance
 

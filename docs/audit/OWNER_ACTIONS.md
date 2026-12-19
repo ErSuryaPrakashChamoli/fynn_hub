@@ -5,14 +5,28 @@ this list is done by development alone, and nothing here is assumed done
 until the owner confirms it. Development continues around each item: the
 code is built up to its adapter and contract tests, and live use waits.
 
-Last updated 2026-12-19 (M6-02: O-03 says what AI analysis sends; M5-02: O-04 rewritten now that payment is built; M5-03: O-22 added for opening self-service signup; M3-18 part 3: O-21 added for Microsoft Advertising spend, O-19 narrowed; part 2 added O-20 for LinkedIn spend; part 1 rewrote O-07 for Google Ads spend). Earlier references (H1, P1, F1, M1, G1, C1, A1,
+Last updated 2026-12-19 (end of the development phase: O-17 now asks for a push of `main`, and the order of everything needed for the controlled launch is in section 0; M6-02: O-03 says what AI analysis sends; M5-02: O-04 rewritten now that payment is built; M5-03: O-22 added for opening self-service signup; M3-18 part 3: O-21 added for Microsoft Advertising spend, O-19 narrowed; part 2 added O-20 for LinkedIn spend; part 1 rewrote O-07 for Google Ads spend). Earlier references (H1, P1, F1, M1, G1, C1, A1,
 W1–W6, L1–L8, R1) are kept in brackets so older documents still match.
+
+## 0. For the controlled launch, in this order
+
+Only these are needed for the first launch. Everything else on this page
+switches on a further part of FLI later, without a new release.
+
+| Order | ID | What | Can run alongside |
+|---|---|---|---|
+| 1 | O-17 | Push `main`; look at the CI run; approve the commit | — |
+| 2 | O-01 | Hosting, domain, HTTPS, storage, email account | O-02 |
+| 3 | O-02 | Counsel confirms the privacy notice and data-processing terms in writing. Until then no real customer data goes in, so the server can be set up and tested with made-up data | O-01 |
+| 4 | O-15 | The accountant approves the invoice layout and GST treatment, only if FLI is to issue invoices from the first day | O-01, O-02 |
+| 5 | — | Name the people: who runs the server, who is on call, two platform administrators, the first clients | O-01 |
+| 6 | — | Approve the launch after the checks of `FINAL_GO_LIVE_CHECKLIST.md`, section 6 | — |
 
 ## 1. Decisions and approvals
 
 | ID | What is needed | Why | Unblocks | When |
 |---|---|---|---|---|
-| O-17 | Push `fli/saas-foundation`, review and approve its pull request into `main` | Release discipline: no merge or deployment without the owner | Controlled launch | Now |
+| O-17 | Push `main` to GitHub (`git push origin main`, from VS Code) and, once its CI run is green, approve that commit for the launch | Everything is merged into `main` on this machine; GitHub still has the version of 14 December. CI has not run on any of it. This machine has no GitHub credentials | Controlled launch | Now |
 | O-04 | Online payment: confirm Razorpay (built, M5-02) or choose another provider instead. Open the account and enter the test-mode key ID, key secret and webhook secret on the server first; decide what each plan costs a month and a year before tax; complete FynnEdge's billing settings in FLI (legal name, address, GSTIN, invoice prefix). Ask the chartered accountant (O-15) how to tax customers outside India: FLI charges them the default GST rate, as IGST | A payment provider is a commercial commitment with a fee per payment and its own checks of the business. FLI is written to Razorpay's documentation and has not run against an account; another provider needs its own adapter | Owners paying online. Until then platform administrators record payments by hand | Before customers pay online |
 | O-22 | Decide whether new businesses may sign themselves up and, if so, publish the terms of service and the privacy notice (with O-02's counsel) and give their addresses: `FLI_TERMS_URL`, `FLI_PRIVACY_URL`, then `FLI_SIGNUP_ENABLED=true` | Signing up accepts these terms; FLI stays closed to signups without them. Until then platform administrators create organizations | Self-service signup (M5-03, built) | When self-service is wanted; after O-05 |
 | O-05 | Choose the email sending provider for production (for example Amazon SES, Postmark or Mailgun) | Bounce and complaint webhooks differ per provider; SMTP alone sends no bounce reports. The suppression list is built and takes the provider's exports meanwhile (M3-13) | Automatic bounce intake (provider webhook), production email | Before production email |
@@ -63,3 +77,5 @@ Details of each item are in `docs/EXTERNAL_SYSTEM_CHANGE_REQUIREMENTS.md`.
 | Date | Item | Change |
 |---|---|---|
 | 2026-12-17 | All | List created from the final reconciliation and the commercial directive; nothing confirmed yet |
+| 2026-12-19 | O-17 | The owner had both development branches merged into `main` on this machine. Not pushed yet |
+| 2026-12-19 | All | Development phase closed; section 0 added. No other item confirmed yet |

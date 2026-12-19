@@ -9,10 +9,9 @@ the tracker rows it closes in `ROADMAP_TRACEABILITY_MATRIX.md`.
 
 | Branch | Holds | Rule |
 |---|---|---|
-| `fli/saas-foundation` | The controlled-launch release (pull request into `main`) | Only release fixes, such as security patches, go here |
-| `fli/commercial-release` | Everything in this plan | Branched from `fli/saas-foundation`; takes its fixes by merge; proposed to `main` only after the controlled launch is merged |
-
-Nothing is merged into `main` or deployed without the owner's approval.
+| `main` | Everything: the one release line since the owner had both branches merged on 2026-12-19 (AD-48) | Released from here. Nothing joins it and nothing is deployed without the owner's approval |
+| `fli/…` | One change at a time, such as a fix found during deployment | Branched from `main`; joins it after a green CI run and the owner's approval |
+| `fli/saas-foundation`, `fli/commercial-release` | History of the two development lines | Merged; no new work goes here |
 
 ## 2. Milestones
 
@@ -85,7 +84,7 @@ the adapter, its contract tests, the settings and the documentation.
 | M3-06 | Google Business Profile reviews and posts | P7-03 | Google API access (O-13) | Contract tests; file import keeps working | Done 2026-12-17 (`4e7b44b`): reviews, replies and posts, contract-tested; live check needs O-13 |
 | M3-07 | Conversion rate per landing page and source | P8-04 | — | Matches funnel counts | Done 2026-12-17 (`1fe6897`) |
 | M3-08 | Snippet installation check: fetch the site and confirm the FLI snippet and its key | P8-05 | — | SSRF-guarded; result and date recorded | Done 2026-12-17 (`dc235d5`) |
-| M3-09 | Conversion forwarding through the outbox: GA4 Measurement Protocol, Meta Conversions API, Google Ads conversion upload; consent-aware | P8-02 | O-06, O-07, O-08 | Only consented events leave FLI; duplicates are not re-sent | Done 2026-12-17 (`6010ab9` GA4 and Meta, `4678b0d` Google Ads through the Data Manager API), contract-tested; live checks need O-06, O-07, O-08 |
+| M3-09 | Conversion forwarding through the outbox: GA4 Measurement Protocol, Meta Conversions API, Google Ads conversion upload; consent-aware | P8-02 | O-06, O-07, O-08 | Only consented events leave FLI; duplicates are not re-sent | Done 2026-12-17 (`6010ab9` GA4 and Meta, `4678b0d` Google Ads through the Data Manager API), contract-tested; live checks need O-06, O-07, O-08. Completed 2026-12-19: FLI reads back whether Google Ads accepted each conversion |
 | M3-10 | GA4 and Search Console reporting import | P8-02 | O-08 | Contract tests | Done 2026-12-17 (`42eb072`), contract-tested; live check needs O-08 |
 | M3-11 | WhatsApp Business (Cloud API) sending with templates and a signed webhook for delivery status and replies | P9-01 | O-09 | Webhook signature verified; duplicates ignored | Done 2026-12-17 (`bd6830c`), contract-tested; live check needs O-06, O-09 |
 | M3-12 | SMS with Indian DLT data (entity, sender header, template IDs) through a provider adapter | P9-01 | O-10 | Messages without a registered template are refused | Built as far as the code allows (`2187eeb`): DLT data, template matching and refusal, the gateway contract; the provider's adapter waits for the provider choice (O-10) |
@@ -130,7 +129,37 @@ the adapter, its contract tests, the settings and the documentation.
 | M6-05 | Deployment, backup, restore, monitoring and operations documents; release evidence | P19-02, P19-03 | H1 for the production run | Documents done 2026-12-19: backup and restore commands as rehearsed, `docs/OPERATIONS.md`, and `/health` for an outside uptime check, without which nobody would learn that the scheduler had stopped (DEF-35). Open: the evidence from a production server (O-01) |
 | M6-06 | Container image, if the hosting choice calls for it | P19-05 | H1 | Deferred until then |
 
-## 5. Order and dependencies
+## 5. Close of the development phase (2026-12-19)
+
+Every task above that development can do alone is done. The last gap on
+FLI's side, reading whether Google Ads accepted a conversion (P8-02), was
+closed on 2026-12-19. FLI moves to deployment and controlled-launch
+preparation, which follows `FINAL_GO_LIVE_CHECKLIST.md`.
+
+Closing the phase does not mean these are finished. Each waits for
+something outside FLI and is then a task of its own:
+
+| What is left to build | Waits for | Needed for the controlled launch |
+|---|---|---|
+| The SMS provider's adapter (M3-12) | The choice of provider (O-10) | No |
+| Bounces and complaints straight from the mail provider (M3-13) | The choice of provider (O-05) | No: its exports can be imported |
+| Automatic fetching of mentions, search volume and backlinks (M3-15, P7-01) | The choice of provider (O-11) | No: exports can be imported |
+| E-invoicing (P16-06) | The accountant (O-15) | No |
+| Container image (M6-06) | The hosting choice (O-01) | Only if the host needs one |
+| An adapter for a CRM other than Fynn-ON | A customer who has one | No |
+
+| What is left to verify live | Waits for |
+|---|---|
+| The production server, its bucket, email and backups (M6-05) | O-01 |
+| Every use of AI (M6-01) | O-03 |
+| Meta, Google, LinkedIn, Microsoft, WhatsApp, payments, rank checks | O-04, O-06 to O-09, O-11 to O-13, O-20, O-21 |
+| The LMS and the website | L1–L8, W1–W3, W5–W7 |
+
+Development opens again for: a defect found while deploying or verifying,
+a security update, a difference between a provider's documentation and its
+real answers, or a provider chosen above.
+
+## 6. Order and dependencies
 
 ```
 M1 ─► M2 ─► M3 ─► M4 ─► M5 ─► M6

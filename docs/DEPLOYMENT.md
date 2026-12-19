@@ -220,6 +220,9 @@ run `optimize` (step 5) or the listener will not run.
    Google expires the connection after 7 days. Connected accounts are
    checked daily at 08:20 IST (`php artisan fynnhub:google-check` runs it
    by hand); an account Google stops accepting raises a critical alert.
+   Google says only later whether it accepted a conversion:
+   `fynnhub:conversion-results` asks every five minutes about those whose
+   result is due, for up to 24 hours after sending.
    Websites and SEO projects connected to a GA4 or Search Console property
    (on their own pages) have their last 5 days imported again daily at
    09:15 IST (`php artisan fynnhub:google-imports --days=5` runs it by
