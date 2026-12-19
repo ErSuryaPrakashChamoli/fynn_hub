@@ -48,6 +48,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |
 | `FLI_TRIAL_DAYS`, `FLI_PAST_DUE_DAYS`, `FLI_GRACE_DAYS` | How long a trial lasts (30), and how long an unpaid subscription stays past due (7, everything works) and in grace (7, no new members or workspaces) before the organisation is suspended. Organisations that existed before this release keep their plan without an end until a platform administrator sets one under Administration → All organizations |
 | `FLI_SIGNUP_ENABLED`, `FLI_TERMS_URL`, `FLI_PRIVACY_URL` | `false` until the owner opens self-service signup (O-22); it also stays closed without both addresses. `FLI_SIGNUPS_PER_DAY` (50) and `FLI_SIGNUP_EXPIRY_HOURS` (24) limit it. Needs working production email |
+| `FLI_PAYMENT_PROVIDER`, `FLI_RAZORPAY_KEY_ID`, `FLI_RAZORPAY_KEY_SECRET`, `FLI_RAZORPAY_WEBHOOK_SECRET` | Empty until the owner chooses a payment provider (O-04); platform administrators then record payments by hand. For Razorpay: `razorpay`, an API key pair and the webhook's secret (section 7, step 11). `FLI_PAYMENT_SELLER` names the organisation that invoices the payments when it is not the platform's own, and `FLI_PAYMENT_PAGE_MINUTES` (1440) how long a payment page stays open |
 | `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` | From the Meta app (section 7) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | From FLI's Google OAuth client (section 7, step 7). Without them, Google accounts cannot be connected, Google Ads conversions are not sent, Google Analytics and Search Console figures are not imported and Google Business Profile reviews are not read |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | From FLI's LinkedIn app with the Advertising API product (section 7, step 8). Without them, LinkedIn members cannot be connected and LinkedIn spend comes from imports only |
@@ -142,7 +143,7 @@ Note: the event cache (`bootstrap/cache/events.php`, written by
 `optimize`) lists the event listeners. A release that adds a listener must
 run `optimize` (step 5) or the listener will not run.
 
-## 7. Meta, WhatsApp, conversions, Google accounts, LinkedIn, Microsoft Advertising and rank checks
+## 7. Meta, WhatsApp, conversions, Google accounts, LinkedIn, Microsoft Advertising, rank checks and payments
 
 1. In the Meta app, add the Webhooks product for **Page** with the callback
    URL `https://<host>/api/webhooks/meta` and the verify token from
@@ -286,6 +287,25 @@ run `optimize` (step 5) or the listener will not run.
    fynnhub:seo-rankings` runs it by hand). Set a spending limit in the
    DataForSEO account as well; FLI stops and raises an alert when the
    account refuses for lack of funds or the limit.
+11. Online payment of subscriptions (Razorpay, owner item O-04): start with
+   a test-mode key pair (`rzp_test_...`), which takes no real money.
+   In the Razorpay dashboard, create an API key and a webhook with the URL
+   `https://<host>/api/webhooks/payments`, a secret of your own and the
+   events `payment_link.paid`, `payment_link.cancelled`,
+   `payment_link.expired` and `refund.processed`; test and live mode each
+   have their own key and webhook. Set them as in section 2 and run
+   `php artisan config:cache`. In the panel, complete the selling
+   organisation's billing settings (legal name, address, GST, invoice
+   prefix) and set the prices, before tax, under **Administration → Plan
+   prices**. Owners see **Pay online** once all of this is there.
+   Then pay once in test mode and check that the plan, the invoice and the
+   entry under **Administration → Subscription payments** are right.
+   Refunds are made in Razorpay; FLI records them.
+   Before going live, replace the keys and the webhook secret with those of
+   live mode, once no test page is open any more: pages run out after
+   `FLI_PAYMENT_PAGE_MINUTES`, or cancel them in Razorpay and run
+   `php artisan fynnhub:subscription-payments`. With live keys FLI cannot
+   ask about a test page, and that command would keep failing.
 
 ## 8. Workers and scheduler
 
@@ -364,6 +384,12 @@ With more than one server, run the scheduler on all of them: every task is
   hour at :05. It fails, with the error in the log, when one organisation's
   subscription could not be read; the others still move on. A request for a
   larger plan and an ended subscription are platform alerts.
+- `fynnhub:subscription-payments` asks the payment provider about every open
+  payment page every ten minutes, and tries again to invoice a paid one that
+  could not be invoiced. It fails, with the error in the log, when the
+  provider did not answer or an invoice still cannot be made. A payment that
+  could not be applied is a critical platform alert: settle it under
+  **Administration → Subscription payments**.
 - `fynnhub:retention` erases personal data past the period of each
   organisation that switched this on, every night at 03:00 IST. Run it with
   `--dry-run` to see what is due without changing anything. It fails, with

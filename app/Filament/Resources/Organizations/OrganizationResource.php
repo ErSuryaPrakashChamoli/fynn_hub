@@ -69,6 +69,7 @@ class OrganizationResource extends Resource
                     ->state(fn (Organization $record): ?string => self::until($record))
                     ->description(fn (Organization $record): ?string => match (true) {
                         $record->subscription?->cancel_at_period_end === true => 'Then it ends',
+                        $record->subscription?->next_plan_at !== null => "{$record->subscription->next_plan->getLabel()} from ".$record->subscription->next_plan_at->setTimezone($record->timezone)->format('d M Y'),
                         $record->subscription?->next_plan !== null => "Then {$record->subscription->next_plan->getLabel()}",
                         default => $record->subscription?->billing_interval?->getLabel(),
                     })

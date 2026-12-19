@@ -80,7 +80,10 @@ class SubscriptionManager
                 ...self::nothingPlanned(),
             ]);
 
-            TenantContext::run(null, fn () => $this->alerts->resolve(self::planRequestKey($organization), "On the {$plan->getLabel()} plan."));
+            TenantContext::run(null, function () use ($organization, $plan): void {
+                $this->alerts->resolve(self::planRequestKey($organization), "On the {$plan->getLabel()} plan.");
+                $this->alerts->resolve('subscription.plan_refused.'.$organization->getKey(), "On the {$plan->getLabel()} plan.");
+            });
 
             return ['subscription.activated', "Subscription active on the {$plan->getLabel()} plan", ['from_plan' => $from->value, 'to_plan' => $plan->value]];
         });
@@ -88,12 +91,13 @@ class SubscriptionManager
 
     /**
      * The next period was paid for. It follows the last one without a gap,
-     * also when the payment came late, and takes the planned smaller plan.
+     * also when the payment came late, and takes the planned smaller plan,
+     * or the plan and the interval that were paid for.
      */
-    public function renew(Organization $organization, ?User $by = null): Subscription
+    public function renew(Organization $organization, ?User $by = null, ?Plan $plan = null, ?BillingInterval $interval = null): Subscription
     {
-        return $this->change($organization, $by, function (Organization $organization, Subscription $subscription): array {
-            if (! in_array($subscription->status, [SubscriptionStatus::Active, SubscriptionStatus::PastDue, SubscriptionStatus::Grace], true) || $subscription->billing_interval === null || $subscription->current_period_end === null) {
+        return $this->change($organization, $by, function (Organization $organization, Subscription $subscription) use ($plan, $interval): array {
+            if (! $this->isRenewable($subscription)) {
                 $this->refuse('There is no paid period to renew. Choose a plan instead.');
             }
 
@@ -102,29 +106,46 @@ class SubscriptionManager
             }
 
             $from = $organization->plan;
-            $next = $subscription->next_plan;
-            $problems = $next === null ? [] : $this->entitlements->problemsWith($organization, $next);
+            $start = $subscription->current_period_end;
+            $next = $plan ?? $subscription->next_plan;
+            $next = $next === $from ? null : $next;
+            $nextAt = $next === null ? null : ($next === $subscription->next_plan ? $subscription->next_plan_at : null) ?? $start;
+            $isPlanLater = $nextAt?->isFuture() === true;
+            $problems = $next === null || $isPlanLater ? [] : $this->entitlements->problemsWith($organization, $next);
 
-            if ($next !== null && $problems === []) {
+            if ($next !== null && ! $isPlanLater && $problems === []) {
                 $organization->forceFill(['plan' => $next])->save();
             }
 
-            $start = $subscription->current_period_end;
+            $interval ??= $subscription->billing_interval;
 
             $subscription->fill([
                 'status' => SubscriptionStatus::Active,
                 'status_since' => $subscription->status === SubscriptionStatus::Active ? $subscription->status_since : now(),
+                'billing_interval' => $interval,
                 'current_period_start' => $start,
-                'current_period_end' => $subscription->billing_interval->after($start),
+                'current_period_end' => $interval->after($start),
                 ...self::nothingPlanned(),
+                // The larger plan is paid for until the new period begins.
+                ...$isPlanLater ? ['next_plan' => $next, 'next_plan_at' => $nextAt] : [],
             ]);
 
             if ($problems !== []) {
-                $this->tellOwners($organization, "Still on the {$from->getLabel()} plan", "The change to the {$next->getLabel()} plan was not made at the renewal. ".implode(' ', $problems));
+                $this->keepLargerPlan($organization, $next, $problems);
             }
 
             return ['subscription.renewed', 'Subscription renewed until '.$subscription->current_period_end->toDateString(), ['from_plan' => $from->value, 'to_plan' => $organization->plan->value, 'plan_change_refused' => $problems]];
         });
+    }
+
+    /**
+     * Whether a period was paid for that another one can follow.
+     */
+    public function isRenewable(Subscription $subscription): bool
+    {
+        return in_array($subscription->status, [SubscriptionStatus::Active, SubscriptionStatus::PastDue, SubscriptionStatus::Grace], true)
+            && $subscription->billing_interval !== null
+            && $subscription->current_period_end !== null;
     }
 
     /**
@@ -134,6 +155,7 @@ class SubscriptionManager
     {
         return $this->change($organization, $by, function (Organization $organization, Subscription $subscription) use ($plan): array {
             $this->refuseUnlessSelfService($subscription);
+            $this->refuseWhenPaidPlanIsComing($subscription);
 
             if ($plan === Plan::Trial || ! $plan->isSmallerThan($organization->plan)) {
                 $this->refuse('Choose a smaller plan than the current one.');
@@ -152,6 +174,8 @@ class SubscriptionManager
             if ($subscription->next_plan === null) {
                 $this->refuse('No plan change is planned.');
             }
+
+            $this->refuseWhenPaidPlanIsComing($subscription);
 
             $dropped = $subscription->next_plan;
             $subscription->fill(['next_plan' => null]);
@@ -172,7 +196,7 @@ class SubscriptionManager
                 $this->refuse('This subscription is already set to end.');
             }
 
-            $subscription->fill(['cancel_at_period_end' => true, 'cancel_reason' => $reason, 'next_plan' => null]);
+            $subscription->fill(['cancel_at_period_end' => true, 'cancel_reason' => $reason, ...$subscription->next_plan_at === null ? ['next_plan' => null] : []]);
 
             return ['subscription.cancellation_planned', 'Subscription set to end on '.$subscription->current_period_end->toDateString(), ['reason' => $reason]];
         });
@@ -283,6 +307,10 @@ class SubscriptionManager
     {
         $subscription = $this->for($organization);
 
+        if ($subscription->next_plan_at?->isPast() === true) {
+            $subscription = $this->change($organization, null, fn (Organization $organization, Subscription $subscription): ?array => $subscription->next_plan_at?->isPast() === true ? $this->startPaidPlan($organization, $subscription) : null);
+        }
+
         return $this->isDue($organization, $subscription)
             ? $this->change($organization, null, fn (Organization $organization, Subscription $subscription): ?array => $this->isDue($organization, $subscription) ? $this->step($organization, $subscription) : null)
             : $this->remind($organization, $subscription);
@@ -301,6 +329,41 @@ class SubscriptionManager
             SubscriptionStatus::Grace => $subscription->status_since->addDays((int) config('fynnhub.subscriptions.grace_days')),
             SubscriptionStatus::Cancelled => null,
         };
+    }
+
+    /**
+     * The period of a smaller plan that was paid for ahead begins.
+     *
+     * @return array{0: string, 1: string, 2: array<string, mixed>}
+     */
+    private function startPaidPlan(Organization $organization, Subscription $subscription): array
+    {
+        $from = $organization->plan;
+        $next = $subscription->next_plan;
+        $problems = $this->entitlements->problemsWith($organization, $next);
+        $subscription->fill(['next_plan' => null, 'next_plan_at' => null]);
+
+        if ($problems !== []) {
+            $this->keepLargerPlan($organization, $next, $problems);
+        } else {
+            $organization->forceFill(['plan' => $next])->save();
+        }
+
+        return ['subscription.plan_started', "On the {$organization->plan->getLabel()} plan", ['from_plan' => $from->value, 'to_plan' => $organization->plan->value, 'plan_change_refused' => $problems]];
+    }
+
+    /**
+     * The organization outgrew the smaller plan that was paid for. It loses
+     * nothing: it stays on the larger one until it and the platform agree.
+     *
+     * @param  list<string>  $problems
+     */
+    private function keepLargerPlan(Organization $organization, Plan $refused, array $problems): void
+    {
+        $current = $organization->plan->getLabel();
+        $this->tellOwners($organization, "Still on the {$current} plan", "The change to the {$refused->getLabel()} plan was not made at the renewal. ".implode(' ', $problems));
+
+        TenantContext::run(null, fn () => $this->alerts->raise('subscription.plan_refused.'.$organization->getKey(), AlertSeverity::Warning, "{$organization->name} stays on the {$current} plan", "It renewed for the {$refused->getLabel()} plan, which it has outgrown. Agree on the plan with its owners, and set it under Administration, All organizations."));
     }
 
     private function isDue(Organization $organization, Subscription $subscription): bool
@@ -323,8 +386,8 @@ class SubscriptionManager
         $until = $this->stageEnds($organization, $subscription)->setTimezone($organization->timezone)->format('d M Y');
 
         $status === SubscriptionStatus::PastDue
-            ? $this->tellOwners($organization, 'Your subscription payment is due', "The paid period has ended. Everything keeps working until {$until}; please pay before then.")
-            : $this->tellOwners($organization, $wasTrial ? 'Your trial has ended' : 'Your subscription is unpaid', "Until {$until} you can work as usual, but not add members or workspaces. After that the organization is suspended. Your data is kept.");
+            ? $this->tellOwners($organization, 'Your subscription payment is due', "The paid period has ended. Everything keeps working until {$until}; please pay before then.", asksToPay: true)
+            : $this->tellOwners($organization, $wasTrial ? 'Your trial has ended' : 'Your subscription is unpaid', "Until {$until} you can work as usual, but not add members or workspaces. After that the organization is suspended. Your data is kept.", asksToPay: true);
 
         return ['subscription.'.$status->value, 'Subscription '.($status === SubscriptionStatus::PastDue ? 'past due' : 'in its grace period').' until '.$until, []];
     }
@@ -334,13 +397,13 @@ class SubscriptionManager
      */
     private function end(Organization $organization, Subscription $subscription, ?string $reason): array
     {
-        $subscription->fill(['status' => SubscriptionStatus::Cancelled, 'status_since' => now(), 'cancelled_at' => now(), 'cancel_reason' => $reason, 'cancel_at_period_end' => false, 'next_plan' => null, 'last_reminder' => null]);
+        $subscription->fill(['status' => SubscriptionStatus::Cancelled, 'status_since' => now(), 'cancelled_at' => now(), 'cancel_reason' => $reason, 'cancel_at_period_end' => false, 'next_plan' => null, 'next_plan_at' => null, 'last_reminder' => null]);
 
         if ($organization->isActive()) {
             $organization->forceFill(['status' => OrganizationStatus::Suspended, 'suspended_at' => now(), 'suspension_reason' => SuspensionReason::Subscription])->save();
         }
 
-        $this->tellOwners($organization, 'Your subscription has ended', 'The organization is suspended. Its data is kept, and it works again as soon as a plan is paid for.');
+        $this->tellOwners($organization, 'Your subscription has ended', 'The organization is suspended. Its data is kept, and it works again as soon as a plan is paid for.', asksToPay: true);
         TenantContext::run(null, fn () => $this->alerts->raise('subscription.ended.'.$organization->getKey(), AlertSeverity::Info, "{$organization->name}'s subscription has ended", $reason));
 
         return ['subscription.cancelled', 'Subscription ended', ['reason' => $reason]];
@@ -365,9 +428,9 @@ class SubscriptionManager
         $on = $ends->setTimezone($organization->timezone)->format('d M Y');
 
         match (true) {
-            $subscription->status === SubscriptionStatus::Trialing => $this->tellOwners($organization, "Your trial ends on {$on}", 'Choose a plan to keep using FLI without a break.'),
+            $subscription->status === SubscriptionStatus::Trialing => $this->tellOwners($organization, "Your trial ends on {$on}", 'Choose a plan to keep using FLI without a break.', asksToPay: true),
             $subscription->cancel_at_period_end => $this->tellOwners($organization, "Your subscription ends on {$on}", 'You asked for it to end. Resume it before then to keep using FLI.'),
-            default => $this->tellOwners($organization, "Your subscription renews on {$on}", "The next period of the {$organization->plan->getLabel()} plan starts then."),
+            default => $this->tellOwners($organization, "Your subscription renews on {$on}", "The next period of the {$organization->plan->getLabel()} plan starts then.", asksToPay: true),
         };
 
         return $subscription;
@@ -405,11 +468,15 @@ class SubscriptionManager
         }));
     }
 
-    private function tellOwners(Organization $organization, string $headline, string $detail): void
+    /**
+     * Tell every owner in the panel and by email, with a link to pay online
+     * when that is asked of them and possible.
+     */
+    public function tellOwners(Organization $organization, string $headline, string $detail, bool $asksToPay = false): void
     {
         $owners = Membership::query()->where('organization_id', $organization->getKey())->where('role', UserRole::Owner)->where('is_active', true)->with('user')->get()->pluck('user')->filter();
 
-        DB::afterCommit(fn () => Notification::send($owners, new SubscriptionNotice($organization, $headline, $detail)));
+        DB::afterCommit(fn () => Notification::send($owners, (new SubscriptionNotice($organization, $headline, $detail))->askingToPay($asksToPay)));
     }
 
     private function refuseUnlessFits(Organization $organization, Plan $plan): void
@@ -425,6 +492,13 @@ class SubscriptionManager
     {
         if ($subscription->status !== SubscriptionStatus::Active || $subscription->current_period_end === null) {
             $this->refuse($subscription->isManaged() ? 'This subscription is managed by the platform. Ask the platform team to change it.' : 'Only an active, paid subscription can be changed this way.');
+        }
+    }
+
+    private function refuseWhenPaidPlanIsComing(Subscription $subscription): void
+    {
+        if ($subscription->next_plan_at !== null) {
+            $this->refuse("The {$subscription->next_plan->getLabel()} plan is already paid for from ".$subscription->next_plan_at->toDateString().'.');
         }
     }
 
@@ -453,6 +527,6 @@ class SubscriptionManager
      */
     private static function nothingPlanned(): array
     {
-        return ['next_plan' => null, 'cancel_at_period_end' => false, 'cancel_reason' => null, 'cancelled_at' => null, 'last_reminder' => null];
+        return ['next_plan' => null, 'next_plan_at' => null, 'cancel_at_period_end' => false, 'cancel_reason' => null, 'cancelled_at' => null, 'last_reminder' => null];
     }
 }

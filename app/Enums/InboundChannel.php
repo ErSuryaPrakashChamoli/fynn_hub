@@ -15,6 +15,7 @@ enum InboundChannel: string implements HasLabel
     case GoogleAdsLead = 'google_ads_lead';
     case WhatsAppWebhook = 'whatsapp_webhook';
     case WhatsAppReply = 'whatsapp_reply';
+    case PaymentWebhook = 'payment_webhook';
 
     public function getLabel(): string
     {

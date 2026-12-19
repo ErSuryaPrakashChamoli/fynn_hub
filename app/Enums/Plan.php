@@ -6,8 +6,8 @@ use Filament\Support\Contracts\HasLabel;
 
 /**
  * Subscription plans: the features each includes and its limits (null means
- * unlimited). Prices and billing live with the payment provider once one is
- * chosen; FLI only enforces what a plan allows.
+ * unlimited). What a plan costs is a PlanPrice, set by platform
+ * administrators.
  */
 enum Plan: string implements HasLabel
 {

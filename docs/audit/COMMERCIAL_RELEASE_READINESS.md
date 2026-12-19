@@ -4,25 +4,28 @@ Assessed against section 11 of the owner's directive "Complete the entire
 commercial release". Updated at the end of every milestone.
 
 **Decision on 2026-12-18: NOT READY.** Milestones M1 (baseline audit),
-M2 (core commercial features), M3 (marketing features) and M4 (lead
-intelligence) are complete on FLI's side. M4's assignment, capacity and
+M2 (core commercial features), M3 (marketing features), M4 (lead
+intelligence) and M5 (SaaS commercialisation) are complete on FLI's side.
+M4's assignment, capacity and
 team figures, and everything the LMS reports back, fill in once the LMS
 team builds its API (L1–L8); none of it has been started. Two M3 tasks are
 built as far as the code allows and wait for a provider choice: the SMS
-adapter (O-10) and the mail webhook adapter (O-05). M5 and M6 are open. No
-integration has been verified against a live provider.
+adapter (O-10) and the mail webhook adapter (O-05). From M5, online
+payment waits for the owner's choice of provider (O-04), self-service signup
+for published terms (O-22) and data retention for a decided period (O-02).
+M6 is open. No integration has been verified against a live provider.
 
 ## 1. Acceptance criteria
 
 | # | Criterion (directive §11) | Status | Evidence or what is missing |
 |---|---|---|---|
-| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 96 complete and verified, 25 implemented but not live-verified, 7 partially implemented, 4 blocked by an external dependency, 1 not implemented, 1 deferred (after M5-06; after M5-05 95, 25, 7, 4, 2, 1; after M5-04 94, 25, 8, 4, 2, 1; after M5-03 92, 25, 10, 4, 2, 1; after M4-06 92, 24, 11, 4, 2, 1; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
-| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions and the other items in M5 are open |
+| 1 | All required roadmap items implemented | Not met | 134 tracker rows: 96 complete and verified, 26 implemented but not live-verified, 6 partially implemented, 4 blocked by an external dependency, 1 not implemented, 1 deferred (after M5-02, the last of M5; after M5-06 96, 25, 7, 4, 1, 1; after M5-05 95, 25, 7, 4, 2, 1; after M5-04 94, 25, 8, 4, 2, 1; after M5-03 92, 25, 10, 4, 2, 1; after M4-06 92, 24, 11, 4, 2, 1; after M4-05 92, 23, 11, 4, 3, 1; after M4-04 92, 22, 12, 4, 3, 1; after M3 91, 20, 14, 4, 4, 1; after M2 86, 16, 20, 4, 7, 1; M1 baseline 77, 16, 27, 4, 9, 1) |
+| 2 | Essential workflows operate end to end | Met for the controlled-launch scope, M2 and M3 inside FLI | Projects with milestone billing, scheduled retainers, statements, departments and the agency overview work end to end (M2); the M3 marketing features work end to end against recorded or documented provider answers, not yet against live providers; subscriptions, payments, signup and retention work inside FLI (M5), payments against a stand-in for the provider |
 | 3 | Required integrations live-verified, or named optional for the launch | Not met | None live-verified; see `INTEGRATION_STATUS.md` |
 | 4 | Multi-tenant isolation and security verified | Met for the existing code | `TenantIsolationTest`, `PanelAuthorizationTest`, `EncryptionAtRestTest`; each new module adds its own cases |
-| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,153 passed, 0 failed, 7 skipped at M5-06 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV at the end of M4 |
-| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration and those of M5-01, M5-03 and M5-06 forward, back and forward, and all 186 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
-| 7 | Subscription and payment lifecycle works where enabled | Partly | The subscription lifecycle works, with payments recorded by a platform administrator (M5-01); taking payments waits for the provider (O-04, M5-02) |
+| 5 | Tests pass on the final release candidate | Not yet | No release candidate yet; latest full run 3,315 passed, 0 failed, 7 skipped at M5-02 (`fli/commercial-release`); the 7 passed in a separate run with real FFmpeg and ClamAV at the end of M5 |
+| 6 | Migrations and recovery validated | Partly | Migration cycle in CI; every M2, M3 and M4 migration and those of M5 forward, back and forward, and all 188 migrations up, reset and replayed on an empty database, on MySQL 8.4 locally on 2026-12-18; backup restore waits for the host (O-01) |
+| 7 | Subscription and payment lifecycle works where enabled | Partly | The subscription lifecycle works (M5-01), and so does paying for it online, with its invoice (M5-02), in tests and against a local stand-in for the provider. No payment has gone through a real provider: that needs the owner's choice and keys (O-04). Until then platform administrators record payments |
 | 8 | Client and agency workflows verified | Partly | Verified by tests; not yet in production |
 | 9 | Documentation and runbooks complete | Partly | `docs/DEPLOYMENT.md` and the go-live checklist exist; commercial operations documents in M6-05 |
 | 10 | Limitations and supported integrations documented | Met for today | `INTEGRATION_STATUS.md`, `FINAL_PRODUCT_GAP_ANALYSIS.md` |
@@ -59,7 +62,7 @@ Detail per row is in `ROADMAP_TRACEABILITY_MATRIX.md`.
 | 23 | Agency finance and profitability | Complete except e-invoicing | P16-06 waits for the accountant (O-15) |
 | 24 | Resource and workload management | Complete | Leave and public holidays do not reduce capacity |
 | 25 | AI-assisted marketing intelligence | Built, not live | M6-01, M6-02; O-03 |
-| 26 | SaaS subscriptions, security and governance | Security complete, with each organisation's own rules; subscriptions work, with payments recorded by hand | M5-02, M5-05, M5-06; O-04, O-22 |
+| 26 | SaaS subscriptions, security and governance | Security, retention and error tracking complete, with each organisation's own rules; subscriptions work; online payment and self-service signup built, not switched on | Live verification of payments; O-02, O-04, O-22 |
 
 ## 3. History
 

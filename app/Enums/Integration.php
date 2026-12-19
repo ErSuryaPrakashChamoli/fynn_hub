@@ -13,6 +13,7 @@ enum Integration: string implements HasLabel
     case LinkedIn = 'linkedin';
     case Microsoft = 'microsoft';
     case SeoData = 'seo_data';
+    case Payments = 'payments';
     case Queue = 'queue';
 
     public function getLabel(): string
@@ -25,6 +26,7 @@ enum Integration: string implements HasLabel
             self::LinkedIn => 'LinkedIn',
             self::Microsoft => 'Microsoft Advertising',
             self::SeoData => 'SEO data provider',
+            self::Payments => 'Payment provider',
             self::Queue => 'Background jobs',
         };
     }

@@ -5,8 +5,8 @@ namespace App\Enums;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * How a client paid. Payments are recorded by the team; FynnHub does not
- * collect money itself.
+ * How a client paid. Payments are recorded by the team; only subscriptions
+ * to FLI itself are paid online.
  */
 enum PaymentMethod: string implements HasLabel
 {

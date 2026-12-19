@@ -46,6 +46,41 @@
         </div>
     </x-filament::section>
 
+    @if ($payments !== [])
+        <x-filament::section heading="Payments">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <tr>
+                            <th class="py-2 pe-3 font-medium">Paid</th>
+                            <th class="py-2 pe-3 font-medium">Plan</th>
+                            <th class="py-2 pe-3 font-medium">Period</th>
+                            <th class="py-2 pe-3 text-end font-medium">Amount</th>
+                            <th class="py-2 pe-3 font-medium">Invoice</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($payments as $payment)
+                            <tr>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $payment['paid'] }}</td>
+                                <td class="py-2 pe-3">{{ $payment['what'] }}</td>
+                                <td class="py-2 pe-3 whitespace-nowrap">{{ $payment['period'] ?? ($payment['status'] === \App\Enums\SubscriptionPaymentStatus::Attention ? 'Our team is completing this change' : '—') }}</td>
+                                <td class="{{ $cell }}">{{ $payment['amount'] }}</td>
+                                <td class="py-2 pe-3">
+                                    @if ($payment['invoice_url'])
+                                        <x-filament::link :href="$payment['invoice_url']" target="_blank">{{ $payment['invoice'] }}</x-filament::link>
+                                    @else
+                                        <span class="text-gray-500 dark:text-gray-400">—</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-filament::section>
+    @endif
+
     <x-filament::section heading="Plans" collapsible>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">

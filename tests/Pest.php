@@ -1,11 +1,14 @@
 <?php
 
 use App\Enums\ApiClientKind;
+use App\Enums\BillingInterval;
 use App\Enums\IntegrationProvider;
 use App\Enums\IntegrationType;
+use App\Enums\Plan;
 use App\Models\IntegrationConnection;
 use App\Models\LeadSource;
 use App\Models\Organization;
+use App\Models\PlanPrice;
 use App\Models\Workspace;
 use App\Services\Ai\AiDraftFailed;
 use App\Services\Ai\AiPrompt;
@@ -13,12 +16,16 @@ use App\Services\Ai\AiReply;
 use App\Services\Ai\TextGenerator;
 use App\Services\Content\Scanning\MalwareScanner;
 use App\Services\Content\Scanning\ScanResult;
+use App\Services\Payments\PaymentProvider;
+use App\Services\Payments\RazorpayPaymentLinks;
 use App\Services\Security\ApiClientIssuer;
 use App\Services\Security\IssuedCredentials;
 use App\Services\Security\RequestSigner;
 use App\Support\Tenancy\TenantContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportTesting\Testable;
 use Tests\TestCase;
@@ -269,4 +276,117 @@ function switchOnAiDrafting(): void
 {
     $organization = TenantContext::organization();
     $organization->forceFill(['settings' => [...$organization->settings ?? [], 'ai' => ['enabled' => true]]])->save();
+}
+
+/**
+ * Set up everything needed to pay for FLI online: Razorpay's keys, the
+ * prices, and FynnEdge in Maharashtra as the seller, with 18% GST.
+ */
+function sellSubscriptionsOnline(): Organization
+{
+    config([
+        'fynnhub.payments.provider' => 'razorpay',
+        'fynnhub.payments.razorpay.key_id' => 'rzp_test_key',
+        'fynnhub.payments.razorpay.key_secret' => 'key-secret',
+        'fynnhub.payments.razorpay.webhook_secret' => 'webhook-secret',
+    ]);
+    app()->bind(PaymentProvider::class, RazorpayPaymentLinks::class);
+
+    foreach ([[Plan::Business, 5000, 50000], [Plan::Agency, 15000, 150000]] as [$plan, $monthly, $yearly]) {
+        PlanPrice::factory()->create(['plan' => $plan, 'billing_interval' => BillingInterval::Monthly, 'amount' => $monthly]);
+        PlanPrice::factory()->create(['plan' => $plan, 'billing_interval' => BillingInterval::Yearly, 'amount' => $yearly]);
+    }
+
+    return inAnotherOrganization(fn (): Organization => Organization::factory()->create([
+        'name' => 'FynnEdge',
+        'slug' => config('fynnhub.default_organization.slug'),
+        'settings' => ['billing' => ['legal_name' => 'FynnEdge Pvt Ltd', 'address' => '1 Fort Road, Mumbai', 'tax_mode' => 'gst', 'tax_id' => '27AAPFU0939F1ZV', 'state_code' => '27', 'default_tax_rate' => 18, 'default_sac_code' => '998314', 'invoice_prefix' => 'FE']],
+    ]));
+}
+
+/**
+ * Answer as Razorpay's Payment Links API, keeping each link's state.
+ */
+function razorpay(): object
+{
+    $razorpay = new class
+    {
+        /**
+         * @var array<string, array<string, mixed>> by link ID
+         */
+        public array $links = [];
+
+        /**
+         * @var list<string> what was asked of it, such as "POST /payment_links"
+         */
+        public array $calls = [];
+
+        public bool $isDown = false;
+
+        public bool $failsToCancel = false;
+
+        /**
+         * Someone pays on the link's page.
+         */
+        public function pay(string $id, ?int $amount = null, string $method = 'upi', ?string $currency = null): string
+        {
+            $this->links[$id] = [
+                ...$this->links[$id],
+                'status' => 'paid',
+                'amount_paid' => $amount ?? $this->links[$id]['amount'],
+                'currency' => $currency ?? $this->links[$id]['currency'],
+                'payments' => [['amount' => $amount ?? $this->links[$id]['amount'], 'created_at' => now()->getTimestamp(), 'method' => $method, 'payment_id' => 'pay_for_'.$id, 'status' => 'captured']],
+            ];
+
+            return 'pay_for_'.$id;
+        }
+
+        public function expire(string $id): void
+        {
+            $this->links[$id]['status'] = 'expired';
+        }
+
+        public function answer(HttpRequest $request): mixed
+        {
+            $path = str_replace('/v1', '', (string) parse_url($request->url(), PHP_URL_PATH));
+            $this->calls[] = $request->method().' '.$path;
+
+            if ($this->isDown || ($this->failsToCancel && str_ends_with($path, '/cancel'))) {
+                return Http::response('Bad gateway', 502);
+            }
+
+            if ($path === '/payment_links') {
+                $id = 'plink_'.(count($this->links) + 1);
+                $this->links[$id] = [...$request->data(), 'id' => $id, 'short_url' => 'https://rzp.io/i/'.$id, 'status' => 'created', 'amount_paid' => 0, 'payments' => null, 'created_at' => now()->getTimestamp()];
+
+                return Http::response($this->links[$id]);
+            }
+
+            $id = explode('/', $path)[2];
+
+            if (! isset($this->links[$id])) {
+                return $this->refusal('The id provided does not exist');
+            }
+
+            if (str_ends_with($path, '/cancel')) {
+                if ($this->links[$id]['status'] !== 'created') {
+                    return $this->refusal('cannot cancel or expire an already paid/partially paid link');
+                }
+
+                $this->links[$id]['status'] = 'cancelled';
+            }
+
+            return Http::response($this->links[$id]);
+        }
+
+        private function refusal(string $description): mixed
+        {
+            return Http::response(['error' => ['code' => 'BAD_REQUEST_ERROR', 'description' => $description, 'source' => 'NA', 'step' => 'NA', 'reason' => 'NA', 'metadata' => []]], 400);
+        }
+    };
+
+    Http::preventStrayRequests();
+    Http::fake(['api.razorpay.com/*' => fn (HttpRequest $request) => $razorpay->answer($request)]);
+
+    return $razorpay;
 }

@@ -1,0 +1,25 @@
+{
+    "entity": "event",
+    "account_id": "acc_test",
+    "event": "refund.processed",
+    "contains": ["refund", "payment"],
+    "payload": {
+        "refund": {"entity": {"id": "rfnd_1", "entity": "refund", "amount": 60000, "currency": "INR", "payment_id": "pay_1", "status": "processed", "created_at": 1806573600}},
+        "payment": {
+            "entity": {
+                "id": "pay_1",
+                "entity": "payment",
+                "amount": 590000,
+                "amount_refunded": 100000,
+                "refund_status": "partial",
+                "captured": true,
+                "currency": "INR",
+                "contact": "+919900000000",
+                "email": "payer@example.test",
+                "method": "upi",
+                "status": "captured"
+            }
+        }
+    },
+    "created_at": 1806573600
+}

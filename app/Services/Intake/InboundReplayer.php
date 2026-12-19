@@ -7,6 +7,7 @@ use App\Enums\InboundStatus;
 use App\Http\Responses\IntakeResponse;
 use App\Jobs\FetchMetaLead;
 use App\Jobs\ProcessLmsEvent;
+use App\Jobs\ProcessPaymentEvent;
 use App\Models\InboundMessage;
 use App\Models\LeadSource;
 use App\Models\User;
@@ -21,7 +22,8 @@ use LogicException;
 /**
  * Processes a recorded inbound message again, for example after an outage
  * or a configuration fix. Replays are safe: intake deduplicates by source,
- * external ID and event, and LMS events by sequence.
+ * external ID and event, LMS events by sequence, and a payment is settled
+ * once.
  */
 class InboundReplayer
 {
@@ -45,7 +47,7 @@ class InboundReplayer
             return false;
         }
 
-        if (! in_array($message->channel, [InboundChannel::Website, InboundChannel::Partner, InboundChannel::LmsEvent, InboundChannel::MetaLead, InboundChannel::GoogleAdsLead], true)) {
+        if (! in_array($message->channel, [InboundChannel::Website, InboundChannel::Partner, InboundChannel::LmsEvent, InboundChannel::MetaLead, InboundChannel::GoogleAdsLead, InboundChannel::PaymentWebhook], true)) {
             return false;
         }
 
@@ -75,6 +77,7 @@ class InboundReplayer
             InboundChannel::Website, InboundChannel::Partner, InboundChannel::GoogleAdsLead => $this->replayIntake($message),
             InboundChannel::LmsEvent => ProcessLmsEvent::dispatch($message->getKey(), acceptGap: true),
             InboundChannel::MetaLead => FetchMetaLead::dispatch($message->getKey()),
+            InboundChannel::PaymentWebhook => ProcessPaymentEvent::dispatch($message->getKey()),
             default => null,
         };
     }

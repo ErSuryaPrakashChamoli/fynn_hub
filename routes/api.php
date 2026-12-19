@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\PoolController;
 use App\Http\Controllers\Api\V1\WebsiteLeadController;
 use App\Http\Controllers\Webhooks\GoogleAdsLeadController;
 use App\Http\Controllers\Webhooks\MetaWebhookController;
+use App\Http\Controllers\Webhooks\PaymentWebhookController;
 use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -81,3 +82,11 @@ Route::prefix('webhooks/whatsapp')->name('webhooks.whatsapp.')->middleware('thro
 Route::post('webhooks/google-ads', GoogleAdsLeadController::class)
     ->middleware('throttle:google-ads-webhook')
     ->name('webhooks.google-ads.receive');
+
+/*
+| The payment provider's notifications about FLI subscriptions, signed by
+| the provider.
+*/
+Route::post('webhooks/payments', PaymentWebhookController::class)
+    ->middleware('throttle:payment-webhook')
+    ->name('webhooks.payments.receive');

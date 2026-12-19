@@ -13,7 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * An organization's subscription to FLI. The plan in force is on the
- * organization; `next_plan` takes its place when the period renews.
+ * organization; `next_plan` takes its place when the period renews, or at
+ * `next_plan_at` when the period it begins with is already paid for.
+ * `billing_workspace_id` is the client of the organization that sells FLI
+ * under which this customer is invoiced.
  * Changed only by App\Services\Platform\SubscriptionManager, which audits
  * every change.
  *
@@ -22,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'organization_id', 'status', 'status_since', 'billing_interval', 'current_period_start', 'current_period_end',
-    'next_plan', 'cancel_at_period_end', 'cancel_reason', 'cancelled_at', 'last_reminder',
+    'next_plan', 'next_plan_at', 'cancel_at_period_end', 'cancel_reason', 'cancelled_at', 'last_reminder', 'billing_workspace_id',
 ])]
 class Subscription extends Model
 {
@@ -41,6 +44,7 @@ class Subscription extends Model
             'current_period_start' => 'immutable_datetime',
             'current_period_end' => 'immutable_datetime',
             'next_plan' => Plan::class,
+            'next_plan_at' => 'immutable_datetime',
             'cancel_at_period_end' => 'boolean',
             'cancelled_at' => 'immutable_datetime',
         ];

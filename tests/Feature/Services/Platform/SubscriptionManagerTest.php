@@ -174,19 +174,97 @@ it('refuses a plan the organization does not fit, naming every limit it is over'
 it('takes a planned smaller plan at the renewal', function () {
     payFor(Plan::Agency);
     $this->manager->scheduleDowngrade($this->organization, Plan::Business, $this->owner);
+    $this->travelTo('2027-03-01 10:00:00');
 
     expect($this->organization->fresh()->plan)->toBe(Plan::Agency);
 
     $subscription = $this->manager->renew($this->organization);
 
     expect($this->organization->fresh()->plan)->toBe(Plan::Business)
-        ->and($subscription->next_plan)->toBeNull();
+        ->and($subscription->next_plan)->toBeNull()
+        ->and($subscription->next_plan_at)->toBeNull();
+});
+
+it('keeps the larger plan until the period paid ahead for a smaller one begins', function () {
+    payFor(Plan::Agency);
+    $this->manager->scheduleDowngrade($this->organization, Plan::Business);
+    $subscription = $this->manager->renew($this->organization);
+
+    expect($this->organization->fresh()->plan)->toBe(Plan::Agency)
+        ->and($subscription)
+        ->next_plan->toBe(Plan::Business)
+        ->next_plan_at->toDateTimeString()->toBe('2027-02-28 10:00:00')
+        ->current_period_end->toDateTimeString()->toBe('2027-03-28 10:00:00')
+        ->and(fn () => $this->manager->keepPlan($this->organization))->toThrow(ValidationException::class, 'already paid for from 2027-02-28')
+        ->and(fn () => $this->manager->scheduleDowngrade($this->organization, Plan::Business))->toThrow(ValidationException::class, 'already paid for');
+
+    // Another period ahead, and an end after it, leave the paid change where it was.
+    expect($this->manager->renew($this->organization)->next_plan_at->toDateTimeString())->toBe('2027-02-28 10:00:00')
+        ->and($this->manager->cancelAtPeriodEnd($this->organization))->next_plan->toBe(Plan::Business)->next_plan_at->not->toBeNull();
+    $this->manager->resume($this->organization);
+
+    subscriptionAfter(27);
+    expect($this->organization->fresh()->plan)->toBe(Plan::Agency);
+
+    $this->travelTo('2027-02-28 10:00:01');
+    $this->artisan('fynnhub:subscriptions')->assertSuccessful();
+
+    expect($this->organization->fresh())
+        ->plan->toBe(Plan::Business)
+        ->subscription->next_plan->toBeNull()
+        ->subscription->next_plan_at->toBeNull()
+        ->subscription->status->toBe(SubscriptionStatus::Active)
+        ->and(AuditLog::query()->latest('id')->first())->action->toBe('subscription.plan_started')->organization_id->toBe($this->organization->id);
+});
+
+it('keeps the larger plan when the smaller one paid ahead no longer fits, and tells the owners and the platform', function () {
+    payFor(Plan::Agency);
+    $this->manager->scheduleDowngrade($this->organization, Plan::Business);
+    $this->manager->renew($this->organization);
+    User::factory()->count(15)->admin()->create();
+
+    subscriptionAfter(29);
+
+    expect($this->organization->fresh())->plan->toBe(Plan::Agency)->subscription->next_plan_at->toBeNull()
+        ->and(noticesTo($this->owner))->toContain('Still on the Agency plan')
+        ->and(Alert::query()->withoutGlobalScopes()->sole())
+        ->organization_id->toBeNull()
+        ->title->toBe("{$this->organization->name} stays on the Agency plan");
+
+    $this->manager->activate($this->organization, Plan::Agency, BillingInterval::Monthly);
+
+    expect(Alert::query()->withoutGlobalScopes()->sole()->status)->toBe(AlertStatus::Resolved);
+});
+
+it('plans no change when the current plan is paid for ahead, so a smaller one can still be chosen', function () {
+    $this->manager->activate($this->organization, Plan::Agency, BillingInterval::Monthly);
+
+    expect($this->manager->renew($this->organization, plan: Plan::Agency))
+        ->next_plan->toBeNull()
+        ->next_plan_at->toBeNull()
+        ->and($this->manager->scheduleDowngrade($this->organization, Plan::Business)->next_plan)->toBe(Plan::Business);
+});
+
+it('renews for the plan and the interval that were paid for', function () {
+    payFor(Plan::Agency);
+    $this->travelTo('2027-03-03 10:00:00');
+    $this->artisan('fynnhub:subscriptions');
+
+    $subscription = $this->manager->renew($this->organization, plan: Plan::Business, interval: BillingInterval::Yearly);
+
+    expect($this->organization->fresh()->plan)->toBe(Plan::Business)
+        ->and($subscription)
+        ->status->toBe(SubscriptionStatus::Active)
+        ->billing_interval->toBe(BillingInterval::Yearly)
+        ->next_plan->toBeNull()
+        ->current_period_end->toDateTimeString()->toBe('2028-02-28 10:00:00');
 });
 
 it('keeps the plan at the renewal when the organization has outgrown the planned one, and says why', function () {
     payFor(Plan::Agency);
     $this->manager->scheduleDowngrade($this->organization, Plan::Business);
     User::factory()->count(15)->admin()->create();
+    $this->travelTo('2027-03-01 10:00:00');
 
     expect($this->manager->renew($this->organization)->status)->toBe(SubscriptionStatus::Active)
         ->and($this->organization->fresh()->plan)->toBe(Plan::Agency);

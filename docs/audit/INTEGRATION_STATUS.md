@@ -1,6 +1,6 @@
 # Integration Status — FLI (FynnHub)
 
-Last updated 2026-12-18 (M4-07). **No integration has yet run against a live
+Last updated 2026-12-18 (M5-02). **No integration has yet run against a live
 provider.** "Contract-tested" means automated tests against recorded or
 documented responses; it is not live verification. Live verification is
 recorded here only with the date, the environment and the evidence.
@@ -45,7 +45,7 @@ confirmed when the account is opened. Owner items (O-xx) are in
 | Email bounces and complaints | Imports of any provider's export; no provider webhook yet | Yes (imports) | — | No | O-05 (webhook) |
 | WhatsApp Business (Cloud API) | Template sending, client numbers with a check against Meta, signed webhook for delivery reports, replies and opt-outs | Yes (requests and answers in Meta's documented shapes) | No | No | O-09, O-06 (Meta app) |
 | SMS (DLT) | DLT registry, template matching and the SMS driver; no provider adapter yet | Yes (a test gateway) | — | No | O-10 |
-| Payment provider | No | — | — | No | O-04; M5-02 |
+| Payment provider (Razorpay Payment Links) | Payment pages opened, asked about and closed; signed webhook; refunds recorded; behind the `PaymentProvider` contract, off until the owner chooses | Yes (requests, answers and notifications in Razorpay's documented shapes) | No | No | O-04 |
 | AI (Anthropic) | Yes | Yes | No sandbox exists | No | O-03 |
 | Object storage (S3-compatible) | Yes | Yes (in-memory S3 answers) | Planned against a local S3 server (M6-03) | No | O-01 |
 | ClamAV | Yes | Yes | Real clamd 1.5.5 with a test signature database | No (production host) | O-01 |
@@ -220,8 +220,10 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### Payment provider
 
-- **In FLI:** plans, entitlements and each organisation's subscription with its whole life (M5-01); platform administrators set plans and record payments by hand.
-- **Missing in code:** the provider adapter with checkout and webhooks (M5-02).
+- **In FLI:** plans, entitlements and each organisation's subscription with its whole life (M5-01); platform administrators set plans and record payments by hand. Since 2026-12-18 (M5-02) the `PaymentProvider` contract with a Razorpay Payment Links adapter: one page per period and organisation, settled once on Razorpay's own answer (`GET /v1/payment_links/{id}`), asked for after a signed notification, when the payer returns and every ten minutes; closing pages; refunds from `refund.processed`.
+- **Not verified:** nothing has run against a Razorpay account, in test or live mode. The requests and answers follow Razorpay's public documentation as read on 2026-12-18, and the MySQL check used a local stand-in, not Razorpay. To be seen in test mode: that a page's answer lists its payment as `captured` with the method and time, and what cancelling a paid page answers.
+- **Live verification:** with test keys set (DEPLOYMENT, section 7, step 11), pay once from a test organisation, let one page expire, refund once, and record the date and the payment references here; then repeat one payment in live mode.
+- **Missing in code:** nothing for Razorpay. Another provider needs its own adapter of the same contract.
 - **Needed:** O-04.
 
 ### AI (Anthropic)

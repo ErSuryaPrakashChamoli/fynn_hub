@@ -70,6 +70,8 @@ tags:
     description: Meta Lead Ads webhook.
   - name: Google Ads
     description: Google Ads lead form webhook. Authenticated by the key in the body; no API key header.
+  - name: Payments
+    description: The payment provider's notifications. Signed by the provider; no API key.
   - name: Website analytics
     description: The snippet client websites load, and the events it reports. Public; no API key.
   - name: Utility
@@ -609,6 +611,47 @@ paths:
         '429': { description: 'Too many requests from this address.' }
         '500': { description: 'Unexpected error; recorded, Google retries.' }
         '503': { description: 'The lead source is paused, or the same lead is being processed. Google retries; `Retry-After` is set.' }
+
+  /api/webhooks/payments:
+    post:
+      tags: [Payments]
+      summary: Notifications of the payment provider about FLI subscriptions.
+      description: |
+        For Razorpay: a webhook with the events `payment_link.paid`,
+        `payment_link.cancelled`, `payment_link.expired` and
+        `refund.processed`. Checks `X-Razorpay-Signature` (HMAC-SHA256 of
+        the raw body with the webhook's secret), records the notification
+        once by `x-razorpay-event-id`, without the payer's contact details,
+        and answers before anything is followed up.
+
+        What a notification says about a payment page is not believed: FLI
+        asks Razorpay for the page's state and settles that answer once. A
+        refund is recorded with the sum returned so far. Other events are
+        recorded and change nothing. Every notification is refused while no
+        payment provider is configured.
+      security: []
+      operationId: receivePaymentWebhook
+      parameters:
+        - name: X-Razorpay-Signature
+          in: header
+          required: true
+          schema: { type: string, example: '4f0c...' }
+        - name: x-razorpay-event-id
+          in: header
+          schema: { type: string, example: 'evt_00000000000001' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              event: payment_link.paid
+              payload:
+                payment_link:
+                  entity: { id: plink_00000000000001, status: paid }
+      responses:
+        '200': { description: 'Recorded, or already recorded. Body `{"received": true}`.' }
+        '403': { description: 'Missing or invalid signature, or no payment provider is configured.' }
+        '429': { description: 'Too many requests from this address.' }
 
   # ---------------------------------------------------------------------------
   # NOT IMPLEMENTED IN FYNN-ON: the API FynnHub calls. Base URL = FYNNHUB_LMS_URL.

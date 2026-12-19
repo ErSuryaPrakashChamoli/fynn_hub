@@ -1,0 +1,42 @@
+{
+    "entity": "event",
+    "account_id": "acc_test",
+    "event": "payment_link.paid",
+    "contains": ["payment_link", "order", "payment"],
+    "payload": {
+        "payment_link": {
+            "entity": {
+                "id": "plink_1",
+                "accept_partial": false,
+                "amount": 590000,
+                "amount_paid": 590000,
+                "currency": "INR",
+                "customer": {"contact": "+919900000000", "email": "payer@example.test"},
+                "order_id": "order_1",
+                "reference_id": "01JFREFERENCE",
+                "short_url": "https://rzp.io/i/plink_1",
+                "status": "paid",
+                "created_at": 1806570000,
+                "updated_at": 1806573600
+            }
+        },
+        "order": {"entity": {"id": "order_1", "amount": 590000, "amount_paid": 590000, "currency": "INR", "status": "paid"}},
+        "payment": {
+            "entity": {
+                "id": "pay_1",
+                "entity": "payment",
+                "amount": 590000,
+                "amount_refunded": 0,
+                "currency": "INR",
+                "captured": true,
+                "contact": "+919900000000",
+                "email": "payer@example.test",
+                "method": "upi",
+                "order_id": "order_1",
+                "status": "captured",
+                "vpa": "payer@upi"
+            }
+        }
+    },
+    "created_at": 1806573600
+}

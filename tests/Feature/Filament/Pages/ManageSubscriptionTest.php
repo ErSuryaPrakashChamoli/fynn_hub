@@ -2,6 +2,7 @@
 
 use App\Enums\BillingInterval;
 use App\Enums\Plan;
+use App\Enums\SubscriptionPaymentStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\UserRole;
 use App\Filament\Pages\Dashboard;
@@ -10,7 +11,10 @@ use App\Filament\Pages\Tenancy\EditOrganizationProfile;
 use App\Filament\Support\SubscriptionBanner;
 use App\Models\Alert;
 use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Services\Payments\SubscriptionCheckout;
+use App\Services\Payments\SubscriptionPayments;
 use App\Services\Platform\SubscriptionManager;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -130,3 +134,49 @@ it('shows the subscription notice to owners only', function (UserRole $role, boo
     'an owner' => [UserRole::Owner, true],
     'an administrator' => [UserRole::Admin, false],
 ]);
+
+it('takes an owner to the payment page when FLI can be paid for online', function () {
+    Livewire::test(ManageSubscription::class)->assertActionHidden('pay');
+
+    sellSubscriptionsOnline();
+    $this->organization->update(['plan' => Plan::Trial]);
+    app(SubscriptionManager::class)->for($this->organization)->update(['status' => SubscriptionStatus::Trialing]);
+
+    Livewire::test(ManageSubscription::class)
+        ->assertActionVisible('pay')
+        ->assertActionHasUrl('pay', app(SubscriptionCheckout::class)->payUrl($this->organization));
+});
+
+it('lists the organization\'s own payments with their invoices', function () {
+    sellSubscriptionsOnline();
+    $razorpay = razorpay();
+    $this->organization->update(['plan' => Plan::Trial]);
+    app(SubscriptionManager::class)->for($this->organization)->update(['status' => SubscriptionStatus::Trialing]);
+    $payment = app(SubscriptionCheckout::class)->start($this->organization, Plan::Business, BillingInterval::Monthly, ['name' => 'Own Ltd', 'address' => 'Pune', 'state_code' => '27']);
+    $razorpay->pay($payment->provider_checkout_id);
+    app(SubscriptionPayments::class)->check($payment);
+    SubscriptionPayment::factory()->create(['status' => SubscriptionPaymentStatus::Paid, 'paid_at' => now(), 'amount' => 7777]);
+
+    Livewire::test(ManageSubscription::class)
+        ->assertSeeInOrder(['Payments', '31 Jan 2027', 'Business, monthly', '31 Jan 2027 to 28 Feb 2027', '5,900.00', 'FE/26-27/0001'])
+        ->assertSee('/subscription/payments/'.$payment->reference.'/invoice?expires=', escape: false)
+        ->assertDontSee('7,777');
+});
+
+it('shows a payment the platform still has to apply, and nothing about unpaid pages', function () {
+    SubscriptionPayment::factory()->for($this->organization)->create(['status' => SubscriptionPaymentStatus::Attention, 'paid_at' => now()]);
+    SubscriptionPayment::factory()->for($this->organization)->create(['amount' => 8888]);
+
+    Livewire::test(ManageSubscription::class)->assertSee('Our team is completing this change')->assertDontSee('8,888');
+});
+
+it('says when a smaller plan that is already paid for begins, and no longer offers to drop it', function () {
+    $manager = app(SubscriptionManager::class);
+    $manager->activate($this->organization, Plan::Agency, BillingInterval::Monthly);
+    $manager->scheduleDowngrade($this->organization, Plan::Business);
+    $manager->renew($this->organization);
+
+    Livewire::test(ManageSubscription::class)
+        ->assertSeeInOrder(['Agency plan', 'Plan from 28 Feb 2027', 'Business'])
+        ->assertActionHidden('keepPlan');
+});

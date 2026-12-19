@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Finance\ProposalResponseController;
+use App\Http\Controllers\Finance\SubscriptionPaymentController;
 use App\Http\Controllers\Integrations\AdPlatformOAuthController;
 use App\Http\Controllers\Integrations\GoogleOAuthController;
 use App\Http\Controllers\Marketing\LinkController;
@@ -52,6 +53,31 @@ Route::post('proposals/{proposal}', [ProposalResponseController::class, 'answer'
     ->whereNumber('proposal')
     ->middleware(['signed', 'throttle:10,1'])
     ->name('proposals.answer');
+
+/*
+| Paying for a subscription: a signed page to choose the plan on, which
+| also works for a suspended organization, the page the payer comes back
+| to (named by an unguessable reference) and the signed invoice.
+*/
+Route::get('subscription/pay/{organization}', [SubscriptionPaymentController::class, 'choose'])
+    ->whereNumber('organization')
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('subscription.pay');
+
+Route::post('subscription/pay/{organization}', [SubscriptionPaymentController::class, 'start'])
+    ->whereNumber('organization')
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('subscription.pay.start');
+
+Route::get('subscription/payments/{reference}', [SubscriptionPaymentController::class, 'show'])
+    ->whereUlid('reference')
+    ->middleware('throttle:30,1')
+    ->name('subscription.payment');
+
+Route::get('subscription/payments/{reference}/invoice', [SubscriptionPaymentController::class, 'invoice'])
+    ->whereUlid('reference')
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('subscription.invoice');
 
 /*
 | Connecting a Google account: the panel sends a member to Google's

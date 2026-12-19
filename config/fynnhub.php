@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Marketing\WhatsApp\CloudApiGateway;
+use App\Services\Payments\RazorpayPaymentLinks;
 use App\Services\Seo\DataForSeoRankProvider;
 
 return [
@@ -63,6 +64,29 @@ return [
         'past_due_days' => (int) env('FLI_PAST_DUE_DAYS', 7),
         'grace_days' => (int) env('FLI_GRACE_DAYS', 7),
         'remind_days_before' => [7, 3, 1],
+    ],
+
+    /*
+    | Online payment of subscriptions. No provider until one is chosen
+    | (O-04); payments are then recorded by platform administrators. The
+    | selling organization invoices each payment with its own billing
+    | settings: the platform's organization unless another one is named.
+    | A payment page closes after `page_minutes` (Razorpay needs at least 15).
+    */
+    'payments' => [
+        'provider' => env('FLI_PAYMENT_PROVIDER'),
+        'providers' => [
+            'razorpay' => RazorpayPaymentLinks::class,
+        ],
+        'seller' => env('FLI_PAYMENT_SELLER'),
+        'page_minutes' => (int) env('FLI_PAYMENT_PAGE_MINUTES', 1440),
+        'razorpay' => [
+            'url' => env('FLI_RAZORPAY_URL', 'https://api.razorpay.com/v1'),
+            'key_id' => env('FLI_RAZORPAY_KEY_ID'),
+            'key_secret' => env('FLI_RAZORPAY_KEY_SECRET'),
+            'webhook_secret' => env('FLI_RAZORPAY_WEBHOOK_SECRET'),
+            'timeout_seconds' => 20,
+        ],
     ],
 
     /*
@@ -730,6 +754,7 @@ return [
         'resolved_alert_days' => 180,
         'error_group_days' => 180,
         'unconfirmed_signup_days' => 7,
+        'unpaid_payment_days' => 90,
         'website_event_days' => (int) env('FLI_WEBSITE_EVENT_RETENTION_DAYS', 400),
     ],
 
