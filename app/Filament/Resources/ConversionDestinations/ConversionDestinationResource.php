@@ -37,8 +37,9 @@ use UnitEnum;
  * Where each client's lead progress is reported as conversions: a GA4
  * property, a Meta dataset or a Google Ads account, the event (or Google
  * Ads conversion action) each stage is sent as, whether amounts go with
- * them, and how the last 30 days went. Only people who agreed to sharing
- * with ad platforms are reported.
+ * them, and how the last 30 days went, with what Google Ads made of the
+ * conversions it took. Only people who agreed to sharing with ad platforms
+ * are reported.
  */
 class ConversionDestinationResource extends Resource
 {
@@ -77,6 +78,11 @@ class ConversionDestinationResource extends Resource
                         $summary = app(ConversionDestinations::class)->summary($record);
 
                         return "{$summary['sent']} sent · {$summary['waiting']} waiting · {$summary['not_sent']} not sent · {$summary['failed']} failed";
+                    })
+                    ->description(function (ConversionDestination $record): ?string {
+                        $results = app(ConversionDestinations::class)->results($record);
+
+                        return $results === null ? null : "Of those sent, Google: {$results['accepted']} accepted · {$results['refused']} refused · {$results['awaited']} awaited · {$results['not_known']} not known";
                     }),
                 TextColumn::make('checked_at')->label('Setup checked')->dateTime('d M Y, H:i', PublicationResource::timezone())->placeholder('—')
                     ->description(fn (ConversionDestination $record): ?string => $record->last_error),

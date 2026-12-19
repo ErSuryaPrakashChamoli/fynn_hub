@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  * there is one, and the person's email and mobile, hashed as Google
  * documents, so leads without a click ID can still be matched. Google
  * answers with a request ID and processes the events later; a 2xx means
- * accepted, not yet matched.
+ * taken, not yet accepted (see GoogleAdsConversionResults).
  */
 class GoogleAdsConversionsSender implements ConversionSender
 {
@@ -64,7 +64,7 @@ class GoogleAdsConversionsSender implements ConversionSender
         }
 
         return match (true) {
-            $response->successful() => ConversionAnswer::delivered($response, is_string($response->get('requestId')) ? Str::limit($response->get('requestId'), 100, '') : null),
+            $response->successful() => ConversionAnswer::delivered($response, $this->requestId($response)),
             $response->status === null, $response->status === 401, $response->status === 429, $response->status >= 500 => ConversionAnswer::retry($response, $response->status === null ? (string) $response->error : 'Google Ads did not take the conversion yet ('.$response->status.'): '.$detail),
             $response->status === 403 => ConversionAnswer::failed($response, 'Google refused access to '.$destination->label().' ('.$detail.'). The Google account '.$connection->label().' needs access to it, or a manager account to sign in through.'),
             default => ConversionAnswer::rejected('Google Ads refused the conversion ('.$response->status.'): '.$detail, $response),
@@ -152,6 +152,16 @@ class GoogleAdsConversionsSender implements ConversionSender
         $this->logger->record(Integration::Google, $validateOnly ? 'datamanager_validate' : 'datamanager_ingest', 'POST', $url, $result->status, $result->durationMs, $result->successful(), $result->error);
 
         return $result;
+    }
+
+    /**
+     * The ID the result is looked up with later: whole, or not at all.
+     */
+    private function requestId(RemoteResponse $response): ?string
+    {
+        $id = $response->get('requestId');
+
+        return is_string($id) && $id !== '' && strlen($id) <= 191 ? $id : null;
     }
 
     /**

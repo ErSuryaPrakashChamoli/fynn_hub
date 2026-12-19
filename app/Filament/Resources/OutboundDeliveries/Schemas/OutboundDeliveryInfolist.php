@@ -40,6 +40,18 @@ class OutboundDeliveryInfolist
                     ])
                     ->columns(4)
                     ->columnSpanFull(),
+                Section::make('Platform result')
+                    ->description('What Google Ads made of the conversion after taking it.')
+                    ->visible(fn (OutboundDelivery $record): bool => $record->result !== null)
+                    ->schema([
+                        TextEntry::make('result')->hiddenLabel()->badge(),
+                        TextEntry::make('result_at')->label('Result read')->dateTime()->placeholder('-'),
+                        TextEntry::make('result_check_at')->label('Next look')->dateTime()->placeholder('-'),
+                        TextEntry::make('result_checks')->label('Times asked'),
+                        TextEntry::make('result_detail')->label('What Google says')->placeholder('-')->columnSpanFull(),
+                    ])
+                    ->columns(4)
+                    ->columnSpanFull(),
                 Section::make('Attempts')
                     ->schema([
                         RepeatableEntry::make('attemptLog')

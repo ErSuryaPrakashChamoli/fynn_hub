@@ -29,6 +29,7 @@ class DeliveriesRelationManager extends RelationManager
                 TextColumn::make('target')->badge(),
                 TextColumn::make('event'),
                 TextColumn::make('status')->badge(),
+                TextColumn::make('result')->label('Platform result')->badge()->placeholder('-')->tooltip(fn (OutboundDelivery $record): ?string => $record->result_detail),
                 TextColumn::make('attempts')->numeric(),
                 TextColumn::make('last_http_status')->label('HTTP')->placeholder('-'),
                 TextColumn::make('last_error')->label('Last error')->limit(60)->placeholder('-'),

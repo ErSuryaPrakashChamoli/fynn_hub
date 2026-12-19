@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConversionResult;
 use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
 use App\Enums\UserRole;
@@ -94,4 +95,42 @@ it('lists and shows a conversion reported to an ad platform with why it was not 
     Livewire::test(ViewOutboundDelivery::class, ['record' => $delivery->getRouteKey()])
         ->assertOk()
         ->assertSee(['conversion.qualified', 'Not sent: the person no longer agrees to sharing with ad platforms.']);
+});
+
+it('shows what Google Ads made of a conversion, and lets one it refused be sent again', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $conversion = fn (string $key, ConversionResult $result, ?string $detail): OutboundDelivery => OutboundDelivery::factory()->create([
+        'target' => DeliveryTarget::GoogleAdsConversions,
+        'event' => 'conversion.qualified',
+        'idempotency_key' => $key,
+        'status' => DeliveryStatus::Delivered,
+        'completed_at' => now()->subHour(),
+        'result' => $result,
+        'result_detail' => $detail,
+        'result_at' => now(),
+    ]);
+    $refused = $conversion('conversion:7:41:qualified', ConversionResult::Refused, 'Google refused it: no ad click matches the details sent (CLICK_NOT_FOUND).');
+    $accepted = $conversion('conversion:7:42:qualified', ConversionResult::Accepted, null);
+
+    Livewire::test(ViewOutboundDelivery::class, ['record' => $refused->getRouteKey()])
+        ->assertSee(['Platform result', 'Refused', 'Google refused it: no ad click matches the details sent (CLICK_NOT_FOUND).']);
+    Livewire::test(ListOutboundDeliveries::class)
+        ->filterTable('result', [ConversionResult::Refused->value])
+        ->assertCanSeeTableRecords([$refused])
+        ->assertCanNotSeeTableRecords([$accepted])
+        ->removeTableFilters()
+        ->assertActionHidden(TestAction::make('retry')->table($accepted))
+        ->callAction(TestAction::make('retry')->table($refused))
+        ->assertHasNoActionErrors();
+
+    expect($refused->fresh())->status->toBe(DeliveryStatus::Retrying)->result->toBeNull();
+});
+
+it('has no platform result to show for a lead sent to the LMS', function () {
+    $this->actingAs(User::factory()->role(UserRole::Operations)->create());
+    $delivery = OutboundDelivery::factory()->create(['status' => DeliveryStatus::Delivered]);
+
+    Livewire::test(ViewOutboundDelivery::class, ['record' => $delivery->getRouteKey()])
+        ->assertOk()
+        ->assertDontSee('Platform result');
 });

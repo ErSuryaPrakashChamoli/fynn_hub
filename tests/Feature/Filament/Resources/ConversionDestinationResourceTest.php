@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\ConversionPlatform;
+use App\Enums\ConversionResult;
 use App\Enums\DeliveryStatus;
+use App\Enums\DeliveryTarget;
 use App\Enums\Plan;
 use App\Enums\UserRole;
 use App\Filament\Resources\ConversionDestinations\Pages\ManageConversionDestinations;
@@ -184,6 +186,25 @@ it('checks a Google Ads destination with Google without recording a conversion',
         ->assertNotified('Nothing wrong found');
 
     Http::assertSent(fn (Request $request): bool => $request['validateOnly'] === true);
+});
+
+it('shows what Google Ads made of the conversions it took, and nothing of the kind for other platforms', function () {
+    $googleAds = ConversionDestination::factory()->googleAds()->create();
+    ConversionDestination::factory()->meta()->create();
+    foreach ([ConversionResult::Accepted, ConversionResult::Accepted, ConversionResult::Refused] as $number => $result) {
+        OutboundDelivery::factory()->create([
+            'target' => DeliveryTarget::GoogleAdsConversions,
+            'idempotency_key' => $googleAds->deliveryKeyPrefix().$number.':qualified',
+            'status' => DeliveryStatus::Delivered,
+            'result' => $result,
+        ]);
+    }
+
+    $page = Livewire::actingAs($this->admin)
+        ->test(ManageConversionDestinations::class)
+        ->assertSee(['3 sent · 0 waiting · 0 not sent · 0 failed', 'Of those sent, Google: 2 accepted · 1 refused · 0 awaited · 0 not known']);
+
+    expect(substr_count($page->html(), 'Of those sent, Google'))->toBe(1);
 });
 
 it('is not offered on a plan without paid ads', function () {

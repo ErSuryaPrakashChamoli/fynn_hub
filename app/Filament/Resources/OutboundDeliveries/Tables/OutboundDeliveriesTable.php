@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OutboundDeliveries\Tables;
 
+use App\Enums\ConversionResult;
 use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
 use App\Models\OutboundDelivery;
@@ -29,6 +30,7 @@ class OutboundDeliveriesTable
                 TextColumn::make('target')->badge(),
                 TextColumn::make('event'),
                 TextColumn::make('status')->badge(),
+                TextColumn::make('result')->label('Platform result')->badge()->placeholder('-')->tooltip(fn (OutboundDelivery $record): ?string => $record->result_detail)->toggleable(),
                 TextColumn::make('attempts')->numeric()->sortable(),
                 TextColumn::make('last_http_status')->label('HTTP')->placeholder('-'),
                 TextColumn::make('last_error')->label('Last error')->limit(50)->placeholder('-')->toggleable(),
@@ -39,6 +41,7 @@ class OutboundDeliveriesTable
             ->filters([
                 SelectFilter::make('target')->options(DeliveryTarget::class),
                 SelectFilter::make('status')->options(DeliveryStatus::class)->multiple(),
+                SelectFilter::make('result')->label('Platform result')->options(ConversionResult::class)->multiple(),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -50,7 +53,7 @@ class OutboundDeliveriesTable
                     ->label('Retry selected')
                     ->icon(Heroicon::OutlinedArrowPath)
                     ->requiresConfirmation()
-                    ->modalDescription('Deliveries already delivered or being sent are skipped.')
+                    ->modalDescription('Deliveries already delivered or being sent are skipped, except conversions Google Ads refused: those are sent again.')
                     ->visible(fn (): bool => Gate::allows('retry', new OutboundDelivery))
                     ->action(function (Collection $records, DeliveryProcessor $processor): void {
                         $retried = $records
@@ -101,11 +104,13 @@ class OutboundDeliveriesTable
     }
 
     /**
-     * Anything not delivered and not in flight may be retried.
+     * Anything not delivered and not in flight may be retried, and a
+     * conversion the platform took but then refused.
      */
     public static function canRetry(OutboundDelivery $delivery): bool
     {
-        return in_array($delivery->status, [DeliveryStatus::Failed, DeliveryStatus::Rejected, DeliveryStatus::Retrying, DeliveryStatus::Pending, DeliveryStatus::Cancelled], true)
+        return ($delivery->result === ConversionResult::Refused
+            || in_array($delivery->status, [DeliveryStatus::Failed, DeliveryStatus::Rejected, DeliveryStatus::Retrying, DeliveryStatus::Pending, DeliveryStatus::Cancelled], true))
             && Gate::allows('retry', $delivery);
     }
 

@@ -14,6 +14,7 @@ use App\Models\OutboundDelivery;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Conversions\ConversionForwarder;
+use App\Services\Conversions\GoogleAdsConversionResults;
 use App\Services\Distribution\DistributionEngine;
 use App\Services\Lms\LmsClient;
 use App\Services\Lms\LmsPayloadBuilder;
@@ -42,7 +43,8 @@ use Throwable;
  *
  * Conversions for ad platforms (GA4, Meta) go through ConversionForwarder,
  * which checks consent and the destination again and reads each
- * platform's answer; retries use the same schedule.
+ * platform's answer; retries use the same schedule. Google Ads says later
+ * whether it accepted one (GoogleAdsConversionResults).
  */
 class DeliveryProcessor
 {
@@ -134,6 +136,7 @@ class DeliveryProcessor
             'remote_id' => $answer->remoteId ?? $delivery->remote_id,
             'next_attempt_at' => $outcome === DeliveryStatus::Retrying ? $this->nextAttemptAt($delivery) : null,
             'completed_at' => $outcome->isFinal() ? now() : null,
+            ...GoogleAdsConversionResults::afterAttempt($delivery->target, $outcome, $answer->remoteId),
         ])->save();
 
         $this->conversions->settled($delivery, $outcome);
@@ -157,7 +160,8 @@ class DeliveryProcessor
     }
 
     /**
-     * Put a failed, rejected or waiting delivery back in the queue now.
+     * Put a failed, rejected or waiting delivery, or a conversion the
+     * platform refused, back in the queue now.
      */
     public function retryNow(OutboundDelivery $delivery, User $user): void
     {
@@ -166,6 +170,11 @@ class DeliveryProcessor
             'next_attempt_at' => now(),
             'first_attempted_at' => $delivery->status->isFinal() ? now() : $delivery->first_attempted_at,
             'completed_at' => null,
+            'result' => null,
+            'result_detail' => null,
+            'result_checks' => 0,
+            'result_check_at' => null,
+            'result_at' => null,
         ])->save();
 
         $this->audit->log('delivery.retried', 'Retried delivery '.$delivery->uuid.' to '.$delivery->target->getLabel(), $delivery, user: $user);

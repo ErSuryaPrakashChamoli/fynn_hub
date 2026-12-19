@@ -4,6 +4,7 @@ use App\Enums\AlertSeverity;
 use App\Enums\ConsentChannel;
 use App\Enums\ConsentPurpose;
 use App\Enums\ConsentStatus;
+use App\Enums\ConversionResult;
 use App\Enums\ConversionStage;
 use App\Enums\DeliveryStatus;
 use App\Enums\DeliveryTarget;
@@ -22,8 +23,10 @@ use App\Models\LeadLmsState;
 use App\Models\LeadStatusChange;
 use App\Models\LeadSubmission;
 use App\Models\OutboundDelivery;
+use App\Models\User;
 use App\Services\Conversions\GoogleAdsConversionsSender;
 use App\Services\Leads\LeadTimeline;
+use App\Services\Outbound\DeliveryProcessor;
 use App\Services\Outbound\OutboundDispatcher;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -114,6 +117,9 @@ it('sends a lead\'s qualified stage to its Google Ads conversion action with the
         ->target->toBe(DeliveryTarget::GoogleAdsConversions)
         ->status->toBe(DeliveryStatus::Delivered)
         ->remote_id->toBe('a1b2c3d4-request')
+        ->result->toBe(ConversionResult::Waiting)
+        ->result_detail->toBeNull()
+        ->and($delivery->result_check_at->equalTo(now()->addMinutes(30)))->toBeTrue()
         ->and(HttpCallLog::query()->sole())->integration->toBe(Integration::Google)->operation->toBe('datamanager_ingest');
 });
 
@@ -163,7 +169,8 @@ it('reads each Data Manager answer: accepted, refused, worth retrying, or no acc
 
     expect(OutboundDelivery::query()->sole())
         ->status->toBe($outcome)
-        ->last_error->toBe($error);
+        ->last_error->toBe($error)
+        ->result->toBe($outcome === DeliveryStatus::Delivered ? ConversionResult::Waiting : null);
 })->with([
     'accepted' => [200, 'data_manager_ingested', ['REQUEST_ID' => 'a1b2c3d4-request'], DeliveryStatus::Delivered, null],
     'an invalid field' => [400, 'data_manager_error', ['CODE' => '400', 'STATUS' => 'INVALID_ARGUMENT', 'MESSAGE' => 'Request contains an invalid argument.', 'FIELD' => 'destinations[0].product_destination_id', 'DESCRIPTION' => 'Conversion action not found.'], DeliveryStatus::Rejected, 'Google Ads refused the conversion (400): Request contains an invalid argument. (destinations[0].product_destination_id: Conversion action not found.)'],
@@ -171,6 +178,40 @@ it('reads each Data Manager answer: accepted, refused, worth retrying, or no acc
     'over the quota' => [429, 'data_manager_error', ['CODE' => '429', 'STATUS' => 'RESOURCE_EXHAUSTED', 'MESSAGE' => 'Quota exceeded.', 'FIELD' => 'events', 'DESCRIPTION' => 'Too many requests.'], DeliveryStatus::Retrying, 'Google Ads did not take the conversion yet (429): Quota exceeded. (events: Too many requests.)'],
     'a server error' => [503, 'data_manager_error', ['CODE' => '503', 'STATUS' => 'UNAVAILABLE', 'MESSAGE' => 'The service is currently unavailable.', 'FIELD' => 'events', 'DESCRIPTION' => 'Try again.'], DeliveryStatus::Retrying, 'Google Ads did not take the conversion yet (503): The service is currently unavailable. (events: Try again.)'],
 ]);
+
+it('keeps the result as not known when Google names no request ID it could be looked up with', function (array $answer) {
+    Http::fake(['datamanager.googleapis.com/*' => Http::response($answer)]);
+
+    reachAdsStage(adsLead(), ConversionStage::Qualified);
+
+    expect(OutboundDelivery::query()->sole())
+        ->status->toBe(DeliveryStatus::Delivered)
+        ->remote_id->toBeNull()
+        ->result->toBe(ConversionResult::Unknown)
+        ->result_check_at->toBeNull()
+        ->result_detail->toBe('Google took the conversion without naming a request ID, so its result cannot be looked up.');
+})->with([
+    'none' => [[]],
+    'one longer than FLI keeps' => [['requestId' => str_repeat('a', 192)]],
+]);
+
+it('sends a conversion Google refused again under the same ID, and awaits its result anew', function () {
+    dataManagerAnswers(replace: ['REQUEST_ID' => 'second-request']);
+    reachAdsStage(adsLead(), ConversionStage::Qualified);
+    $delivery = OutboundDelivery::query()->sole();
+    $delivery->forceFill(['remote_id' => 'first-request', 'result' => ConversionResult::Refused, 'result_detail' => 'Google refused it.', 'result_checks' => 3, 'result_check_at' => null, 'result_at' => now()])->save();
+    $this->travel(20)->minutes();
+
+    app(DeliveryProcessor::class)->retryNow($delivery, User::factory()->create());
+
+    expect($delivery->fresh())->status->toBe(DeliveryStatus::Retrying)->result->toBeNull()->result_detail->toBeNull()->result_at->toBeNull()->result_checks->toBe(0);
+
+    app(DeliveryProcessor::class)->process($delivery->id);
+
+    expect(Http::recorded()->map(fn (array $call): string => $call[0]['events'][0]['transactionId'])->all())->toBe([$delivery->uuid, $delivery->uuid])
+        ->and($delivery->fresh())->remote_id->toBe('second-request')->result->toBe(ConversionResult::Waiting)
+        ->and($delivery->fresh()->result_check_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
 
 it('renews the access token on the next attempt after Google refuses it', function () {
     dataManagerAnswers('data_manager_error', 401, ['CODE' => '401', 'STATUS' => 'UNAUTHENTICATED', 'MESSAGE' => 'Request had invalid authentication credentials.', 'FIELD' => 'access_token', 'DESCRIPTION' => 'Invalid.']);

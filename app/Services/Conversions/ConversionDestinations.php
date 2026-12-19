@@ -3,6 +3,7 @@
 namespace App\Services\Conversions;
 
 use App\Enums\ConversionPlatform;
+use App\Enums\ConversionResult;
 use App\Enums\ConversionStage;
 use App\Enums\DeliveryStatus;
 use App\Models\ConversionDestination;
@@ -229,6 +230,34 @@ class ConversionDestinations
             'waiting' => $count(DeliveryStatus::Pending, DeliveryStatus::Retrying, DeliveryStatus::Sending),
             'not_sent' => $count(DeliveryStatus::Rejected, DeliveryStatus::Cancelled),
             'failed' => $count(DeliveryStatus::Failed),
+        ];
+    }
+
+    /**
+     * What the platform made of the conversions it took in the last 30
+     * days. Only Google Ads says; null for the others.
+     *
+     * @return array{accepted: int, refused: int, awaited: int, not_known: int}|null
+     */
+    public function results(ConversionDestination $destination): ?array
+    {
+        if ($destination->platform !== ConversionPlatform::GoogleAds) {
+            return null;
+        }
+
+        $counts = OutboundDelivery::query()
+            ->where('idempotency_key', 'like', $destination->deliveryKeyPrefix().'%')
+            ->where('created_at', '>=', now()->subDays(30))
+            ->whereNotNull('result')
+            ->selectRaw('result as outcome, count(*) as total')
+            ->groupBy('result')
+            ->pluck('total', 'outcome');
+
+        return [
+            'accepted' => (int) ($counts[ConversionResult::Accepted->value] ?? 0),
+            'refused' => (int) ($counts[ConversionResult::Refused->value] ?? 0),
+            'awaited' => (int) ($counts[ConversionResult::Waiting->value] ?? 0),
+            'not_known' => (int) ($counts[ConversionResult::Unknown->value] ?? 0),
         ];
     }
 

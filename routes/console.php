@@ -13,6 +13,7 @@ Schedule::command('fynnhub:lms-release-held')->everyMinute()->withoutOverlapping
 Schedule::command('fynnhub:publish-due')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:campaigns-dispatch')->everyMinute()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:workflows-run')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::command('fynnhub:conversion-results')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:reports-send')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('fynnhub:lms-reconcile')->hourly()->withoutOverlapping(30)->onOneServer();
