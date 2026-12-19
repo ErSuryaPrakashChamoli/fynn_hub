@@ -20,7 +20,7 @@ Updated: 2026-12-16.
 | GitHub CI | Run 49755837170 on `0b2cedb`: both jobs passed. No run yet on the later commits |
 | `main` | `ddc3a9a` (2026-12-14). The pull request from `fli/saas-foundation` is not opened yet |
 | Production deployment | Not started: no server, domain or credentials exist (H1) |
-| Backup and restore evidence | None yet: needs the production database (H1) |
+| Backup and restore evidence | Rehearsed on a scratch MySQL 8.4 database with made-up data on 2026-12-19, with the commands of `docs/DEPLOYMENT.md` section 10: the restored copy was identical. None from production yet (H1) |
 | Legal approval (P1) | Not received |
 
 Completed, pending and blocked work is listed in section 8, with the tests
@@ -71,7 +71,7 @@ platform. Each line says what to provision and how to check it.
 | Logging | Daily files or a log service | `storage/logs` rotates | Not provided |
 | Error tracking | A service such as Sentry (not built in; adding its package is a new dependency for the owner to approve) | A test exception reaches the service | Owner decision |
 | Backups | Nightly encrypted `mysqldump`, copied off the server; 30 daily and 12 monthly | List the backup store; restore test (section 6) | Not provided |
-| Uptime monitoring | External check of `/up` every minute | The monitor shows the site up | Not provided |
+| Uptime monitoring | External checks of `/up` and `/health` every minute, with an alert to the person on call | The monitor shows both up; stopping the scheduler for 15 minutes on staging raises its alert | Not provided |
 | Keys | `APP_KEY` and `FYNNHUB_BLIND_INDEX_KEY` generated once, copies in a password manager apart from backups | Two named people can retrieve them | Not provided |
 
 ## 4. Security and privacy (directive §6)
@@ -145,7 +145,7 @@ the person and the evidence (screenshot, command output, record ID) for each.
 | 10 | Encrypted backups configured | Backup job and storage location | ☐ |
 | 11 | First backup taken | File name, size, time | ☐ |
 | 12 | Restore test into a scratch database | `migrate:status` clean; a lead and an invoice open in staging | ☐ |
-| 13 | Application health | `/up` 200; `/api/v1/ping` 200 with the website key | ☐ |
+| 13 | Application health | `/up` and `/health` 200; `/api/v1/ping` 200 with the website key | ☐ |
 | 14 | Sign-in, permissions, tenant isolation | Two test organisations; neither sees the other | ☐ |
 | 15 | Agency onboarding | Organisation created, member invited and signed in | ☐ |
 | 16 | Client onboarding | Client workspace, contact, portal user signed in | ☐ |

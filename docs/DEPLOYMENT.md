@@ -15,7 +15,7 @@ and credentials are still to come (H1 in
 | Redis | Queues, cache, locks, sessions | `phpredis` extension |
 | Horizon | Queue workers (two supervisors, see `config/horizon.php`) | Run under systemd or Supervisor |
 | Scheduler | Relays, pools, campaigns, workflows, reports, monitoring, syncs, pruning (`routes/console.php`) | Cron every minute; runs on one server only |
-| S3-compatible storage | Client documents, expense receipts, the asset library | Private buckets; files are served through the app |
+| S3-compatible storage | Client documents, expense receipts, the asset library, spreadsheets waiting to be imported | A private bucket; files are served through the app or through links that expire |
 | SMTP | Invitations, campaigns, workflow and report emails, invoices, proposals | The sending domain needs SPF and DKIM |
 | ClamAV (`clamd`) | Malware scanning of assets, client documents and expense receipts | Without it, uploads stay quarantined |
 | FFmpeg (`ffmpeg`, `ffprobe`) | Reads video length and codec for platform limits; makes each clean video's thumbnail, preview and 9:16, 1:1 and 16:9 versions | Optional: without it videos are stored and scanned but not processed. The distribution's package (with libx264) is enough |
@@ -38,7 +38,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER` | `redis`, `redis`, `redis` (not `database` for the cache: its rate-limit counters deadlock under concurrent API traffic) |
 | `SESSION_SECURE_COOKIE` | `true` |
 | `MAIL_*` | The SMTP account; `MAIL_FROM_ADDRESS` on the verified domain |
-| `FLI_CLIENT_DOCUMENTS_DISK`, `FLI_RECEIPTS_DISK`, `FLI_ASSETS_DISK` | `s3`, with `AWS_*` for the bucket |
+| `FLI_CLIENT_DOCUMENTS_DISK`, `FLI_RECEIPTS_DISK`, `FLI_ASSETS_DISK`, `FLI_IMPORT_DISK` | `s3`, with `AWS_*` for the bucket (see below the table) |
 | `FLI_ASSET_SCANNER`, `FLI_CLAMAV_SOCKET` | `clamav` and the clamd socket |
 | `FLI_FFPROBE_PATH`, `FLI_FFMPEG_PATH` | `/usr/bin/ffprobe` and `/usr/bin/ffmpeg` once FFmpeg is installed. Then run `php artisan fynnhub:videos-process` once, for videos uploaded before |
 | `FLI_TRUSTED_PROXIES` | The load balancer's or proxy's addresses, when there is one (see section 4) |
@@ -51,6 +51,18 @@ Copy `.env.example` to the shared `.env` and set at least:
 
 Secrets live only in the server's `.env` (mode 600, owned by the deploy
 user), never in Git, tickets or chat.
+
+**The storage bucket.** Block all public access to it, and give FLI's key
+four rights on that bucket only: list the bucket, and read, write and delete
+its files (`s3:ListBucket`, `s3:GetObject`, `s3:PutObject`,
+`s3:DeleteObject`). For a service other than AWS, set `AWS_ENDPOINT` and, if
+the service needs it, `AWS_USE_PATH_STYLE_ENDPOINT=true`. Some services
+refuse the checksums AWS accepts: uploads then fail until both
+`AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION`
+are `when_required`. Keep `FILESYSTEM_DISK=local`: an upload passes through
+the server before it goes to the bucket. With more than one web server,
+their `storage/app/private` has to be shared. Then run
+`php artisan fynnhub:storage-check`.
 
 ## 3. Directory layout
 
@@ -192,22 +204,49 @@ With more than one server, run the scheduler on all of them: every task is
 
 ## 10. Backups and restore tests
 
-- Database: nightly
-  `mysqldump --single-transaction --routines --no-tablespaces <db> | gzip`,
-  encrypted, copied off the server; keep 30 daily and 12 monthly copies.
-  Also back up before every release (section 6, step 4).
-- Files: turn on versioning for the storage bucket, with a lifecycle rule
-  that keeps old versions for 30 days.
-- Keys: `APP_KEY` and `FYNNHUB_BLIND_INDEX_KEY` in a password manager,
-  separate from the backups. A backup without `APP_KEY` cannot be read.
-- Every month, restore the latest dump into a scratch database, run
-  `DB_DATABASE=<scratch> php artisan migrate:status` (nothing pending), open
-  a few leads and invoices in a staging copy, then drop the scratch
-  database. Record the date and result.
+**Database**, every night and before every release (section 6, step 4):
+
+```bash
+mysqldump --single-transaction --routines --no-tablespaces <db> | gzip \
+  | gpg --batch --pinentry-mode loopback --passphrase-file <file> --symmetric \
+    --cipher-algo AES256 -o fynnhub-$(date +%F-%H%M).sql.gz.gpg
+```
+
+Run it with `set -o pipefail`, so that a dump that failed is not taken for a
+backup, and alert when it fails or the file is much smaller than the last
+one. Copy it off the server; keep 30 daily and 12 monthly copies.
+
+**Files**: turn on versioning for the storage bucket, with a lifecycle rule
+that keeps old versions for 30 days.
+
+**Keys**: `APP_KEY`, `FYNNHUB_BLIND_INDEX_KEY`, anything in
+`APP_PREVIOUS_KEYS` and the backup's passphrase in a password manager,
+separate from the backups. A backup without `APP_KEY` cannot be read.
+
+**Restoring**, into a new database, never over the old one:
+
+1. `gpg --batch --pinentry-mode loopback --passphrase-file <file> --decrypt <backup> | gunzip | mysql <new db>`
+2. Put the release the backup was made with in place, with the same
+   `APP_KEY` and `FYNNHUB_BLIND_INDEX_KEY`.
+3. `DB_DATABASE=<new db> php artisan migrate:status`: nothing is pending.
+   (On a server, where the configuration is cached, change `.env` and run
+   `php artisan config:cache` instead.)
+4. In a real recovery: `php artisan down`, point `DB_DATABASE` at the new
+   database, `php artisan optimize`, reload PHP-FPM,
+   `php artisan horizon:terminate`, `php artisan up`, then the checks in
+   section 11. Deliveries made after the backup are sent again; their keys
+   keep the LMS from making duplicates. Fetch the Meta leads of the lost
+   hours with `fynnhub:meta-backfill`.
+
+Every month, restore the latest backup into a scratch database, open a few
+leads and invoices in a staging copy, search a lead by its mobile number (it
+shows that both keys are right), then drop the scratch database. Record the
+date, the time it took and the result.
 
 ## 11. Checks after each deployment
 
-1. `curl -fsS https://<host>/up` returns 200.
+1. `curl -fsS https://<host>/up` returns 200, and so does `/health` within
+   five minutes: the scheduler has run and Horizon is up.
 2. Sign in to the panel; the dashboard loads.
 3. **Monitoring → Integration monitoring** shows no new alerts; Horizon
    (platform administrators, `/horizon`) shows both supervisors running and
@@ -216,13 +255,22 @@ With more than one server, run the scheduler on all of them: every task is
 5. `GET /api/v1/ping` with the website's key returns 200.
 6. After the first deployment: submit one test enquiry through the website's
    staging site and follow it to **Leads**.
+7. After the first deployment and whenever a storage setting changes:
+   `php artisan fynnhub:storage-check`. It stores a small file on each disk,
+   reads it, opens it through a link that expires, makes sure it cannot be
+   opened without one, and deletes it. It fails, and says why, when any of
+   this does not work.
 
 ## 12. Monitoring
 
 - `fynnhub:monitor` checks integrations every 5 minutes. Organisation
   alerts go to the organisation's alert address or its owners; platform
   alerts to `FYNNHUB_ALERT_EMAIL` and `FYNNHUB_ALERT_WEBHOOK_URL`.
-- Uptime: an external check on `/up` every minute.
+- Uptime: an external check every minute on `/up` (this server answers) and
+  on `/health` (the database, the cache, the scheduler and the background
+  jobs; 503 and the name of what fails). FLI's own alerts cannot say that
+  its scheduler has stopped, so the second one is needed. Give a load
+  balancer `/up`, not `/health`.
 - Logs: `storage/logs`, rotated daily (`LOG_CHANNEL=daily`) or shipped to a
   log service.
 - Error tracking is not built in; add one (for example Sentry) when the
