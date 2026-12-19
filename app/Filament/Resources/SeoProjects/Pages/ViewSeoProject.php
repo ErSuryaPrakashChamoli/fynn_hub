@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SeoProjects\Pages;
 
+use App\Enums\AnalysisKind;
 use App\Enums\PageSpeedStrategy;
 use App\Enums\Permission;
 use App\Enums\SearchConsoleDimension;
@@ -9,6 +10,7 @@ use App\Enums\SeoSpeedCheckStatus;
 use App\Filament\Resources\LeadImports\LeadImportResource;
 use App\Filament\Resources\SeoAudits\SeoAuditResource;
 use App\Filament\Resources\SeoProjects\SeoProjectResource;
+use App\Filament\Support\AnalysisAction;
 use App\Filament\Support\DomainRules;
 use App\Jobs\ImportGoogleFigures;
 use App\Models\GoogleConnection;
@@ -16,6 +18,8 @@ use App\Models\SeoCompetitor;
 use App\Models\SeoProject;
 use App\Models\SeoSpeedCheck;
 use App\Models\User;
+use App\Services\Analysis\AnalysisFigures;
+use App\Services\Analysis\AnalysisSources;
 use App\Services\Google\SearchConsoleImport;
 use App\Services\Seo\RankChecks;
 use App\Services\Seo\SearchConsoleReport;
@@ -118,6 +122,11 @@ class ViewSeoProject extends ViewRecord
             $this->auditAction(),
             $this->speedAction(),
             $this->importRankingsAction(),
+            AnalysisAction::make(
+                AnalysisKind::Seo,
+                fn (): AnalysisFigures => app(AnalysisSources::class)->seo($this->record),
+                'the client\'s name and this project\'s figures: the latest audit and speed checks, its keywords, its competitors, and the searches and pages from Search Console',
+            )->label('Suggest improvements'),
             ActionGroup::make([
                 $this->searchConsoleAction(),
                 $this->importSearchConsoleAction(),

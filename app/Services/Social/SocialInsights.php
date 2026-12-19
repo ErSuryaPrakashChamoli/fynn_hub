@@ -166,6 +166,17 @@ class SocialInsights
     }
 
     /**
+     * The posts an account published in a period, oldest first, each with
+     * its newest figures up to the end of the period.
+     *
+     * @return Collection<int, array{publication: Publication, insight: ?PublicationInsight}>
+     */
+    public function posts(SocialAccount $account, CarbonImmutable $from, CarbonImmutable $until): Collection
+    {
+        return $this->postFigures(Publication::query()->where('social_account_id', $account->getKey())->with('contentItem'), $from, $until);
+    }
+
+    /**
      * A client's social figures for a period: posts published in it with
      * the newest figures of each up to the end of the period, and the
      * followers of its accounts at that end.

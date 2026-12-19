@@ -27,6 +27,7 @@ use App\Models\AdAccount;
 use App\Models\AdPlatformConnection;
 use App\Models\AdSpendSnapshot;
 use App\Models\AiUsage;
+use App\Models\AnalysisNote;
 use App\Models\Asset;
 use App\Models\AssetCollection;
 use App\Models\AudienceSegment;
@@ -639,6 +640,16 @@ it('keeps AI usage, its monthly count and the AI setting within each organizatio
         ->and(app(AiAssistant::class)->unavailableReason($this->organization->fresh()))->toBe('AI drafting is switched off in organization settings.');
 
     $this->actingAs($member)->get(route('filament.admin.resources.ai-usages.index', ['tenant' => $this->organization]))->assertOk()->assertDontSee('foreign-model');
+});
+
+it('keeps analysis notes, and the figures with them, within each organization', function () {
+    $member = User::factory()->role(UserRole::Owner, $this->organization)->create();
+    $foreign = TenantContext::run($this->other, fn (): AnalysisNote => AnalysisNote::factory()->create(['title' => 'Foreign analysis']));
+    $ours = AnalysisNote::factory()->create(['title' => 'Our analysis']);
+
+    $this->actingAs($member)->get(route('filament.admin.resources.analysis-notes.index', ['tenant' => $this->organization]))->assertOk()->assertSee('Our analysis')->assertDontSee('Foreign analysis');
+    $this->actingAs($member)->get(route('filament.admin.resources.analysis-notes.view', ['tenant' => $this->organization, 'record' => $foreign]))->assertNotFound();
+    $this->actingAs($member)->get(route('filament.admin.resources.analysis-notes.view', ['tenant' => $this->organization, 'record' => $ours]))->assertOk();
 });
 
 it('keeps connected LinkedIn members within each organization', function () {

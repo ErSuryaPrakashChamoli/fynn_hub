@@ -77,6 +77,32 @@ it('switches AI drafting on and off, recording who did it', function () {
         ->and(AuditLog::query()->where('action', 'organization.ai_disabled')->exists())->toBeTrue();
 });
 
+it('switches AI ideas and analysis on apart from drafting, and off with it', function () {
+    aiAnswers();
+    switchOnAiDrafting();
+    $this->organization->refresh();
+    $owner = User::factory()->role(UserRole::Owner)->create();
+    $this->actingAs($owner);
+
+    Livewire::test(EditOrganizationProfile::class)
+        ->assertSchemaStateSet(['settings.ai.enabled' => true, 'settings.ai.analysis' => false])
+        ->assertSee('to turn a question about leads into a report')
+        ->fillForm(['settings.ai.analysis' => true])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(AiAssistant::analysisIsSwitchedOnBy($this->organization->fresh()))->toBeTrue()
+        ->and($this->organization->fresh()->settings['ai']['changed_by_user_id'])->toBe($owner->id)
+        ->and(AuditLog::query()->where('action', 'like', 'organization.ai_%')->pluck('action')->all())->toBe(['organization.ai_analysis_enabled']);
+
+    $this->organization->refresh();
+    Livewire::test(EditOrganizationProfile::class)->fillForm(['settings.ai.enabled' => false])->assertDontSee('to turn a question about leads into a report')->call('save');
+
+    expect(AiAssistant::isSwitchedOnBy($this->organization->fresh()))->toBeFalse()
+        ->and($this->organization->fresh()->settings['ai']['analysis'])->toBeFalse()
+        ->and(AuditLog::query()->where('action', 'like', 'organization.ai_%')->orderBy('id')->pluck('action')->all())->toBe(['organization.ai_analysis_enabled', 'organization.ai_disabled', 'organization.ai_analysis_disabled']);
+});
+
 it('keeps AI drafting off while this server has no AI service, and hides it from plans without it', function () {
     $this->actingAs(User::factory()->role(UserRole::Owner)->create());
 

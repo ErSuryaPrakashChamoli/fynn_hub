@@ -123,8 +123,8 @@ the adapter, its contract tests, the settings and the documentation.
 
 | ID | Task | Rows | Depends on | Acceptance |
 |---|---|---|---|---|
-| M6-01 | Live AI check of the three existing uses | P17-01 | O-03 | Recorded outputs reviewed by a person |
-| M6-02 | Further AI drafts: content ideas, SEO suggestions, marketing analysis, questions about reports; each a draft for a person, with cost limits and usage log | P17-02 | — (live use needs O-03) | Never shown as fact; per-plan monthly limits |
+| M6-01 | Live AI check of every use: the three drafting uses and the six of M6-02 | P17-01, P17-02 | O-03 | Recorded outputs reviewed by a person; answer times measured, to decide whether requests need a queue |
+| M6-02 | Further AI drafts: content ideas, SEO suggestions, marketing analysis, questions about reports; each a draft for a person, with cost limits and usage log | P17-02 | — (live use needs O-03) | Never shown as fact; per-plan monthly limits | Done 2026-12-19 on FLI's side: ideas are changed, dropped or kept by a member; an analysis of SEO, paid campaigns, posts or a lead report stays an unchecked AI draft beside its figures until a member has checked it; a question about leads becomes a custom report whose figures FLI works out. An owner switches these on apart from drafting; they share the monthly allowance and the usage log. Not yet run against the live AI service (O-03) |
 | M6-03 | Object storage check against a real S3-compatible server | P1-19 | — | Upload, download, delete through FLI |
 | M6-04 | Full quality pass: suite, migrations on MySQL, upgrade from the controlled-launch schema, concurrency, security review, isolation | All | — | Results in `TEST_AND_QA_REPORT.md` |
 | M6-05 | Deployment, backup, restore, monitoring and operations documents; release evidence | P19-02, P19-03 | H1 for the production run | `COMMERCIAL_RELEASE_READINESS.md` complete |

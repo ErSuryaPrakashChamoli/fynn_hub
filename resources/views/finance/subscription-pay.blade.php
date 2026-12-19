@@ -31,7 +31,7 @@
         @else
             <form method="post" action="{{ request()->fullUrl() }}">
                 @csrf
-                <fieldset style="{{ $box }}border:0;">
+                <fieldset style="{{ $box }}border:0;margin-left:0;margin-right:0;">
                     <legend style="font-size:17px;font-weight:bold;float:left;margin-bottom:8px;">Plan</legend>
                     <div style="clear:both;">
                         @foreach ($offers as $offer)

@@ -6,6 +6,14 @@ tasks (M…) to `docs/audit/COMMERCIAL_RELEASE_MASTER_PLAN.md`.
 
 ## Unreleased — commercial release (`fli/commercial-release`)
 
+### 2026-12-19 — Milestone M6, AI and final quality assurance
+
+- Further uses of AI (M6-02, P17-02), off until an owner switches them on in Organization settings, apart from AI drafting; not yet run against the live AI service (O-03). They count against the same monthly allowance and appear in Administration → AI usage.
+  - Content → Suggest ideas: up to ten ideas for a client or brand, which a member changes, drops or keeps. Kept ones become content items at the idea stage.
+  - Analyse with AI, on an SEO project (Suggest improvements), Cost per lead, a social account and a custom report. The answer is kept under Marketing → Analysis notes as an AI draft, beside the figures the AI was given, until a member has checked it against them and saved it. A report grouped by employee cannot be sent.
+  - Reports → Ask a question: the AI turns a question about leads into a custom report's settings and is given no figures. FLI shows how it read the question and works out the answer from the leads the member may see; the report can be saved. When a setting is not on FLI's lists there is no answer, rather than one about other leads.
+- The page for paying online lines up its Plan box with the one below it.
+
 ### 2026-12-18 — Milestone M5, SaaS commercialisation
 
 - Online payment of subscriptions (M5-02, P1-13), off until the owner chooses a provider and enters its keys (O-04); built for Razorpay Payment Links and not yet run against a Razorpay account. Owners pay from Administration → Subscription or from the link in their reminder emails, which also works while the organization is suspended for not paying. They choose a plan, monthly or yearly, give the invoice details and pay on Razorpay's page; FLI never sees card data, and nothing is charged by itself later. One period can be paid ahead. A larger plan starts at once, less the unused part of what was paid online; if a period was recorded by hand, the platform changes that plan.

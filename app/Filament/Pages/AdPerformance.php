@@ -3,11 +3,16 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AdPlatform;
+use App\Enums\AnalysisKind;
 use App\Enums\DataSource;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Filament\Resources\ClientRequests\ClientRequestResource;
+use App\Filament\Support\AnalysisAction;
+use App\Models\Workspace;
 use App\Services\Ads\AdPerformanceReport;
+use App\Services\Analysis\AnalysisFigures;
+use App\Services\Analysis\AnalysisSources;
 use App\Services\Audit\AuditLogger;
 use App\Services\Platform\Entitlements;
 use App\Services\Reports\CsvExport;
@@ -24,6 +29,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -86,6 +92,11 @@ class AdPerformance extends Page
     protected function getHeaderActions(): array
     {
         return [
+            AnalysisAction::make(
+                AnalysisKind::Ads,
+                fn (): AnalysisFigures => $this->figures(),
+                'the client\'s name and these figures: the totals, the totals of as many days before, and each campaign\'s name, spend, clicks, leads and costs',
+            ),
             Action::make('export')
                 ->label('Export CSV')
                 ->icon(Heroicon::OutlinedArrowDownTray)
@@ -114,15 +125,39 @@ class AdPerformance extends Page
      */
     private function campaigns(): Collection
     {
+        return app(AdPerformanceReport::class)->campaigns($this->from(), $this->until(), $this->workspaceId(), $this->platform());
+    }
+
+    /**
+     * One client's campaigns, to be analysed: the client chosen, or the
+     * only one there is.
+     *
+     * @throws ValidationException
+     */
+    private function figures(): AnalysisFigures
+    {
+        $options = ClientRequestResource::workspaceOptions();
+        $workspaceId = $this->workspaceId() ?? (count($options) === 1 ? array_key_first($options) : null);
+
+        if ($workspaceId === null) {
+            throw ValidationException::withMessages(['workspace_id' => 'Choose one client above first.']);
+        }
+
+        return app(AnalysisSources::class)->ads(Workspace::query()->findOrFail($workspaceId), $this->from(), $this->until(), $this->platform());
+    }
+
+    private function workspaceId(): ?int
+    {
         $workspace = $this->filters['workspace_id'] ?? null;
+
+        return filled($workspace) && array_key_exists((int) $workspace, ClientRequestResource::workspaceOptions()) ? (int) $workspace : null;
+    }
+
+    private function platform(): ?AdPlatform
+    {
         $platform = $this->filters['platform'] ?? null;
 
-        return app(AdPerformanceReport::class)->campaigns(
-            $this->from(),
-            $this->until(),
-            filled($workspace) && array_key_exists((int) $workspace, ClientRequestResource::workspaceOptions()) ? (int) $workspace : null,
-            $platform instanceof AdPlatform ? $platform : AdPlatform::tryFrom((string) $platform),
-        );
+        return $platform instanceof AdPlatform ? $platform : AdPlatform::tryFrom((string) $platform);
     }
 
     private function from(): CarbonImmutable

@@ -122,7 +122,7 @@ until its connection or setting exists.
 | WhatsApp Business | Templates and campaign model; no sending adapter | — | WhatsApp Business account and approved templates (C1) |
 | SMS (DLT) | Templates with DLT IDs; no sending adapter | — | DLT-registered sender, templates and an SMS provider (C1) |
 | SMTP / email | Yes: campaigns, invitations, reports, invoices | Locally with a test mailer only | SMTP account with SPF and DKIM (H1) |
-| AI provider | Yes: provider-independent gateway, Anthropic driver, three drafting uses with human review | Recorded exchanges only (A1) | Provider agreement; `FLI_AI_DRIVER=anthropic`, `ANTHROPIC_API_KEY`; each organisation opts in |
+| AI provider | Yes: provider-independent gateway, Anthropic driver, three drafting uses with human review (the commercial release adds ideas, analysis and questions, M6-02) | Recorded exchanges only (A1) | Provider agreement; `FLI_AI_DRIVER=anthropic`, `ANTHROPIC_API_KEY`; each organisation opts in |
 | Payment provider | Not built: plans are set by platform administrators | — | Choose a provider (C1) |
 | SEO and rank-tracking providers | Imports of rank-tracker and Search Console exports; own site auditor | Imports: yes | Provider API access (C1) |
 

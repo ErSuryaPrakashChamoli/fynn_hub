@@ -1,6 +1,6 @@
 # Integration Status — FLI (FynnHub)
 
-Last updated 2026-12-18 (M5-02). **No integration has yet run against a live
+Last updated 2026-12-19 (M6-02). **No integration has yet run against a live
 provider.** "Contract-tested" means automated tests against recorded or
 documented responses; it is not live verification. Live verification is
 recorded here only with the date, the environment and the evidence.
@@ -228,8 +228,9 @@ confirmed when the account is opened. Owner items (O-xx) are in
 
 ### AI (Anthropic)
 
-- **In FLI:** `TextGenerator` contract with a `none` driver (default) and an Anthropic driver on the official SDK; per-plan switch, owner opt-in, monthly usage counts, usage log, human review of every draft.
-- **Missing in code:** further AI drafts (M6-02).
+- **In FLI:** `TextGenerator` contract with a `none` driver (default) and an Anthropic driver on the official SDK; per-plan switch, owner opt-in, monthly usage counts, usage log, human review of every draft. Since 2026-12-19 (M6-02) also content ideas, analysis of SEO, paid campaigns, posts and lead reports, and questions about leads, with an owner opt-in of their own.
+- **Not verified:** nothing has run against the live API. Requests and answers follow Anthropic's public documentation; content ideas and questions rely on its structured outputs (documentation read 2026-12-19: no beta header, at most 16 fields of more than one type, and FLI's largest schema has 8).
+- **Missing in code:** nothing known.
 - **Needed (O-03):** API key with a spend limit. No sandbox exists, so the first live run is the live verification (M6-01).
 
 ## 3. Live verification log

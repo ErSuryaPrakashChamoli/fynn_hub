@@ -75,7 +75,7 @@ class AnthropicTextGenerator implements TextGenerator
                 messages: [['role' => 'user', 'content' => $prompt->input]],
                 model: $this->model,
                 fallbacks: $this->refusalFallback ? 'default' : null,
-                outputConfig: ['effort' => $this->effort],
+                outputConfig: ['effort' => $this->effort, ...($prompt->schema === null ? [] : ['format' => ['type' => 'json_schema', 'schema' => $prompt->schema]])],
                 system: $prompt->instructions,
                 betas: $this->refusalFallback ? [self::RefusalFallbackBeta] : null,
             );

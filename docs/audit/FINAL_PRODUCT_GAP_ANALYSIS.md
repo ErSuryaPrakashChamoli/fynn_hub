@@ -69,7 +69,7 @@ controlled-launch scope is built and tested.
 | Item | Rows | Justification | Revisit when |
 |---|---|---|---|
 | Container image | P19-05 | No container runtime on the development machine to build and test one; the directive asks for Docker "where appropriate"; the deployment kit covers Nginx, PHP-FPM and systemd | The hosting choice calls for containers |
-| Further AI uses (ideas, SEO suggestions, analysis, natural-language analytics) | P17-02 | No live AI account yet; each use must be judged on real outputs before customers rely on it | A1 is live and the three existing uses have been reviewed |
+| Further AI uses (ideas, SEO suggestions, analysis, natural-language analytics) | P17-02 | No live AI account yet; each use must be judged on real outputs before customers rely on it | Built in the commercial release on 2026-12-19 (M6-02), off until an owner switches it on; customers rely on it after A1 is live and the answers have been reviewed (M6-01) |
 
 ## 3. Limitations named in the readiness report
 
@@ -79,7 +79,7 @@ controlled-launch scope is built and tested.
 | AI drafts run while the person waits | Keep for now | Deferred until live use | Drafts are short and limited to 25 seconds; measure real response times after A1 before adding a queue |
 | E-invoicing (IRN) | Build when a customer needs it | Commercial release | Required only above the e-invoicing turnover threshold; needs registration with the invoice registration portal; the accountant (F1) confirms when FynnEdge itself needs it |
 | Per-ad reporting | Part of the campaign record | Commercial release (P6-03) | Ad set and ad rows are summed to campaigns today |
-| Advanced AI | Deferred | See section 2 | P17-02 |
+| Advanced AI | Built in the commercial release (M6-02), not live | See section 2 | P17-02 |
 | Lead search by name and year-long exports at 262,000 leads | Keep, with a trigger | Deferred | 1.2–2.6 s search and a 2½-minute export at 262,000 leads per organisation; the first launch is far below that. Add a search index when an organisation passes 200,000 leads; scheduled reports cover very large exports |
 
 ## 4. External dependencies and their owners

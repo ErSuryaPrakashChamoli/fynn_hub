@@ -42,6 +42,21 @@ enum ReportMetric: string implements HasLabel
         };
     }
 
+    /**
+     * A value as shown on screen: amounts in the currency given, rates as
+     * percentages, nothing as a dash.
+     */
+    public function format(int|float|null $value, string $currency): string
+    {
+        return match (true) {
+            $value === null => '—',
+            $this->isAmount() => $currency.' '.number_format((float) $value, 2),
+            $this === self::AverageQualityScore => number_format((float) $value, 1),
+            $this->isRate() => number_format((float) $value, 1).'%',
+            default => number_format((float) $value),
+        };
+    }
+
     public function isAmount(): bool
     {
         return $this === self::ApprovedAmount || $this === self::DisbursedAmount;

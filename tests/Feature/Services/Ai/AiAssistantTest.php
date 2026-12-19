@@ -105,3 +105,59 @@ it('never sends a request while AI drafting is switched off', function () {
     expect($ai->prompts)->toBe([])
         ->and(app(AiAssistant::class)->usedThisMonth($this->organization))->toBe(0);
 });
+
+it('needs AI analysis switched on as well for anything but the drafting uses', function () {
+    aiAnswers();
+    switchOnAiDrafting();
+    $assistant = app(AiAssistant::class);
+
+    foreach (array_keys(AiUsage::Purposes) as $purpose) {
+        $isDrafting = in_array($purpose, ['reputation.reply', 'content.copy', 'client_report.summary'], true);
+
+        expect($assistant->unavailableReason($this->organization->fresh(), $purpose))->toBe($isDrafting ? null : 'AI ideas and analysis are switched off in organization settings.');
+    }
+
+    switchOnAiAnalysis();
+
+    expect(array_filter(array_keys(AiUsage::Purposes), fn (string $purpose): bool => ! $assistant->isAvailableTo($this->organization->fresh(), $purpose)))->toBe([]);
+
+    $this->organization->forceFill(['settings' => ['ai' => ['enabled' => false, 'analysis' => true]]])->save();
+
+    expect($assistant->unavailableReason($this->organization->fresh(), 'analysis.ads'))->toBe('AI drafting is switched off in organization settings.')
+        ->and(AiAssistant::analysisIsSwitchedOnBy($this->organization->fresh()))->toBeFalse();
+});
+
+it('sends nothing for analysis while only drafting is switched on', function () {
+    $ai = aiAnswers(new AiReply('{"ideas":[]}', 'claude-opus-5-5', 500, 40));
+    switchOnAiDrafting();
+
+    expect(fn () => app(AiAssistant::class)->draftData('content.ideas', $this->prompt, $this->item, $this->member))
+        ->toThrow(AiDraftFailed::class, 'AI ideas and analysis are switched off in organization settings.');
+
+    expect($ai->prompts)->toBe([])
+        ->and(AiUsage::query()->count())->toBe(0);
+});
+
+it('gives back data, and records an answer that is not data as unfinished', function () {
+    aiAnswers(new AiReply('{"ideas":[{"title":"EMI explained"}]}', 'claude-opus-5-5', 500, 40), new AiReply('Here are some ideas', 'claude-opus-5-5', 510, 30));
+    switchOnAiAnalysis();
+
+    expect(app(AiAssistant::class)->draftData('content.ideas', $this->prompt, $this->item, $this->member))->toBe(['ideas' => [['title' => 'EMI explained']]])
+        ->and(fn () => app(AiAssistant::class)->draftData('content.ideas', $this->prompt, $this->item, $this->member))->toThrow(AiDraftFailed::class, 'The AI did not finish its answer. Try again.')
+        ->and(AiUsage::query()->orderBy('id')->get()->map(fn (AiUsage $usage): array => [$usage->outcome, $usage->input_tokens, $usage->output_tokens])->all())->toBe([
+            [AiOutcome::Succeeded, 500, 40],
+            [AiOutcome::Incomplete, 510, 30],
+        ])
+        ->and(AuditLog::query()->where('action', 'ai.drafted')->count())->toBe(1);
+});
+
+it('still counts as used once the month\'s allowance is gone', function () {
+    aiAnswers();
+    $this->organization->update(['plan' => Plan::Business]);
+    switchOnAiAnalysis();
+    app(UsageMeter::class)->increment(AiAssistant::UsageMetric, 300, $this->organization->id);
+
+    expect(app(AiAssistant::class))
+        ->isAvailableFor('report.question')->toBeFalse()
+        ->isUsedFor('report.question')->toBeTrue();
+});

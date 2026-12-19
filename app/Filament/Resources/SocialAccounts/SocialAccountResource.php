@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SocialAccounts;
 
+use App\Enums\AnalysisKind;
 use App\Enums\Feature;
 use App\Enums\Permission;
 use App\Enums\PublisherKind;
@@ -11,11 +12,14 @@ use App\Filament\Resources\ClientRequests\ClientRequestResource;
 use App\Filament\Resources\SocialAccounts\Pages\CreateSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\EditSocialAccount;
 use App\Filament\Resources\SocialAccounts\Pages\ListSocialAccounts;
+use App\Filament\Support\AnalysisAction;
 use App\Filament\Support\DomainRules;
 use App\Models\GoogleConnection;
 use App\Models\MetaPage;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\Analysis\AnalysisFigures;
+use App\Services\Analysis\AnalysisSources;
 use App\Services\Google\GoogleBusinessProfile;
 use App\Services\Platform\Entitlements;
 use App\Services\Social\SocialAccountManager;
@@ -159,6 +163,7 @@ class SocialAccountResource extends Resource
                 EditAction::make(),
                 ActionGroup::make([
                     self::insightsAction(),
+                    self::analyseAction(),
                     self::recordFollowersAction(),
                     self::checkAction(),
                     self::disableAction(),
@@ -189,6 +194,23 @@ class SocialAccountResource extends Resource
             })
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close');
+    }
+
+    /**
+     * An AI draft about the posts of the last 90 days: enough of them to
+     * compare.
+     */
+    public static function analyseAction(): Action
+    {
+        return AnalysisAction::make(
+            AnalysisKind::Posts,
+            function (SocialAccount $record): AnalysisFigures {
+                $until = CarbonImmutable::now(TenantContext::timezone())->endOfDay();
+
+                return app(AnalysisSources::class)->posts($record, $until->subDays(89)->startOfDay(), $until);
+            },
+            'the client\'s and the account\'s names, the account\'s totals for the last 90 days, and each post\'s format, title, text, time and figures',
+        )->label('Analyse posts with AI');
     }
 
     /**

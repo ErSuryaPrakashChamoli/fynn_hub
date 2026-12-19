@@ -96,6 +96,16 @@ it('asks Claude through the Messages API with the instructions, the input, low e
         ->and($body)->not->toHaveKey('thinking');
 });
 
+it('asks for data in the shape of the prompt\'s schema', function () {
+    $sent = [];
+    $schema = ['type' => 'object', 'properties' => ['title' => ['type' => 'string']], 'required' => ['title'], 'additionalProperties' => false];
+    $reply = anthropicAnswering([anthropicMessage([['type' => 'text', 'text' => '{"title":"EMI explained"}']])], $sent)
+        ->generate(new AiPrompt('You suggest ideas.', 'Client: Acme', $schema));
+
+    expect($reply->text)->toBe('{"title":"EMI explained"}')
+        ->and(json_decode((string) $sent[0]['request']->getBody(), true)['output_config'])->toBe(['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]]);
+});
+
 it('leaves the refusal fallback out when it is switched off', function () {
     $sent = [];
     anthropicAnswering([anthropicMessage([['type' => 'text', 'text' => 'Thanks!']])], $sent, refusalFallback: false)

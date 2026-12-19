@@ -79,7 +79,7 @@ too, as it has not been carried out on a server.
 | 22 | Marketing analytics and reporting | P15-01–P15-05 | Complete and verified (core); P15-05 partially implemented | Campaign and team filters, custom reports |
 | 23 | Agency finance and profitability | P16-01, P16-03 | Partially implemented | Accountant review (F1), e-invoicing, scheduled retainers, statements |
 | 24 | Resource and employee workload | P16-02, P16-04, P15-06 | Partially implemented | Planned work against weekly capacity; departments |
-| 25 | AI-assisted marketing intelligence | P17-01, P17-02 | Implemented but not live-verified; P17-02 deferred | AI account (A1); further uses after it |
+| 25 | AI-assisted marketing intelligence | P17-01, P17-02 | Implemented but not live-verified; P17-02 in the commercial release only (M6-02) | AI account (A1) |
 | 26 | SaaS subscriptions, security and governance | P1-13–P1-16, P18-01–P18-10 | Security: complete and verified. Billing: partially implemented | Payment provider (C1); retention period (P1); error tracking (owner decision) |
 
 ## 4. Requirements from earlier discussions

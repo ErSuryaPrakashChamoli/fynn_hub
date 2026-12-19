@@ -131,6 +131,55 @@ it('offers AI copy only where it applies, and says why a suggestion failed', fun
     $page()->assertActionHidden('suggestCopy');
 });
 
+it('opens the AI\'s ideas to be changed or dropped, and keeps the rest as ideas', function () {
+    aiAnswers(new AiReply(json_encode(['ideas' => [
+        ['title' => 'EMI explained', 'format' => 'reel', 'platforms' => ['instagram'], 'objective' => 'Show how an EMI is made up.'],
+        ['title' => 'Loan myths', 'format' => 'carousel', 'platforms' => [], 'objective' => 'Correct three myths.'],
+    ]]), 'claude-opus-5-5', 800, 400));
+    switchOnAiAnalysis();
+    $this->actingAs($this->manager);
+
+    $page = Livewire::test(ListContentItems::class)
+        ->callAction('suggestIdeas', data: ['workspace_id' => $this->workspace->id, 'platforms' => ['instagram'], 'count' => 2, 'guidance' => 'First-time buyers'])
+        ->assertActionMounted('keepIdeas')
+        ->assertMountedActionModalSee('Suggested by AI.');
+
+    expect(ContentItem::query()->count())->toBe(0);
+
+    $ideas = array_slice($page->instance()->mountedActions[0]['data']['ideas'], 0, 1, true);
+    $ideas[array_key_first($ideas)]['title'] = 'EMI in 30 seconds';
+    $page->set('mountedActions.0.data.ideas', $ideas)->callMountedAction()->assertHasNoFormErrors()->assertNotified('One idea kept');
+
+    expect(ContentItem::query()->sole())
+        ->title->toBe('EMI in 30 seconds')
+        ->stage->toBe(ContentStage::Idea)
+        ->workspace_id->toBe($this->workspace->id)
+        ->objective->toBe('Show how an EMI is made up.')
+        ->created_by_user_id->toBe($this->manager->id);
+});
+
+it('suggests ideas only to those who manage content, for their own clients, once AI analysis is on', function () {
+    $ai = aiAnswers();
+    switchOnAiDrafting();
+    $this->actingAs($this->manager);
+
+    Livewire::test(ListContentItems::class)->assertActionHidden('suggestIdeas');
+
+    switchOnAiAnalysis();
+
+    Livewire::test(ListContentItems::class)->assertActionVisible('suggestIdeas');
+    TenantContext::restrictToWorkspaces([$this->workspace->id]);
+    Livewire::test(ListContentItems::class)
+        ->callAction('suggestIdeas', data: ['workspace_id' => $this->otherWorkspace->id, 'count' => 2])
+        ->assertHasFormErrors(['workspace_id']);
+
+    expect($ai->prompts)->toBe([]);
+
+    TenantContext::restrictToWorkspaces(null);
+    $this->actingAs(User::factory()->role(UserRole::Analyst)->create());
+    Livewire::test(ListContentItems::class)->assertActionHidden('suggestIdeas');
+});
+
 it('shows a client only their content once it is in front of them, and lets them decide', function () {
     $inReview = ContentItem::factory()->stage(ContentStage::ClientReview)->create(['workspace_id' => $this->workspace->id, 'current_version' => 1]);
     $inProduction = ContentItem::factory()->stage(ContentStage::InProduction)->create(['workspace_id' => $this->workspace->id]);

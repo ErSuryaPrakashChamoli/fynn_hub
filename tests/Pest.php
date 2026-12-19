@@ -279,6 +279,15 @@ function switchOnAiDrafting(): void
 }
 
 /**
+ * Switch on AI ideas, analysis and questions too, as an owner would.
+ */
+function switchOnAiAnalysis(): void
+{
+    $organization = TenantContext::organization();
+    $organization->forceFill(['settings' => [...$organization->settings ?? [], 'ai' => ['enabled' => true, 'analysis' => true]]])->save();
+}
+
+/**
  * Set up everything needed to pay for FLI online: Razorpay's keys, the
  * prices, and FynnEdge in Maharashtra as the seller, with 18% GST.
  */

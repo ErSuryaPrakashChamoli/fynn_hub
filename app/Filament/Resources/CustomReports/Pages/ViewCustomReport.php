@@ -2,12 +2,17 @@
 
 namespace App\Filament\Resources\CustomReports\Pages;
 
+use App\Enums\AnalysisKind;
 use App\Enums\Permission;
+use App\Enums\ReportDimension;
 use App\Enums\ReportFormat;
 use App\Enums\ReportMetric;
 use App\Enums\ReportType;
 use App\Filament\Resources\CustomReports\CustomReportResource;
+use App\Filament\Support\AnalysisAction;
 use App\Models\CustomReport;
+use App\Services\Analysis\AnalysisFigures;
+use App\Services\Analysis\AnalysisSources;
 use App\Services\Audit\AuditLogger;
 use App\Services\Reports\CustomReportBuilder;
 use App\Services\Reports\ReportFilters;
@@ -70,18 +75,11 @@ class ViewCustomReport extends ViewRecord
     }
 
     /**
-     * A metric as shown on screen: amounts in the organization's currency,
-     * rates as percentages, nothing as a dash.
+     * A metric as shown on screen, amounts in the organization's currency.
      */
     public function display(ReportMetric $metric, int|float|null $value): string
     {
-        return match (true) {
-            $value === null => '—',
-            $metric->isAmount() => ($this->currency ??= TenantContext::currency()).' '.number_format((float) $value, 2),
-            $metric === ReportMetric::AverageQualityScore => number_format((float) $value, 1),
-            $metric->isRate() => number_format((float) $value, 1).'%',
-            default => number_format((float) $value),
-        };
+        return $metric->format($value, $this->currency ??= TenantContext::currency());
     }
 
     protected function getHeaderActions(): array
@@ -101,6 +99,11 @@ class ViewCustomReport extends ViewRecord
                     $this->startDate = (string) $data['startDate'];
                     $this->endDate = (string) $data['endDate'];
                 }),
+            AnalysisAction::make(
+                AnalysisKind::Leads,
+                fn (): AnalysisFigures => app(AnalysisSources::class)->leads($this->record, $this->reportFilters(), CustomReportResource::describeFilters($this->record)),
+                'the report\'s name, its dates, the leads it is narrowed to, and its rows and totals as shown below',
+            )->hidden(fn (): bool => in_array(ReportDimension::Employee, $this->record->dimensionList(), true)),
             Action::make('export')
                 ->label('Export')
                 ->icon(Heroicon::OutlinedArrowDownTray)

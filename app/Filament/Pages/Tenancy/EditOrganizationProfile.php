@@ -25,6 +25,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Pages\Tenancy\EditTenantProfile;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -40,6 +41,12 @@ class EditOrganizationProfile extends EditTenantProfile
      * Set while saving when AI drafting is being switched on (true) or off.
      */
     protected ?bool $aiSwitchedTo = null;
+
+    /**
+     * Set while saving when AI ideas and analysis are being switched on
+     * (true) or off.
+     */
+    protected ?bool $aiAnalysisSwitchedTo = null;
 
     /**
      * Set while saving when the security rules change.
@@ -171,7 +178,12 @@ class EditOrganizationProfile extends EditTenantProfile
                             ->disabled(fn (): bool => ! app(AiAssistant::class)->isConfigured())
                             ->helperText(fn (): string => app(AiAssistant::class)->isConfigured()
                                 ? 'When on, the AI service ('.app(TextGenerator::class)->provider().') is sent, for each suggestion, the client\'s name and either the review being answered (its text, rating and platform), the content item\'s brief, format and platforms (with its draft and the reviewer\'s comment when it came back for changes), or a monthly report\'s totals (leads, ad spend, deliverables, posts, messages). Nothing about individual leads or contacts is sent, and nothing is sent until a member asks.'
-                                : 'AI drafting is not set up on this server.'),
+                                : 'AI drafting is not set up on this server.')
+                            ->live(),
+                        Toggle::make('settings.ai.analysis')
+                            ->label('Also use AI for ideas, analysis and questions')
+                            ->visible(fn (Get $get): bool => app(AiAssistant::class)->isConfigured() && (bool) $get('settings.ai.enabled'))
+                            ->helperText('When on, members can also ask the AI for content ideas (it is sent the client\'s name, the brand\'s description, voice and rules, and the titles of recent content); for an analysis of SEO, paid campaigns, social posts or a lead report (it is sent the client\'s name and those figures: totals by keyword, page, campaign, post or report row, with the texts of published posts); and to turn a question about leads into a report (it is sent the question and the names of your sources, products, clients, campaigns and teams, but no figures). No lead, contact or employee is sent, and a member checks every answer.'),
                         TextEntry::make('ai_usage')
                             ->label('Suggestions this month')
                             ->state(fn (Organization $record): string => self::aiUsage($record)),
@@ -225,9 +237,12 @@ class EditOrganizationProfile extends EditTenantProfile
 
         if (array_key_exists('ai', $data['settings'])) {
             $enabled = (bool) ($data['settings']['ai']['enabled'] ?? false);
+            $analysis = (bool) ($data['settings']['ai']['analysis'] ?? false);
             $this->aiSwitchedTo = $enabled === AiAssistant::isSwitchedOnBy($this->tenant) ? null : $enabled;
-            $data['settings']['ai'] = $this->aiSwitchedTo === null ? $this->tenant->settings['ai'] ?? ['enabled' => false] : [
+            $this->aiAnalysisSwitchedTo = $analysis === AiAssistant::analysisIsSwitchedOnBy($this->tenant) ? null : $analysis;
+            $data['settings']['ai'] = $this->aiSwitchedTo === null && $this->aiAnalysisSwitchedTo === null ? $this->tenant->settings['ai'] ?? ['enabled' => false] : [
                 'enabled' => $enabled,
+                'analysis' => $analysis,
                 'changed_by_user_id' => Filament::auth()->id(),
                 'changed_at' => now()->toIso8601String(),
             ];
@@ -280,7 +295,7 @@ class EditOrganizationProfile extends EditTenantProfile
     }
 
     /**
-     * Changed security rules, and who switched AI drafting on or off (the
+     * Changed security rules, and who switched a use of AI on or off (the
      * organization's consent to send data to the AI service), go in the
      * audit log.
      */
@@ -292,14 +307,16 @@ class EditOrganizationProfile extends EditTenantProfile
             app(AuditLogger::class)->log('organization.security_changed', 'Security rules changed', $this->tenant, $this->securityChange, $user instanceof User ? $user : null);
         }
 
-        if ($this->aiSwitchedTo !== null) {
-            app(AuditLogger::class)->log(
-                $this->aiSwitchedTo ? 'organization.ai_enabled' : 'organization.ai_disabled',
-                $this->aiSwitchedTo ? 'AI drafting switched on' : 'AI drafting switched off',
-                $this->tenant,
-                [],
-                $user instanceof User ? $user : null,
-            );
+        foreach (['ai' => ['AI drafting', $this->aiSwitchedTo], 'ai_analysis' => ['AI ideas and analysis', $this->aiAnalysisSwitchedTo]] as $use => [$name, $switchedTo]) {
+            if ($switchedTo !== null) {
+                app(AuditLogger::class)->log(
+                    "organization.{$use}_".($switchedTo ? 'enabled' : 'disabled'),
+                    "{$name} switched ".($switchedTo ? 'on' : 'off'),
+                    $this->tenant,
+                    [],
+                    $user instanceof User ? $user : null,
+                );
+            }
         }
     }
 

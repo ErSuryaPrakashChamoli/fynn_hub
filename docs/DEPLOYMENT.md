@@ -42,7 +42,7 @@ Copy `.env.example` to the shared `.env` and set at least:
 | `FLI_ASSET_SCANNER`, `FLI_CLAMAV_SOCKET` | `clamav` and the clamd socket |
 | `FLI_FFPROBE_PATH`, `FLI_FFMPEG_PATH` | `/usr/bin/ffprobe` and `/usr/bin/ffmpeg` once FFmpeg is installed. Then run `php artisan fynnhub:videos-process` once, for videos uploaded before |
 | `FLI_TRUSTED_PROXIES` | The load balancer's or proxy's addresses, when there is one (see section 4) |
-| `FLI_AI_DRIVER`, `ANTHROPIC_API_KEY` | `none` until there is an AI provider agreement (A1); then `anthropic` and the key. Organisations still switch AI drafting on themselves. Leave `FLI_AI_TIMEOUT` (25 s) below the web server's request time limit |
+| `FLI_AI_DRIVER`, `ANTHROPIC_API_KEY` | `none` until there is an AI provider agreement (A1); then `anthropic` and the key. Organisations still switch AI drafting on themselves, and AI ideas, analysis and questions apart from it. Leave `FLI_AI_TIMEOUT` (25 s) below the web server's request time limit |
 | `FYNNHUB_REQUIRE_MFA` | `true` |
 | `FYNNHUB_MOCKS_ENABLED` | `false` |
 | `FYNNHUB_ALERT_EMAIL`, `FYNNHUB_ALERT_WEBHOOK_URL` | Where platform alerts go (queue failures, platform-wide checks). Each organisation's own alerts go to the alert address in its profile, or to its owners |

@@ -31,6 +31,12 @@ class AiUsage extends Model
         'reputation.reply' => 'Review reply',
         'content.copy' => 'Content copy',
         'client_report.summary' => 'Monthly report summary',
+        'content.ideas' => 'Content ideas',
+        'analysis.seo' => 'SEO suggestions',
+        'analysis.ads' => 'Paid campaign analysis',
+        'analysis.posts' => 'Post analysis',
+        'analysis.leads' => 'Lead report analysis',
+        'report.question' => 'Question about leads',
     ];
 
     /**
