@@ -138,6 +138,11 @@ jobs:
       - name: Migrate
         run: php artisan migrate --force --no-interaction
 
+      - name: Seed a new installation, twice (it may be run again)
+        run: |
+          php artisan db:seed --force --no-interaction
+          php artisan db:seed --force --no-interaction
+
       - name: Roll every migration back
         run: php artisan migrate:reset --force --no-interaction
 

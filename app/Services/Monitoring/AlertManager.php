@@ -13,8 +13,10 @@ use App\Models\User;
 use App\Notifications\AlertRaised;
 use App\Services\Audit\AuditLogger;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Raises and resolves operational alerts. One open alert exists per key in
@@ -112,9 +114,40 @@ class AlertManager
             $routes->route('fynnhub-webhook', $webhook);
         }
 
-        $routes->notify(new AlertRaised($alert));
+        if ($this->send($routes, new AlertRaised($alert))) {
+            $alert->forceFill(['notified_at' => now()])->save();
+        }
+    }
 
-        $alert->forceFill(['notified_at' => now()])->save();
+    /**
+     * Through the queue, except for what the queue cannot carry: alerts
+     * about itself, and every alert while it takes nothing. Those are sent
+     * here and now, one channel at a time, so that a mail server that is
+     * down too does not hold back the webhook.
+     */
+    private function send(AnonymousNotifiable $routes, AlertRaised $notification): bool
+    {
+        if ($notification->alert->integration !== Integration::Queue) {
+            try {
+                $routes->notify($notification);
+
+                return true;
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        $sent = false;
+
+        foreach ($notification->via($routes) as $channel) {
+            $sent = rescue(function () use ($routes, $notification, $channel): bool {
+                Notification::sendNow($routes, $notification, [$channel]);
+
+                return true;
+            }, false) || $sent;
+        }
+
+        return $sent;
     }
 
     /**
