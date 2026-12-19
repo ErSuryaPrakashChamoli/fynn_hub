@@ -30,10 +30,10 @@ executed.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | Full automated suite on the latest code | Passed 2026-12-19 on the code of `a614c55`: 1,454 tests, and the 7 that need real tools in a run of their own (section 8) | `php artisan test --compact`, with the real-tool settings below |
+| 1 | Full automated suite on the latest code | Passed 2026-12-19 on the code of `7b25e6a`: 1,456 tests, and the 14 that need real tools or a bucket in a run of their own (section 8) | `php artisan test --compact`, with the real-tool settings below |
 | 2 | Database migrations on MySQL 8.4 | Passed 2026-12-19: 118 migrations forward, a new installation seeded twice, all rolled back, forward again | MySQL 8.4.13, scratch database, dropped afterwards; CI job `mysql-migrations` repeats it on every push |
 | 3 | Dependency security checks | Passed 2026-12-19, no advisories. On 2026-12-16 after updating 18 Symfony components to their 8.2 patch releases (33 advisories published that morning, 7 packages); `npm audit --omit=dev`: 0 | `composer audit`: no advisories |
-| 4 | Real FFmpeg and ClamAV checks | Passed on this machine (FFmpeg 8.0.1, ClamAV 1.5.5) | `VideoProcessingWithFfmpegTest`, `ClamAvScannerWithClamdTest`; CI installs both from the next push |
+| 4 | Real FFmpeg, ClamAV and bucket checks | Passed on this machine (FFmpeg 8.0.1, ClamAV 1.5.5, SeaweedFS 4.58) | `VideoProcessingWithFfmpegTest`, `ClamAvScannerWithClamdTest`, `ObjectStorageWithBucketTest`; CI installs FFmpeg and ClamAV from the next push |
 | 5 | Tenant isolation and permissions | Passed (part of the suite) | `TenantIsolationTest`, `PanelAuthorizationTest`, resource tests |
 | 6 | Concurrency | Passed 2026-12-19: 9 of 9 racing scenarios | `tests/Concurrency/run.php` on MySQL 8.4.13 (same person, many people, same idempotency key, pool claim, invoice numbers new and same series, last seat, last workspace, owners) |
 | 7 | Integration contract tests | Passed (part of the suite) | `ApiContractTest` (OpenAPI file parses; every v1 route documented), webhook, LMS outbox and event tests |
@@ -46,7 +46,10 @@ executed.
 Real-tool settings for check 1 on a development machine:
 `FLI_TEST_FFMPEG_PATH`, `FLI_TEST_FFPROBE_PATH` (the binaries) and
 `FLI_TEST_CLAMD_SOCKET` (`unix:///path/to/clamd.sock`), with
-`FLI_TEST_CLAMD_STREAM_MAX_BYTES` set to clamd's `StreamMaxLength`.
+`FLI_TEST_CLAMD_STREAM_MAX_BYTES` set to clamd's `StreamMaxLength`. For
+`ObjectStorageWithBucketTest`, a test bucket in `FLI_TEST_S3_BUCKET`,
+`FLI_TEST_S3_KEY`, `FLI_TEST_S3_SECRET`, `FLI_TEST_S3_REGION` and, for a
+service other than AWS, `FLI_TEST_S3_ENDPOINT`; CI has none and skips it.
 
 ## 3. Production infrastructure (directive §5, external item H1)
 
@@ -169,17 +172,18 @@ application, tests, docs and CI files; no `.env`, keys or dumps.
 
 ### Completed (2026-12-19)
 
-- Uploads and spreadsheet imports work, and fail loudly, when files are in a bucket; `fynnhub:storage-check` tries every disk (DEF-31 to DEF-33). Not yet run against a real S3-compatible server.
+- Uploads and spreadsheet imports work, and fail loudly, when files are in a bucket; `fynnhub:storage-check` tries every disk (DEF-31 to DEF-33).
+- FLI's uploads, spreadsheet imports, links and video processing run on a real S3-compatible server (SeaweedFS 4.58, on this machine), with a key that has only the four rights of `docs/DEPLOYMENT.md`. Its first run found that every upload needed a fifth right (DEF-36, fixed). The production bucket is still to be checked (H1).
 - The first installation can be seeded: `db:seed --force` failed until now (DEF-34).
 - An outage of the background jobs is reported without them, and `/health` lets an outside check see a stopped scheduler (DEF-35).
 - Backup, restore, a change of `APP_KEY` and going back from the commercial release to this one rehearsed on scratch MySQL 8.4 databases.
 
-| Test on the code of `a614c55` | Result |
+| Test | Result |
 |---|---|
-| Full suite | 1,454 passed, 7,506 assertions, 7 skipped |
-| The 7 skipped tests, real FFmpeg 8.0.1 and ClamAV 1.5.5 | 7 passed |
-| MySQL 8.4.13: 118 migrations forward, seeded twice, all back, forward | Passed, the same schema |
-| Concurrency suite on MySQL 8.4.13 | 9 of 9 scenarios passed |
+| Full suite on the code of `7b25e6a` | 1,456 passed, 7,510 assertions, 14 skipped |
+| The 14 skipped tests on the code of `7b25e6a`, real FFmpeg 8.0.1, ClamAV 1.5.5 and SeaweedFS 4.58 | 14 passed |
+| MySQL 8.4.13 on the code of `a614c55`: 118 migrations forward, seeded twice, all back, forward | Passed, the same schema |
+| Concurrency suite on MySQL 8.4.13, on the code of `a614c55` | 9 of 9 scenarios passed |
 | `composer audit`, `npm audit --omit=dev` | No advisories / 0 vulnerabilities |
 
 Decisions on each remaining item: `FINAL_PRODUCT_GAP_ANALYSIS.md`.

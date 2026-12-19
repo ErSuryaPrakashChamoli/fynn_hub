@@ -55,14 +55,15 @@ user), never in Git, tickets or chat.
 **The storage bucket.** Block all public access to it, and give FLI's key
 four rights on that bucket only: list the bucket, and read, write and delete
 its files (`s3:ListBucket`, `s3:GetObject`, `s3:PutObject`,
-`s3:DeleteObject`). For a service other than AWS, set `AWS_ENDPOINT` and, if
-the service needs it, `AWS_USE_PATH_STYLE_ENDPOINT=true`. Some services
-refuse the checksums AWS accepts: uploads then fail until both
-`AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION`
-are `when_required`. Keep `FILESYSTEM_DISK=local`: an upload passes through
-the server before it goes to the bucket. With more than one web server,
-their `storage/app/private` has to be shared. Then run
-`php artisan fynnhub:storage-check`.
+`s3:DeleteObject`). It needs no other: FLI sends no access control lists, so
+they can stay disabled on the bucket, as AWS sets new ones up. For a service
+other than AWS, set `AWS_ENDPOINT` and, if the service needs it,
+`AWS_USE_PATH_STYLE_ENDPOINT=true`. Some services refuse the checksums AWS
+accepts: uploads then fail until both `AWS_REQUEST_CHECKSUM_CALCULATION` and
+`AWS_RESPONSE_CHECKSUM_VALIDATION` are `when_required`. Keep
+`FILESYSTEM_DISK=local`: an upload passes through the server before it goes
+to the bucket. With more than one web server, their `storage/app/private`
+has to be shared. Then run `php artisan fynnhub:storage-check`.
 
 ## 3. Directory layout
 
@@ -217,7 +218,7 @@ backup, and alert when it fails or the file is much smaller than the last
 one. Copy it off the server; keep 30 daily and 12 monthly copies.
 
 **Files**: turn on versioning for the storage bucket, with a lifecycle rule
-that keeps old versions for 30 days.
+that keeps old versions for 30 days and removes unfinished uploads after 7.
 
 **Keys**: `APP_KEY`, `FYNNHUB_BLIND_INDEX_KEY`, anything in
 `APP_PREVIOUS_KEYS` and the backup's passphrase in a password manager,
