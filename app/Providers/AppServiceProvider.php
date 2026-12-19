@@ -20,12 +20,17 @@ use App\Services\Marketing\WhatsApp\WhatsAppGateway;
 use App\Services\Payments\PaymentProvider;
 use App\Services\Reputation\ListeningProvider;
 use App\Services\Seo\RankProvider;
+use Aws\CommandInterface;
+use Aws\Middleware;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -94,6 +99,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerPermissionGates();
         $this->registerRateLimiters();
         $this->allowConfiguredUploadSizes();
+        $this->leaveFileAccessToTheBucket();
         self::trustConfiguredProxies();
     }
 
@@ -132,6 +138,28 @@ class AppServiceProvider extends ServiceProvider
             'livewire.temporary_file_upload.rules' => ['required', 'file', 'max:'.$largestKilobytes],
             'livewire.temporary_file_upload.max_upload_time' => 30,
         ]);
+    }
+
+    /**
+     * Flysystem sends an access control list with every upload to S3. Setting
+     * one takes a right of its own (`s3:PutObjectAcl`), and a bucket with
+     * these lists disabled, the default on AWS, can refuse the upload. The
+     * lists are left out: a stored file is private unless the bucket's own
+     * policy opens it.
+     */
+    private function leaveFileAccessToTheBucket(): void
+    {
+        Storage::extend('s3', function (Application $app, array $config): AwsS3V3Adapter {
+            $disk = $this->createS3Driver($config);
+
+            $disk->getClient()->getHandlerList()->appendInit(Middleware::mapCommand(function (CommandInterface $command): CommandInterface {
+                unset($command['ACL']);
+
+                return $command;
+            }), 'fynnhub.no-acl');
+
+            return $disk;
+        });
     }
 
     /**
