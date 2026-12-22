@@ -65,7 +65,7 @@ class ContentCalendar extends Page
                             ->placeholder('All')
                             ->live(),
                     ])
-                    ->columns(4),
+                    ->columns(['sm' => 2, 'lg' => 4]),
             ])
             ->statePath('filters');
     }

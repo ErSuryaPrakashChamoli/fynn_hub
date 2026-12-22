@@ -7,18 +7,18 @@
     <meta name="referrer" content="no-referrer">
     <title>Pay for {{ config('app.name') }}</title>
 </head>
-<body style="margin:0;padding:24px 12px;background:#f4f4f5;font-family:Helvetica,Arial,sans-serif;color:#18181b;">
+<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
     @php
-        $box = 'background:#ffffff;border-radius:8px;padding:16px 20px;margin-bottom:16px;line-height:1.6;';
+        $box = 'background:#ffffff;border-radius:12px;box-shadow:0 0 0 1px #e2e8f0,0 1px 2px rgba(15,23,42,.05);padding:20px 24px;margin-bottom:16px;line-height:1.6;';
         $label = 'display:block;font-size:13px;margin:12px 0 4px;';
-        $input = 'width:100%;box-sizing:border-box;padding:8px;border:1px solid #a1a1aa;border-radius:6px;font-size:15px;font-family:inherit;background:#ffffff;';
+        $input = 'width:100%;box-sizing:border-box;padding:8px;border:1px solid #94a3b8;border-radius:8px;font-size:15px;font-family:inherit;background:#ffffff;';
         $money = fn (int $minor, string $currency): string => \Illuminate\Support\Number::currency($minor / 100, $currency, 'en_IN');
         $day = fn (\DateTimeInterface $moment): string => \Carbon\CarbonImmutable::instance($moment)->setTimezone($customer->timezone)->format('d M Y');
         $available = collect($offers)->filter(fn ($offer) => $offer->problems === []);
     @endphp
     <main style="max-width:640px;margin:0 auto;">
         <h1 style="font-size:22px;margin:0 0 4px;">Pay for {{ config('app.name') }}</h1>
-        <p style="margin:0 0 16px;color:#52525b;">{{ $customer->name }}</p>
+        <p style="margin:0 0 16px;color:#475569;">{{ $customer->name }}</p>
 
         @if ($errors->any())
             <div role="alert" style="{{ $box }}border:1px solid #dc2626;color:#991b1b;">
@@ -36,11 +36,11 @@
                     <div style="clear:both;">
                         @foreach ($offers as $offer)
                             @php($blocked = $offer->problems !== [])
-                            <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #e4e4e7;{{ $blocked ? 'color:#71717a;' : 'cursor:pointer;' }}">
+                            <label style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #e2e8f0;{{ $blocked ? 'color:#64748b;' : 'cursor:pointer;' }}">
                                 <input type="radio" name="plan" value="{{ $offer->key() }}" required @checked(old('plan', $available->count() === 1 ? $available->first()->key() : null) === $offer->key()) @disabled($blocked) style="margin-top:5px;">
                                 <span style="flex:1;">
                                     <strong>{{ $offer->plan->getLabel() }}, {{ mb_strtolower($offer->interval->getLabel()) }}</strong>
-                                    <span style="display:block;font-size:13px;color:#52525b;">
+                                    <span style="display:block;font-size:13px;color:#475569;">
                                         @if ($blocked)
                                             {{ implode(' ', $offer->problems) }}
                                         @elseif ($offer->purpose === \App\Enums\SubscriptionPaymentPurpose::Renewal)
@@ -54,7 +54,7 @@
                                 </span>
                                 <span style="text-align:right;white-space:nowrap;">
                                     {{ $money($offer->total(), $offer->currency) }}
-                                    <span style="display:block;font-size:13px;color:#52525b;">{{ $offer->tax > 0 ? 'with '.$money($offer->tax, $offer->currency).' tax' : 'no tax' }}</span>
+                                    <span style="display:block;font-size:13px;color:#475569;">{{ $offer->tax > 0 ? 'with '.$money($offer->tax, $offer->currency).' tax' : 'no tax' }}</span>
                                 </span>
                             </label>
                         @endforeach
@@ -80,8 +80,8 @@
                     <input id="tax_id" name="tax_id" value="{{ old('tax_id', $buyer['tax_id']) }}" maxlength="30" autocomplete="off" style="{{ $input }}">
                 </div>
 
-                <button type="submit" @disabled($available->isEmpty()) style="background:#18181b;color:#ffffff;border:0;border-radius:6px;padding:12px 20px;font-size:16px;cursor:pointer;">Continue to payment</button>
-                <p style="font-size:13px;color:#52525b;">You pay on our payment provider's page. {{ config('app.name') }} never sees your card or bank details. Each payment is for one period; nothing is charged by itself later.</p>
+                <button type="submit" @disabled($available->isEmpty()) style="background:#14688f;color:#ffffff;font-weight:600;border:0;border-radius:8px;padding:12px 20px;font-size:16px;cursor:pointer;">Continue to payment</button>
+                <p style="font-size:13px;color:#475569;">You pay on our payment provider's page. {{ config('app.name') }} never sees your card or bank details. Each payment is for one period; nothing is charged by itself later.</p>
             </form>
         @endif
     </main>

@@ -14,19 +14,15 @@
     <x-filament::section heading="Lead funnel" :description="$range.' · stages count the leads received in this period'">
         <div class="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-6">
             @foreach (['received', 'delivered', 'assigned', 'processing', 'approved', 'disbursed'] as $column)
-                <div class="rounded-lg bg-gray-50 p-3 dark:bg-white/5">
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $columns[$column] }}</div>
-                    <div class="mt-1 text-2xl font-semibold tabular-nums">{{ number_format($totals[$column]) }}</div>
-                    <div class="text-xs text-gray-500 dark:text-gray-400">
-                        @if ($column === 'disbursed')
-                            {{ \Illuminate\Support\Number::currency($disbursedAmount, \App\Support\Tenancy\TenantContext::currency(), 'en_IN') }}
-                        @elseif ($column !== 'received')
-                            {{ $percent($totals[$column]) }} of received
-                        @else
-                            {{ number_format($totals['repeated']) }} with repeat submissions
-                        @endif
-                    </div>
-                </div>
+                <x-figure :label="$columns[$column]" :value="number_format($totals[$column])">
+                    @if ($column === 'disbursed')
+                        {{ \Illuminate\Support\Number::currency($disbursedAmount, \App\Support\Tenancy\TenantContext::currency(), 'en_IN') }}
+                    @elseif ($column !== 'received')
+                        {{ $percent($totals[$column]) }} of received
+                    @else
+                        {{ number_format($totals['repeated']) }} with repeat submissions
+                    @endif
+                </x-figure>
             @endforeach
         </div>
         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
@@ -41,21 +37,21 @@
                 <p class="text-sm text-gray-500 dark:text-gray-400">No leads in this period.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">{{ $heading === 'By source' ? 'Source' : 'Product' }}</th>
+                                <th>{{ $heading === 'By source' ? 'Source' : 'Product' }}</th>
                                 @foreach ($columns as $label)
-                                    <th class="py-2 pe-3 text-end font-medium">{{ $label }}</th>
+                                    <th class="text-end">{{ $label }}</th>
                                 @endforeach
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($rows as $row)
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap">{{ $row['name'] }}</td>
+                                    <td class="whitespace-nowrap">{{ $row['name'] }}</td>
                                     @foreach (array_keys($columns) as $column)
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$column]) }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($row[$column]) }}</td>
                                     @endforeach
                                 </tr>
                             @endforeach
@@ -70,30 +66,30 @@
         @if ($deliveries->isEmpty())
             <p class="text-sm text-gray-500 dark:text-gray-400">No deliveries in this period.</p>
         @else
-            <table class="w-full text-left text-sm">
-                <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <table class="fh-table">
+                <thead>
                     <tr>
-                        <th class="py-2 pe-3 font-medium">Target</th>
-                        <th class="py-2 pe-3 text-end font-medium">Queued</th>
-                        <th class="py-2 pe-3 text-end font-medium">Delivered</th>
-                        <th class="py-2 pe-3 text-end font-medium">Waiting</th>
-                        <th class="py-2 pe-3 text-end font-medium">Rejected</th>
-                        <th class="py-2 pe-3 text-end font-medium">Failed</th>
-                        <th class="py-2 pe-3 text-end font-medium">Average attempts</th>
-                        <th class="py-2 text-end font-medium">Success rate</th>
+                        <th>Target</th>
+                        <th class="text-end">Queued</th>
+                        <th class="text-end">Delivered</th>
+                        <th class="text-end">Waiting</th>
+                        <th class="text-end">Rejected</th>
+                        <th class="text-end">Failed</th>
+                        <th class="text-end">Average attempts</th>
+                        <th class="text-end">Success rate</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                <tbody>
                     @foreach ($deliveries as $row)
                         <tr>
-                            <td class="py-2 pe-3">{{ \App\Enums\DeliveryTarget::tryFrom($row['target'])?->getLabel() ?? $row['target'] }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['total']) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['delivered']) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['waiting']) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['rejected']) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['failed']) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $row['average_attempts'] }}</td>
-                            <td class="py-2 text-end tabular-nums">{{ $row['success_rate'] }}%</td>
+                            <td>{{ \App\Enums\DeliveryTarget::tryFrom($row['target'])?->getLabel() ?? $row['target'] }}</td>
+                            <td class="text-end tabular-nums">{{ number_format($row['total']) }}</td>
+                            <td class="text-end tabular-nums">{{ number_format($row['delivered']) }}</td>
+                            <td class="text-end tabular-nums">{{ number_format($row['waiting']) }}</td>
+                            <td class="text-end tabular-nums">{{ number_format($row['rejected']) }}</td>
+                            <td class="text-end tabular-nums">{{ number_format($row['failed']) }}</td>
+                            <td class="text-end tabular-nums">{{ $row['average_attempts'] }}</td>
+                            <td class="text-end tabular-nums">{{ $row['success_rate'] }}%</td>
                         </tr>
                     @endforeach
                 </tbody>

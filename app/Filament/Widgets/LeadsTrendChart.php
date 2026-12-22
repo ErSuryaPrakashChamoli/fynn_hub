@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\Permission;
+use App\Filament\Support\ChartPalette;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
 use Carbon\CarbonImmutable;
 use Filament\Widgets\ChartWidget;
@@ -12,13 +13,13 @@ class LeadsTrendChart extends ChartWidget
 {
     use UsesDashboardFilters;
 
-    protected static ?int $sort = 4;
+    protected static ?int $sort = 3;
 
     protected ?string $heading = 'Leads received per day';
 
     protected ?string $pollingInterval = null;
 
-    protected int|string|array $columnSpan = ['md' => 2, 'xl' => 2];
+    protected int|string|array $columnSpan = 'full';
 
     protected ?string $maxHeight = '260px';
 
@@ -45,10 +46,28 @@ class LeadsTrendChart extends ChartWidget
                     'label' => 'Leads',
                     'data' => array_values($daily),
                     'fill' => true,
-                    'tension' => 0.3,
+                    'cubicInterpolationMode' => 'monotone',
+                    'borderWidth' => 2,
+                    'pointRadius' => 0,
+                    'pointHoverRadius' => 5,
                 ],
             ],
             'labels' => array_map(fn (string $day): string => CarbonImmutable::parse($day)->format('d M'), array_keys($daily)),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getOptions(): array
+    {
+        return [
+            'interaction' => ['mode' => 'index', 'intersect' => false],
+            'plugins' => ['legend' => ['display' => false]],
+            'scales' => [
+                'x' => ['grid' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText, 'maxTicksLimit' => 10, 'maxRotation' => 0]],
+                'y' => ['beginAtZero' => true, 'border' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText, 'precision' => 0, 'maxTicksLimit' => 6]],
+            ],
         ];
     }
 }

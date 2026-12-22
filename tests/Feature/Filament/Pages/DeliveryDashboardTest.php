@@ -40,8 +40,7 @@ it('shows the client what awaits their approval this month', function () {
     TenantContext::restrictToWorkspaces([$this->workspace->id]);
 
     Livewire::test(ClientPortal::class)
-        ->assertSee('Awaiting your approval')
-        ->assertSee('1, review now');
+        ->assertSeeInOrder(['Awaiting your approval', '1', 'Review now']);
 });
 
 it('totals the workload by department once the organization has departments', function () {

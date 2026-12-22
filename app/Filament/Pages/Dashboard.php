@@ -9,6 +9,7 @@ use App\Models\LmsEmployee;
 use App\Models\LoanProduct;
 use App\Models\MarketingCampaign;
 use App\Support\Tenancy\TenantContext;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Dashboard as BaseDashboard;
@@ -26,13 +27,18 @@ class Dashboard extends BaseDashboard
 {
     use HasFiltersForm;
 
+    public function getSubheading(): string
+    {
+        return 'Welcome back, '.Filament::getUserName(Filament::auth()->user()).'. Here is where your leads stand.';
+    }
+
     public function filtersForm(Schema $schema): Schema
     {
         return $schema
             ->components([
                 Section::make()
                     ->schema(self::filterFields())
-                    ->columns(4),
+                    ->columns(['sm' => 2, 'lg' => 4]),
             ]);
     }
 
@@ -125,6 +131,6 @@ class Dashboard extends BaseDashboard
      */
     public function getColumns(): int|array
     {
-        return ['md' => 2, 'xl' => 4];
+        return ['lg' => 2];
     }
 }

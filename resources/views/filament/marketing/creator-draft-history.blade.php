@@ -2,27 +2,27 @@
     $timezone = \App\Support\Tenancy\TenantContext::timezone();
 @endphp
 <div class="overflow-x-auto">
-    <table class="w-full text-left text-sm">
-        <thead class="text-xs text-gray-500 dark:text-gray-400">
+    <table class="fh-table">
+        <thead>
             <tr>
-                <th class="py-2 pe-3 font-medium">Draft</th>
-                <th class="py-2 pe-3 font-medium">Sent</th>
-                <th class="py-2 pe-3 font-medium">Malware scan</th>
-                <th class="py-2 pe-3 font-medium">Review</th>
+                <th>Draft</th>
+                <th>Sent</th>
+                <th>Malware scan</th>
+                <th>Review</th>
             </tr>
         </thead>
-        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+        <tbody>
             @foreach ($drafts as $draft)
                 <tr>
-                    <td class="py-2 pe-3">
+                    <td>
                         <div class="font-medium">{{ $draft->version }} · {{ $draft->file_name }}</div>
                         @if (filled($draft->note))
                             <div class="text-xs text-gray-500 dark:text-gray-400">{{ $draft->note }}</div>
                         @endif
                     </td>
-                    <td class="py-2 pe-3 whitespace-nowrap">{{ $draft->created_at->setTimezone($timezone)->format('d M Y, H:i') }}</td>
-                    <td class="py-2 pe-3">{{ $draft->scanStatus()->getLabel() }}</td>
-                    <td class="py-2 pe-3">
+                    <td class="whitespace-nowrap">{{ $draft->created_at->setTimezone($timezone)->format('d M Y, H:i') }}</td>
+                    <td>{{ $draft->scanStatus()->getLabel() }}</td>
+                    <td>
                         <div>{{ $draft->review_status?->getLabel() ?? '—' }}</div>
                         @if ($draft->reviewed_at !== null)
                             <div class="text-xs text-gray-500 dark:text-gray-400">{{ $draft->reviewedBy?->name }} · {{ $draft->reviewed_at->setTimezone($timezone)->format('d M Y, H:i') }}</div>

@@ -4,7 +4,7 @@
     {{ $this->form }}
 
     @php
-        $cell = 'py-2 pe-3 text-end tabular-nums whitespace-nowrap';
+        $cell = 'text-end tabular-nums whitespace-nowrap';
         $money = fn (float $amount, string $currency): string => \Illuminate\Support\Number::currency($amount, $currency, 'en_IN');
         $hours = fn (int $minutes): string => \App\Models\TimeEntry::duration($minutes);
         $muted = 'text-sm text-gray-500 dark:text-gray-400';
@@ -18,24 +18,12 @@
             @if ($retention['at_start'] === 0 && $retention['at_end'] === 0)
                 <p class="{{ $muted }}">No agreements in force over these twelve months.</p>
             @else
-                <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                    <div>
-                        <dt class="{{ $muted }}">Retention</dt>
-                        <dd class="text-2xl font-semibold tabular-nums">{{ $retention['rate'] === null ? '—' : number_format($retention['rate'], 1).'%' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="{{ $muted }}">Kept</dt>
-                        <dd class="text-2xl font-semibold tabular-nums">{{ $retention['retained'] }} of {{ $retention['at_start'] }}</dd>
-                    </div>
-                    <div>
-                        <dt class="{{ $muted }}">Won</dt>
-                        <dd class="text-2xl font-semibold tabular-nums">{{ count($retention['won']) }}</dd>
-                    </div>
-                    <div>
-                        <dt class="{{ $muted }}">Lost</dt>
-                        <dd class="text-2xl font-semibold tabular-nums">{{ count($retention['lost']) }}</dd>
-                    </div>
-                </dl>
+                <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <x-figure label="Retention" :value="$retention['rate'] === null ? '—' : number_format($retention['rate'], 1).'%'" />
+                    <x-figure label="Kept" :value="$retention['retained'].' of '.$retention['at_start']" />
+                    <x-figure label="Won" :value="count($retention['won'])" />
+                    <x-figure label="Lost" :value="count($retention['lost'])" />
+                </div>
                 @if ($retention['won'] !== [])
                     <p class="mt-4 text-sm"><span class="font-medium">Won:</span> {{ implode(', ', $retention['won']) }}</p>
                 @endif
@@ -52,20 +40,20 @@
                 <p class="{{ $muted }}">No client owes anything.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">{{ $label }}</th>
+                                <th>{{ $label }}</th>
                                 @foreach ($buckets as $title)
-                                    <th class="py-2 pe-3 text-end font-medium">{{ $title }}</th>
+                                    <th class="text-end">{{ $title }}</th>
                                 @endforeach
-                                <th class="py-2 pe-3 text-end font-medium">Balance</th>
+                                <th class="text-end">Balance</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($receivables['rows'] as $row)
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap font-medium">
+                                    <td class="whitespace-nowrap font-medium">
                                         <a href="{{ $statementUrl($row['workspace_id'], $row['currency']) }}" class="text-primary-600 hover:underline dark:text-primary-400">{{ $row['workspace'] }}</a>
                                     </td>
                                     @foreach ($buckets as $bucket => $title)
@@ -75,10 +63,10 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                        <tfoot class="border-t-2 border-gray-300 font-semibold dark:border-white/20">
+                        <tfoot>
                             @foreach ($receivables['totals'] as $currency => $total)
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap">Total, {{ $currency }}</td>
+                                    <td class="whitespace-nowrap">Total, {{ $currency }}</td>
                                     @foreach ($buckets as $bucket => $title)
                                         <td class="{{ $cell }}">{{ $money($total['ageing'][$bucket], $currency) }}</td>
                                     @endforeach
@@ -97,21 +85,21 @@
             <p class="{{ $muted }}">No leads are waiting.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">{{ $label }}</th>
+                            <th>{{ $label }}</th>
                             @foreach ($leadAges as $title)
-                                <th class="py-2 pe-3 text-end font-medium">{{ $title }}</th>
+                                <th class="text-end">{{ $title }}</th>
                             @endforeach
-                            <th class="py-2 pe-3 text-end font-medium">Waiting</th>
-                            <th class="py-2 pe-3 text-end font-medium">Not yet with the LMS</th>
+                            <th class="text-end">Waiting</th>
+                            <th class="text-end">Not yet with the LMS</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($leads as $row)
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap font-medium">{{ $row['workspace'] ?? 'Not tied to a '.strtolower($label) }}</td>
+                                <td class="whitespace-nowrap font-medium">{{ $row['workspace'] ?? 'Not tied to a '.strtolower($label) }}</td>
                                 @foreach ($leadAges as $age => $title)
                                     <td class="{{ $cell }} {{ $age === 'over_90' && $row['ages'][$age] > 0 ? 'text-danger-600 font-medium' : '' }}">{{ $row['ages'][$age] }}</td>
                                 @endforeach
@@ -131,30 +119,30 @@
                 <p class="{{ $muted }}">No active clients.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">{{ $label }}</th>
-                                <th class="py-2 pe-3 text-end font-medium">Committed</th>
-                                <th class="py-2 pe-3 text-end font-medium">Delivered</th>
-                                <th class="py-2 pe-3 text-end font-medium">Deliverables late</th>
-                                <th class="py-2 pe-3 text-end font-medium">Requests late</th>
-                                <th class="py-2 pe-3 text-end font-medium">Requests unanswered</th>
-                                <th class="py-2 pe-3 text-end font-medium">Projects late</th>
-                                <th class="py-2 pe-3 font-medium">Health</th>
+                                <th>{{ $label }}</th>
+                                <th class="text-end">Committed</th>
+                                <th class="text-end">Delivered</th>
+                                <th class="text-end">Deliverables late</th>
+                                <th class="text-end">Requests late</th>
+                                <th class="text-end">Requests unanswered</th>
+                                <th class="text-end">Projects late</th>
+                                <th>Health</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($health as $row)
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
+                                    <td class="whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['committed'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['delivered'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['overdue_deliverables'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['overdue_requests'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['unanswered_requests'] }}</td>
                                     <td class="{{ $cell }}">{{ $row['overdue_projects'] }}</td>
-                                    <td class="py-2 pe-3">
+                                    <td>
                                         <x-filament::badge :color="$row['on_track'] ? 'success' : 'danger'" class="inline-flex">{{ $row['on_track'] ? 'On track' : 'Needs attention' }}</x-filament::badge>
                                     </td>
                                 </tr>
@@ -172,20 +160,20 @@
                 <p class="{{ $muted }}">No time agreed or logged on clients this month.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">{{ $label }} and member</th>
-                                <th class="py-2 pe-3 text-end font-medium">Agreed</th>
-                                <th class="py-2 pe-3 text-end font-medium">Logged</th>
-                                <th class="py-2 pe-3 text-end font-medium">Logged of agreed</th>
+                                <th>{{ $label }} and member</th>
+                                <th class="text-end">Agreed</th>
+                                <th class="text-end">Logged</th>
+                                <th class="text-end">Logged of agreed</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($allocation as $client)
                                 @php($over = $client['allocated_minutes'] > 0 && $client['logged_minutes'] > $client['allocated_minutes'])
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap font-medium">
+                                    <td class="whitespace-nowrap font-medium">
                                         {{ $client['workspace'] }}
                                         @if ($over)
                                             <x-filament::badge color="warning" class="ms-1 inline-flex">Over the agreed time</x-filament::badge>
@@ -197,7 +185,7 @@
                                 </tr>
                                 @foreach ($client['members'] as $member)
                                     <tr>
-                                        <td class="py-2 pe-3 ps-6 whitespace-nowrap {{ $muted }}">{{ $member['name'] }}</td>
+                                        <td class="ps-6 whitespace-nowrap {{ $muted }}">{{ $member['name'] }}</td>
                                         <td class="{{ $cell }}">{{ $hours($member['allocated_minutes']) }}</td>
                                         <td class="{{ $cell }}">{{ $hours($member['logged_minutes']) }}</td>
                                         <td class="{{ $cell }}">{{ $member['allocated_minutes'] > 0 ? number_format($member['logged_minutes'] / $member['allocated_minutes'] * 100, 1).'%' : '—' }}</td>
@@ -214,25 +202,25 @@
     @if ($departments !== null)
         <x-filament::section heading="Departments" :description="'Time logged in '.$month.' against capacity, each department the sum of its members; this week\'s planned hours from open work, where delivery is in the plan.'">
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Department</th>
-                            <th class="py-2 pe-3 text-end font-medium">Members</th>
-                            <th class="py-2 pe-3 text-end font-medium">Capacity</th>
-                            <th class="py-2 pe-3 text-end font-medium">Logged</th>
-                            <th class="py-2 pe-3 text-end font-medium">Billable</th>
-                            <th class="py-2 pe-3 text-end font-medium">Utilisation</th>
+                            <th>Department</th>
+                            <th class="text-end">Members</th>
+                            <th class="text-end">Capacity</th>
+                            <th class="text-end">Logged</th>
+                            <th class="text-end">Billable</th>
+                            <th class="text-end">Utilisation</th>
                             @if ($workload->isNotEmpty())
-                                <th class="py-2 pe-3 text-end font-medium">Planned this week</th>
+                                <th class="text-end">Planned this week</th>
                             @endif
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($departments as $department)
                             @php($planned = $workload->get((string) $department['department']))
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap font-medium">{{ $department['department'] ?? 'No department' }}</td>
+                                <td class="whitespace-nowrap font-medium">{{ $department['department'] ?? 'No department' }}</td>
                                 <td class="{{ $cell }}">{{ $department['members'] }}</td>
                                 <td class="{{ $cell }}">{{ $hours($department['capacity_minutes']) }}</td>
                                 <td class="{{ $cell }}">{{ $hours($department['logged_minutes']) }}</td>

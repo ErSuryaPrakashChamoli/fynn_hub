@@ -23,7 +23,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
+use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -34,6 +34,26 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    /**
+     * FynnEdge blue (#14688f at 600). Written out because Color::hex() keeps
+     * only the hue and returns a much brighter blue.
+     *
+     * @var array<int, string>
+     */
+    private const array BrandBlue = [
+        50 => 'oklch(0.977 0.012 235)',
+        100 => 'oklch(0.948 0.026 235)',
+        200 => 'oklch(0.900 0.050 235)',
+        300 => 'oklch(0.830 0.080 235)',
+        400 => 'oklch(0.735 0.105 235)',
+        500 => 'oklch(0.587 0.108 235)',
+        600 => 'oklch(0.489 0.097 235)',
+        700 => 'oklch(0.428 0.086 236)',
+        800 => 'oklch(0.372 0.072 238)',
+        900 => 'oklch(0.322 0.060 242)',
+        950 => 'oklch(0.238 0.047 248)',
+    ];
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -41,6 +61,12 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->brandName(config('app.name'))
+            ->brandLogo(fn (): View => view('filament.brand'))
+            ->brandLogoHeight('2rem')
+            ->favicon(asset('favicon.svg'))
+            ->sidebarWidth('16.5rem')
+            ->sidebarCollapsibleOnDesktop()
+            ->maxContentWidth('fh-main')
             ->tenant(Organization::class, slugAttribute: 'slug', ownershipRelationship: 'organization')
             ->tenantRegistration(RegisterOrganization::class)
             ->tenantProfile(EditOrganizationProfile::class)
@@ -64,8 +90,10 @@ class AdminPanelProvider extends PanelProvider
                 isRequired: fn (): bool => (bool) config('fynnhub.security.require_mfa'),
             )
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => self::BrandBlue,
+                'gray' => Color::Slate,
             ])
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): View => view('filament.auth-panel'))
             ->renderHook(PanelsRenderHook::CONTENT_START, fn (): string => app(SubscriptionBanner::class)->render())
             ->databaseNotifications()
             ->databaseNotificationsPolling('60s')
@@ -84,9 +112,6 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
-            ->widgets([
-                AccountWidget::class,
-            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

@@ -3,15 +3,20 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\Permission;
+use App\Filament\Support\ChartPalette;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Leads per source, most first: bars compare better than slices once there
+ * are more than a handful of sources.
+ */
 class LeadsBySourceChart extends ChartWidget
 {
     use UsesDashboardFilters;
 
-    protected static ?int $sort = 5;
+    protected static ?int $sort = 4;
 
     protected ?string $heading = 'Leads by source';
 
@@ -26,7 +31,7 @@ class LeadsBySourceChart extends ChartWidget
 
     protected function getType(): string
     {
-        return 'doughnut';
+        return 'bar';
     }
 
     /**
@@ -34,14 +39,16 @@ class LeadsBySourceChart extends ChartWidget
      */
     protected function getData(): array
     {
-        $rows = $this->report()->bySource($this->reportFilters());
+        $rows = $this->report()->bySource($this->reportFilters())->sortByDesc('received')->take(10);
 
         return [
             'datasets' => [
                 [
                     'label' => 'Leads',
                     'data' => $rows->pluck('received')->all(),
-                    'backgroundColor' => ['#f59e0b', '#3b82f6', '#ec4899', '#10b981', '#8b5cf6', '#6b7280', '#ef4444', '#14b8a6', '#84cc16'],
+                    'backgroundColor' => ChartPalette::Primary,
+                    'borderRadius' => 4,
+                    'maxBarThickness' => 18,
                 ],
             ],
             'labels' => $rows->pluck('name')->all(),
@@ -54,7 +61,12 @@ class LeadsBySourceChart extends ChartWidget
     protected function getOptions(): array
     {
         return [
-            'scales' => ['x' => ['display' => false], 'y' => ['display' => false]],
+            'indexAxis' => 'y',
+            'plugins' => ['legend' => ['display' => false]],
+            'scales' => [
+                'x' => ['beginAtZero' => true, 'border' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText, 'precision' => 0]],
+                'y' => ['grid' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText]],
+            ],
         ];
     }
 }

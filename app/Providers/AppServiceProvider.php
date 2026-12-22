@@ -22,6 +22,7 @@ use App\Services\Reputation\ListeningProvider;
 use App\Services\Seo\RankProvider;
 use Aws\CommandInterface;
 use Aws\Middleware;
+use Filament\Schemas\Components\Section;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
@@ -100,7 +101,18 @@ class AppServiceProvider extends ServiceProvider
         $this->registerRateLimiters();
         $this->allowConfiguredUploadSizes();
         $this->leaveFileAccessToTheBucket();
+        $this->giveSectionsTheFullWidth();
         self::trustConfiguredProxies();
+    }
+
+    /**
+     * A form or record page has two columns, and Filament puts each section
+     * in one of them, too narrow for its own fields. Sections take the whole
+     * row unless they say otherwise with columnSpan().
+     */
+    private function giveSectionsTheFullWidth(): void
+    {
+        Section::configureUsing(fn (Section $section): Section => $section->columnSpanFull());
     }
 
     /**

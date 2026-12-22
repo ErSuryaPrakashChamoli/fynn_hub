@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Enums\Permission;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
 use App\Models\LeadSource;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Gate;
@@ -40,14 +41,16 @@ class LeadIntakeOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Leads received', number_format($totals['received']))
+                ->icon(Heroicon::OutlinedUserGroup)
                 ->description($range)
                 ->chart(array_values($this->report()->daily($filters)))
                 ->color('primary'),
-            Stat::make('Received today', number_format($today['received'])),
-            Stat::make('Website', number_format((int) ($bySource[$sources[LeadSource::Website] ?? 0]['received'] ?? 0))),
-            Stat::make('Facebook', number_format((int) ($bySource[$sources[LeadSource::Facebook] ?? 0]['received'] ?? 0))),
-            Stat::make('Instagram', number_format((int) ($bySource[$sources[LeadSource::Instagram] ?? 0]['received'] ?? 0))),
+            Stat::make('Received today', number_format($today['received']))->icon(Heroicon::OutlinedCalendarDays),
+            Stat::make('Website', number_format((int) ($bySource[$sources[LeadSource::Website] ?? 0]['received'] ?? 0)))->icon(Heroicon::OutlinedGlobeAlt),
+            Stat::make('Facebook', number_format((int) ($bySource[$sources[LeadSource::Facebook] ?? 0]['received'] ?? 0)))->icon(Heroicon::OutlinedMegaphone),
+            Stat::make('Instagram', number_format((int) ($bySource[$sources[LeadSource::Instagram] ?? 0]['received'] ?? 0)))->icon(Heroicon::OutlinedCamera),
             Stat::make('Repeat submissions', number_format($totals['repeated']))
+                ->icon(Heroicon::OutlinedArrowPath)
                 ->description('Leads submitted more than once'),
         ];
     }

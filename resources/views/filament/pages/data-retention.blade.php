@@ -1,6 +1,6 @@
 <x-filament-panels::page>
     @php
-        $cell = 'py-2 pe-3 text-end tabular-nums whitespace-nowrap';
+        $cell = 'text-end tabular-nums whitespace-nowrap';
     @endphp
 
     <x-filament::section
@@ -32,24 +32,24 @@
     @if ($report !== null)
         <x-filament::section :heading="$isOn ? 'Due in the coming night' : 'What it would erase now'" :description="'Counted at '.$report['counted_at'].'. Looking at it changes nothing.'">
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">People first recorded in</th>
-                            <th class="py-2 pe-3 text-end font-medium">People</th>
-                            <th class="py-2 pe-3 text-end font-medium">Their leads</th>
+                            <th>People first recorded in</th>
+                            <th class="text-end">People</th>
+                            <th class="text-end">Their leads</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($report['years'] as $row)
                             <tr>
-                                <td class="py-2 pe-3">{{ $row['year'] }}</td>
+                                <td>{{ $row['year'] }}</td>
                                 <td class="{{ $cell }}">{{ number_format($row['people']) }}</td>
                                 <td class="{{ $cell }}">{{ number_format($row['leads']) }}</td>
                             </tr>
                         @endforeach
                         <tr class="font-medium">
-                            <td class="py-2 pe-3">Total</td>
+                            <td>Total</td>
                             <td class="{{ $cell }}">{{ number_format($report['people']) }}</td>
                             <td class="{{ $cell }}">{{ number_format($report['leads']) }}</td>
                         </tr>

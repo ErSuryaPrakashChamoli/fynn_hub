@@ -11,19 +11,19 @@
         <div>
             <h3 class="mb-2 text-sm font-medium">{{ $table['heading'] }}</h3>
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
                             @foreach ($table['columns'] as $column)
-                                <th class="py-2 pe-3 font-medium">{{ $column }}</th>
+                                <th>{{ $column }}</th>
                             @endforeach
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($table['rows'] as $row)
                             <tr>
                                 @foreach ($row as $value)
-                                    <td class="max-w-sm py-2 pe-3 align-top tabular-nums break-words">{{ $cell($value) }}</td>
+                                    <td class="max-w-sm tabular-nums break-words">{{ $cell($value) }}</td>
                                 @endforeach
                             </tr>
                         @endforeach

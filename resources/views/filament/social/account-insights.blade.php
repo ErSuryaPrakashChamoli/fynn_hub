@@ -51,25 +51,25 @@
     @if ($summary['top'] !== [])
         <div>
             <h3 class="mb-2 font-medium">Best posts by engagement</h3>
-            <table class="w-full text-left">
-                <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <table class="fh-table">
+                <thead>
                     <tr>
-                        <th class="py-1 pe-3 font-medium">Post</th>
-                        <th class="py-1 pe-3 text-right font-medium">Engagement</th>
-                        <th class="py-1 pe-3 text-right font-medium">Reach</th>
-                        <th class="py-1 pe-3 font-medium">Figures</th>
+                        <th>Post</th>
+                        <th class="text-end">Engagement</th>
+                        <th class="text-end">Reach</th>
+                        <th>Figures</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                <tbody>
                     @foreach ($summary['top'] as $post)
                         <tr>
-                            <td class="py-1 pe-3">
+                            <td>
                                 {{ $post['publication']->contentItem?->title ?? 'Post' }}
                                 <span class="text-xs text-gray-500 dark:text-gray-400">· {{ $post['publication']->published_at->setTimezone(\App\Support\Tenancy\TenantContext::timezone())->format('d M') }}</span>
                             </td>
-                            <td class="py-1 pe-3 text-right tabular-nums">{{ $number($post['engagements']) }}</td>
-                            <td class="py-1 pe-3 text-right tabular-nums">{{ $number($post['reach']) }}</td>
-                            <td class="py-1 pe-3 text-xs text-gray-500 dark:text-gray-400">{{ $source($post['source'], $post['as_of']) }}</td>
+                            <td class="text-end tabular-nums">{{ $number($post['engagements']) }}</td>
+                            <td class="text-end tabular-nums">{{ $number($post['reach']) }}</td>
+                            <td class="text-xs text-gray-500 dark:text-gray-400">{{ $source($post['source'], $post['as_of']) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

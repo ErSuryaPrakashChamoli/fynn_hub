@@ -71,15 +71,19 @@ class WorkflowResource extends Resource
     {
         return $schema
             ->components([
-                Select::make('workspace_id')
-                    ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
-                    ->options(fn (): array => ClientRequestResource::workspaceOptions())
-                    ->required()
-                    ->in(fn (): array => array_keys(ClientRequestResource::workspaceOptions()))
-                    ->live()
-                    ->disabledOn('edit'),
-                TextInput::make('name')->required()->maxLength(150),
-                Textarea::make('description')->maxLength(500)->rows(2)->columnSpanFull(),
+                Section::make()
+                    ->schema([
+                        Select::make('workspace_id')
+                            ->label(fn (): string => TenantContext::organization()?->operating_mode?->workspaceLabel() ?? 'Workspace')
+                            ->options(fn (): array => ClientRequestResource::workspaceOptions())
+                            ->required()
+                            ->in(fn (): array => array_keys(ClientRequestResource::workspaceOptions()))
+                            ->live()
+                            ->disabledOn('edit'),
+                        TextInput::make('name')->required()->maxLength(150),
+                        Textarea::make('description')->maxLength(500)->rows(2)->columnSpanFull(),
+                    ])
+                    ->columns(2),
                 Section::make('When it starts')
                     ->schema([
                         Select::make('trigger')

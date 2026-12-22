@@ -42,30 +42,16 @@
 
             @if ($delivery !== null && ($delivery['committed'] > 0 || $delivery['planned'] > 0))
                 <h3 class="mt-6 text-sm font-semibold">This month's work</h3>
-                <dl class="mt-2 grid gap-4 text-sm sm:grid-cols-4">
-                    <div>
-                        <dt class="text-gray-500 dark:text-gray-400">Agreed</dt>
-                        <dd class="font-medium tabular-nums">{{ $delivery['committed'] }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-gray-500 dark:text-gray-400">In progress</dt>
-                        <dd class="font-medium tabular-nums">{{ $delivery['in_progress'] }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-gray-500 dark:text-gray-400">Awaiting your approval</dt>
-                        <dd class="font-medium tabular-nums">
-                            @if ($delivery['awaiting_approval'] > 0)
-                                <a class="text-primary-600 hover:underline dark:text-primary-400" href="{{ $this->approvalsUrl($workspace) }}">{{ $delivery['awaiting_approval'] }}, review now</a>
-                            @else
-                                0
-                            @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-gray-500 dark:text-gray-400">Delivered</dt>
-                        <dd class="font-medium tabular-nums">{{ $delivery['delivered'] }}</dd>
-                    </div>
-                </dl>
+                <div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <x-figure label="Agreed" :value="$delivery['committed']" />
+                    <x-figure label="In progress" :value="$delivery['in_progress']" />
+                    <x-figure label="Awaiting your approval" :value="$delivery['awaiting_approval']">
+                        @if ($delivery['awaiting_approval'] > 0)
+                            <a class="font-medium text-primary-600 hover:underline dark:text-primary-400" href="{{ $this->approvalsUrl($workspace) }}">Review now</a>
+                        @endif
+                    </x-figure>
+                    <x-figure label="Delivered" :value="$delivery['delivered']" />
+                </div>
             @endif
 
             @if ($workspace->brands->isNotEmpty())

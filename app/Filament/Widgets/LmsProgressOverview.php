@@ -25,7 +25,7 @@ class LmsProgressOverview extends StatsOverviewWidget
 
     protected ?string $heading = 'Distribution and LMS progress';
 
-    protected int|array|null $columns = ['md' => 4, 'xl' => 4];
+    protected int|array|null $columns = ['sm' => 2, 'lg' => 4];
 
     public static function canView(): bool
     {
@@ -43,25 +43,32 @@ class LmsProgressOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Accepted by LMS', number_format($totals['delivered']))
+                ->icon(Heroicon::OutlinedCheckCircle)
                 ->description($share($totals['delivered']))
-                ->descriptionIcon(Heroicon::OutlinedCheckCircle)
                 ->color('success'),
             Stat::make('Pending delivery', number_format($totals['pending']))
+                ->icon(Heroicon::OutlinedClock)
                 ->description('Waiting to be sent or retried')
                 ->color($totals['pending'] > 0 ? 'warning' : 'gray'),
             Stat::make('Rejected or failed', number_format($totals['rejected'] + $totals['failed']))
+                ->icon(Heroicon::OutlinedXCircle)
                 ->description(number_format($totals['rejected']).' rejected, '.number_format($totals['failed']).' failed')
                 ->color($totals['rejected'] + $totals['failed'] > 0 ? 'danger' : 'gray'),
             Stat::make('Not sent to LMS', number_format($totals['not_distributable'] + $totals['duplicate_in_lms']))
+                ->icon(Heroicon::OutlinedNoSymbol)
                 ->description(number_format($totals['duplicate_in_lms']).' already in LMS'),
             Stat::make('Assigned', number_format($totals['assigned']))
+                ->icon(Heroicon::OutlinedUserPlus)
                 ->description($share($totals['assigned'])),
             Stat::make('Under processing', number_format($totals['processing']))
+                ->icon(Heroicon::OutlinedCog6Tooth)
                 ->description('Application or in process'),
             Stat::make('Approved', number_format($totals['approved']))
+                ->icon(Heroicon::OutlinedHandThumbUp)
                 ->description($share($totals['approved']))
                 ->color('success'),
             Stat::make('Disbursed', number_format($totals['disbursed']))
+                ->icon(Heroicon::OutlinedBanknotes)
                 ->description(Number::currency($this->report()->disbursedAmount($filters), TenantContext::currency(), 'en_IN'))
                 ->color('success'),
         ];

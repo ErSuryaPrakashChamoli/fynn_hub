@@ -8,9 +8,8 @@
     @else
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             @foreach (['visitors' => 'Visitors', 'sessions' => 'Sessions', 'page_views' => 'Page views', 'form_submissions' => 'Forms sent'] as $key => $label)
-                <x-filament::section>
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $label }}</div>
-                    <div class="text-2xl font-semibold tabular-nums">{{ number_format($totals[$key]) }}</div>
+                <x-filament::section compact>
+                    <x-figure :label="$label" :value="number_format($totals[$key])" :boxed="false" />
                 </x-filament::section>
             @endforeach
         </div>
@@ -32,24 +31,24 @@
                     <p class="text-sm text-gray-500 dark:text-gray-400">No form use recorded. Forms are named by data-fli-form, their id or their name.</p>
                 @else
                     <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm">
-                            <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <table class="fh-table">
+                            <thead>
                                 <tr>
-                                    <th class="py-2 pe-3 font-medium">Form</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Started</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Sent</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Abandoned</th>
-                                    <th class="py-2 pe-3 font-medium">Most left at</th>
+                                    <th>Form</th>
+                                    <th class="text-end">Started</th>
+                                    <th class="text-end">Sent</th>
+                                    <th class="text-end">Abandoned</th>
+                                    <th>Most left at</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                            <tbody>
                                 @foreach ($forms as $form)
                                     <tr>
-                                        <td class="py-2 pe-3">{{ $form['form'] }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($form['started']) }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($form['submitted']) }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($form['abandoned']) }}{{ $form['abandonment_rate'] === null ? '' : ' ('.number_format($form['abandonment_rate'], 1).'%)' }}</td>
-                                        <td class="py-2 pe-3 text-gray-600 dark:text-gray-300">{{ collect($form['last_fields'])->map(fn (int $times, string $field): string => "{$field} ({$times})")->implode(', ') ?: '—' }}</td>
+                                        <td>{{ $form['form'] }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($form['started']) }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($form['submitted']) }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($form['abandoned']) }}{{ $form['abandonment_rate'] === null ? '' : ' ('.number_format($form['abandonment_rate'], 1).'%)' }}</td>
+                                        <td class="text-gray-600 dark:text-gray-300">{{ collect($form['last_fields'])->map(fn (int $times, string $field): string => "{$field} ({$times})")->implode(', ') ?: '—' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -70,22 +69,22 @@
         @foreach ($funnels as $funnel)
             <x-filament::section :heading="'Funnel: '.$funnel['name']" description="Visitors reaching each step after the one before it">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">Step</th>
-                                <th class="py-2 pe-3 text-end font-medium">Visitors</th>
-                                <th class="py-2 pe-3 text-end font-medium">From previous</th>
-                                <th class="py-2 pe-3 text-end font-medium">From first</th>
+                                <th>Step</th>
+                                <th class="text-end">Visitors</th>
+                                <th class="text-end">From previous</th>
+                                <th class="text-end">From first</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($funnel['steps'] as $index => $step)
                                 <tr>
-                                    <td class="py-2 pe-3">{{ $index + 1 }}. {{ $step['label'] }} @if ($step['label'] !== $step['goal'])<span class="text-xs text-gray-500 dark:text-gray-400">· {{ $step['goal'] }}</span>@endif</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($step['visitors']) }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ $step['from_previous'] === null ? '—' : number_format($step['from_previous'], 1).'%' }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ $step['from_start'] === null ? '—' : number_format($step['from_start'], 1).'%' }}</td>
+                                    <td>{{ $index + 1 }}. {{ $step['label'] }} @if ($step['label'] !== $step['goal'])<span class="text-xs text-gray-500 dark:text-gray-400">· {{ $step['goal'] }}</span>@endif</td>
+                                    <td class="text-end tabular-nums">{{ number_format($step['visitors']) }}</td>
+                                    <td class="text-end tabular-nums">{{ $step['from_previous'] === null ? '—' : number_format($step['from_previous'], 1).'%' }}</td>
+                                    <td class="text-end tabular-nums">{{ $step['from_start'] === null ? '—' : number_format($step['from_start'], 1).'%' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

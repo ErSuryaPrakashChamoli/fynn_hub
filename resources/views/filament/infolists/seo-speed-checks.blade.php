@@ -15,41 +15,41 @@
     <p class="text-sm text-gray-500 dark:text-gray-400">No speed check yet. Check speed to measure the home page through Google PageSpeed Insights.</p>
 @else
     <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-            <thead class="text-xs text-gray-500 dark:text-gray-400">
+        <table class="fh-table">
+            <thead>
                 <tr>
-                    <th class="py-2 pe-3 font-medium">Device</th>
-                    <th class="py-2 pe-3 text-end font-medium">Score</th>
-                    <th class="py-2 pe-3 text-end font-medium">Largest paint</th>
-                    <th class="py-2 pe-3 text-end font-medium">Layout shift</th>
-                    <th class="py-2 pe-3 text-end font-medium">Blocking time</th>
-                    <th class="py-2 pe-3 text-end font-medium">First paint</th>
-                    <th class="py-2 pe-3 font-medium">Real visitors</th>
-                    <th class="py-2 pe-3 font-medium">Checked</th>
+                    <th>Device</th>
+                    <th class="text-end">Score</th>
+                    <th class="text-end">Largest paint</th>
+                    <th class="text-end">Layout shift</th>
+                    <th class="text-end">Blocking time</th>
+                    <th class="text-end">First paint</th>
+                    <th>Real visitors</th>
+                    <th>Checked</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+            <tbody>
                 @foreach ($rows as $row)
                     @php
                         $check = $row['completed'];
                         $latest = $row['latest'];
                     @endphp
                     <tr>
-                        <td class="py-2 pe-3 font-medium">{{ $row['strategy'] }}</td>
+                        <td class="font-medium">{{ $row['strategy'] }}</td>
                         @if ($check === null)
-                            <td class="py-2 pe-3 text-gray-500 dark:text-gray-400" colspan="6">Not measured yet</td>
+                            <td class="text-gray-500 dark:text-gray-400" colspan="6">Not measured yet</td>
                         @else
                             <td @class([
-                                'py-2 pe-3 text-end tabular-nums font-medium',
+                                'text-end tabular-nums font-medium',
                                 'text-success-600 dark:text-success-400' => $check->performance_score >= 90,
                                 'text-warning-600 dark:text-warning-400' => $check->performance_score >= 50 && $check->performance_score < 90,
                                 'text-danger-600 dark:text-danger-400' => $check->performance_score !== null && $check->performance_score < 50,
                             ])>{{ $check->performance_score === null ? '—' : $check->performance_score.' / 100' }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $seconds($check->lab_lcp_ms) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $shift($check->lab_cls) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $milliseconds($check->lab_tbt_ms) }}</td>
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $seconds($check->lab_fcp_ms) }}</td>
-                            <td class="py-2 pe-3">
+                            <td class="text-end tabular-nums">{{ $seconds($check->lab_lcp_ms) }}</td>
+                            <td class="text-end tabular-nums">{{ $shift($check->lab_cls) }}</td>
+                            <td class="text-end tabular-nums">{{ $milliseconds($check->lab_tbt_ms) }}</td>
+                            <td class="text-end tabular-nums">{{ $seconds($check->lab_fcp_ms) }}</td>
+                            <td>
                                 @if ($check->field_scope === null)
                                     <span class="text-gray-500 dark:text-gray-400">Too few visits for Google to report</span>
                                 @else
@@ -61,7 +61,7 @@
                                 @endif
                             </td>
                         @endif
-                        <td class="py-2 pe-3 whitespace-nowrap">
+                        <td class="whitespace-nowrap">
                             {{ $check?->checked_at?->setTimezone($timezone)->format('d M Y, H:i') ?? '—' }}
                             @if ($latest !== null && $latest->isNot($check))
                                 <div @class([

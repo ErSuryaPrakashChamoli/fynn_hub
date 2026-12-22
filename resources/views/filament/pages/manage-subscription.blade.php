@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     @php
         $limit = fn (?int $value): string => $value === null ? 'Unlimited' : number_format($value);
-        $cell = 'py-2 pe-3 text-end tabular-nums whitespace-nowrap';
+        $cell = 'text-end tabular-nums whitespace-nowrap';
     @endphp
 
     <x-filament::section :heading="$plan->getLabel().' plan'" :description="$status->getDescription()">
@@ -25,18 +25,18 @@
 
     <x-filament::section heading="Usage">
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-                <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <table class="fh-table">
+                <thead>
                     <tr>
-                        <th class="py-2 pe-3 font-medium">What</th>
-                        <th class="py-2 pe-3 text-end font-medium">Used</th>
-                        <th class="py-2 pe-3 text-end font-medium">Plan allows</th>
+                        <th>What</th>
+                        <th class="text-end">Used</th>
+                        <th class="text-end">Plan allows</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                <tbody>
                     @foreach ($usage as $label => [$used, $allowed])
                         <tr>
-                            <td class="py-2 pe-3">{{ $label }}</td>
+                            <td>{{ $label }}</td>
                             <td class="{{ $cell }} {{ $allowed !== null && $used > $allowed ? 'text-danger-600' : '' }}">{{ number_format($used) }}</td>
                             <td class="{{ $cell }}">{{ $limit($allowed) }}</td>
                         </tr>
@@ -49,24 +49,24 @@
     @if ($payments !== [])
         <x-filament::section heading="Payments">
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Paid</th>
-                            <th class="py-2 pe-3 font-medium">Plan</th>
-                            <th class="py-2 pe-3 font-medium">Period</th>
-                            <th class="py-2 pe-3 text-end font-medium">Amount</th>
-                            <th class="py-2 pe-3 font-medium">Invoice</th>
+                            <th>Paid</th>
+                            <th>Plan</th>
+                            <th>Period</th>
+                            <th class="text-end">Amount</th>
+                            <th>Invoice</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($payments as $payment)
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $payment['paid'] }}</td>
-                                <td class="py-2 pe-3">{{ $payment['what'] }}</td>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $payment['period'] ?? ($payment['status'] === \App\Enums\SubscriptionPaymentStatus::Attention ? 'Our team is completing this change' : '—') }}</td>
+                                <td class="whitespace-nowrap">{{ $payment['paid'] }}</td>
+                                <td>{{ $payment['what'] }}</td>
+                                <td class="whitespace-nowrap">{{ $payment['period'] ?? ($payment['status'] === \App\Enums\SubscriptionPaymentStatus::Attention ? 'Our team is completing this change' : '—') }}</td>
                                 <td class="{{ $cell }}">{{ $payment['amount'] }}</td>
-                                <td class="py-2 pe-3">
+                                <td>
                                     @if ($payment['invoice_url'])
                                         <x-filament::link :href="$payment['invoice_url']" target="_blank">{{ $payment['invoice'] }}</x-filament::link>
                                     @else
@@ -83,29 +83,29 @@
 
     <x-filament::section heading="Plans" collapsible>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-                <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <table class="fh-table">
+                <thead>
                     <tr>
-                        <th class="py-2 pe-3 font-medium"><span class="sr-only">Included</span></th>
+                        <th><span class="sr-only">Included</span></th>
                         @foreach ($plans as $option)
-                            <th class="py-2 pe-3 text-center font-medium">{{ $option->getLabel() }}{{ $option === $plan ? ' (yours)' : '' }}</th>
+                            <th class="text-center">{{ $option->getLabel() }}{{ $option === $plan ? ' (yours)' : '' }}</th>
                         @endforeach
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                <tbody>
                     @foreach (['seats' => 'Members', 'workspaces' => 'Workspaces', 'leads_per_month' => 'Leads a month', 'ai_drafts_per_month' => 'AI drafts a month'] as $key => $label)
                         <tr>
-                            <td class="py-2 pe-3">{{ $label }}</td>
+                            <td>{{ $label }}</td>
                             @foreach ($plans as $option)
-                                <td class="py-2 pe-3 text-center tabular-nums">{{ $limit($option->limit($key)) }}</td>
+                                <td class="text-center tabular-nums">{{ $limit($option->limit($key)) }}</td>
                             @endforeach
                         </tr>
                     @endforeach
                     @foreach ($features as $feature)
                         <tr>
-                            <td class="py-2 pe-3">{{ $feature->getLabel() }}</td>
+                            <td>{{ $feature->getLabel() }}</td>
                             @foreach ($plans as $option)
-                                <td class="py-2 pe-3 text-center">{{ $option->includes($feature) ? 'Yes' : '—' }}</td>
+                                <td class="text-center">{{ $option->includes($feature) ? 'Yes' : '—' }}</td>
                             @endforeach
                         </tr>
                     @endforeach

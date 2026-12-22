@@ -17,9 +17,8 @@
     @else
         <div class="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
             @foreach (['sessions' => 'Sessions', 'new_users' => 'New users', 'page_views' => 'Page views', 'engaged_sessions' => 'Engaged sessions', 'engagement_rate' => 'Engagement rate', 'key_events' => 'Key events'] as $key => $label)
-                <div>
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $label }}</div>
-                    <div class="text-xl font-semibold tabular-nums">
+                <x-figure :label="$label">
+                    <x-slot:value>
                         @if ($key === 'engagement_rate')
                             {{ $totals[$key] === null ? '—' : number_format($totals[$key], 1).'%' }}
                         @elseif ($key === 'key_events')
@@ -27,8 +26,8 @@
                         @else
                             {{ number_format($totals[$key]) }}
                         @endif
-                    </div>
-                </div>
+                    </x-slot:value>
+                </x-figure>
             @endforeach
         </div>
 
@@ -39,26 +38,26 @@
             ] as $table)
                 <div class="overflow-x-auto">
                     <div class="mb-2 text-sm font-medium">{{ $table['heading'] }}</div>
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
                                 @foreach ($table['columns'] as $key => $label)
-                                    <th @class(['py-2 pe-3 font-medium', 'text-end' => ! in_array($key, ['channel_group', 'source', 'medium'], true)])>{{ $label }}</th>
+                                    <th @class(['text-end' => ! in_array($key, ['channel_group', 'source', 'medium'], true)])>{{ $label }}</th>
                                 @endforeach
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($table['rows'] as $row)
                                 <tr>
                                     @foreach ($table['columns'] as $key => $label)
                                         @if (in_array($key, ['channel_group', 'source', 'medium'], true))
-                                            <td class="py-2 pe-3 break-all">{{ $row[$key] }}</td>
+                                            <td class="max-w-80 break-words">{{ $row[$key] }}</td>
                                         @elseif ($key === 'share')
-                                            <td class="py-2 pe-3 text-end tabular-nums">{{ $row[$key] === null ? '—' : number_format($row[$key], 1).'%' }}</td>
+                                            <td class="text-end tabular-nums">{{ $row[$key] === null ? '—' : number_format($row[$key], 1).'%' }}</td>
                                         @elseif ($key === 'key_events')
-                                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$key], fmod($row[$key], 1.0) === 0.0 ? 0 : 2) }}</td>
+                                            <td class="text-end tabular-nums">{{ number_format($row[$key], fmod($row[$key], 1.0) === 0.0 ? 0 : 2) }}</td>
                                         @else
-                                            <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$key]) }}</td>
+                                            <td class="text-end tabular-nums">{{ number_format($row[$key]) }}</td>
                                         @endif
                                     @endforeach
                                 </tr>

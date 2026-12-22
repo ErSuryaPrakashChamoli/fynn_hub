@@ -7,7 +7,7 @@
         $money = fn (float $amount): string => \Illuminate\Support\Number::currency($amount, $report['currency'], 'en_IN');
         $hours = fn (int $minutes): string => \App\Models\TimeEntry::duration($minutes);
         $rate = fn (?float $value): string => $value === null ? '—' : number_format($value, 1).'%';
-        $cell = 'py-2 pe-3 text-end tabular-nums whitespace-nowrap';
+        $cell = 'text-end tabular-nums whitespace-nowrap';
     @endphp
 
     <x-filament::section :heading="$month" :description="'In '.$report['currency'].'. Revenue is invoiced amounts before tax; cost is the team\'s time at each member\'s rate plus expenses less tax claimed back.'">
@@ -15,22 +15,22 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">No {{ strtolower($label) }}s to show.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">{{ $label }}</th>
-                            <th class="py-2 pe-3 text-end font-medium">Revenue</th>
-                            <th class="py-2 pe-3 text-end font-medium">Hours</th>
-                            <th class="py-2 pe-3 text-end font-medium">Cost of time</th>
-                            <th class="py-2 pe-3 text-end font-medium">Expenses</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin %</th>
+                            <th>{{ $label }}</th>
+                            <th class="text-end">Revenue</th>
+                            <th class="text-end">Hours</th>
+                            <th class="text-end">Cost of time</th>
+                            <th class="text-end">Expenses</th>
+                            <th class="text-end">Margin</th>
+                            <th class="text-end">Margin %</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($report['rows'] as $row)
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
+                                <td class="whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
                                 <td class="{{ $cell }}">{{ $money($row['revenue']) }}</td>
                                 <td class="{{ $cell }}">{{ $hours($row['minutes']) }}@if ($row['uncosted_minutes'] > 0) <span class="text-warning-600" title="Hours logged without a cost rate">({{ $hours($row['uncosted_minutes']) }} not costed)</span>@endif</td>
                                 <td class="{{ $cell }}">{{ $money($row['time_cost']) }}</td>
@@ -40,9 +40,9 @@
                             </tr>
                         @endforeach
                     </tbody>
-                    <tfoot class="border-t-2 border-gray-300 font-semibold dark:border-white/20">
+                    <tfoot>
                         <tr>
-                            <td class="py-2 pe-3">All {{ strtolower($label) }}s</td>
+                            <td>All {{ strtolower($label) }}s</td>
                             <td class="{{ $cell }}">{{ $money($report['totals']['revenue']) }}</td>
                             <td class="{{ $cell }}">{{ $hours($report['totals']['minutes']) }}</td>
                             <td class="{{ $cell }}">{{ $money($report['totals']['time_cost']) }}</td>
@@ -52,7 +52,7 @@
                         </tr>
                         @if ($report['overhead'] !== null)
                             <tr class="font-normal">
-                                <td class="py-2 pe-3">Overhead (no {{ strtolower($label) }})</td>
+                                <td>Overhead (no {{ strtolower($label) }})</td>
                                 <td class="{{ $cell }}">—</td>
                                 <td class="{{ $cell }}">{{ $hours($report['overhead']['minutes']) }}</td>
                                 <td class="{{ $cell }}">{{ $money($report['overhead']['time_cost']) }}</td>
@@ -61,7 +61,7 @@
                                 <td class="{{ $cell }}"></td>
                             </tr>
                             <tr>
-                                <td class="py-2 pe-3">Left after overhead</td>
+                                <td>Left after overhead</td>
                                 <td colspan="4"></td>
                                 <td class="{{ $cell }} {{ $report['net'] < 0 ? 'text-danger-600' : '' }}">{{ $money($report['net']) }}</td>
                                 <td></td>
@@ -85,22 +85,22 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">Nothing invoiced, logged or spent for {{ strtolower($label) }}s this month.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Service</th>
-                            <th class="py-2 pe-3 text-end font-medium">Revenue</th>
-                            <th class="py-2 pe-3 text-end font-medium">Hours</th>
-                            <th class="py-2 pe-3 text-end font-medium">Cost of time</th>
-                            <th class="py-2 pe-3 text-end font-medium">Expenses</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin %</th>
+                            <th>Service</th>
+                            <th class="text-end">Revenue</th>
+                            <th class="text-end">Hours</th>
+                            <th class="text-end">Cost of time</th>
+                            <th class="text-end">Expenses</th>
+                            <th class="text-end">Margin</th>
+                            <th class="text-end">Margin %</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($services['rows'] as $row)
                             <tr>
-                                <td class="py-2 pe-3 font-medium">{{ $row['service'] }}</td>
+                                <td class="font-medium">{{ $row['service'] }}</td>
                                 <td class="{{ $cell }}">{{ $money($row['revenue']) }}</td>
                                 <td class="{{ $cell }}">{{ $hours($row['minutes']) }}</td>
                                 <td class="{{ $cell }}">{{ $money($row['time_cost']) }}</td>
@@ -120,26 +120,26 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">No projects.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Project</th>
-                            <th class="py-2 pe-3 font-medium">{{ $label }}</th>
-                            <th class="py-2 pe-3 font-medium">Status</th>
-                            <th class="py-2 pe-3 text-end font-medium">Budget</th>
-                            <th class="py-2 pe-3 text-end font-medium">Invoiced</th>
-                            <th class="py-2 pe-3 text-end font-medium">Hours</th>
-                            <th class="py-2 pe-3 text-end font-medium">Cost</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin</th>
-                            <th class="py-2 pe-3 text-end font-medium">Margin %</th>
+                            <th>Project</th>
+                            <th>{{ $label }}</th>
+                            <th>Status</th>
+                            <th class="text-end">Budget</th>
+                            <th class="text-end">Invoiced</th>
+                            <th class="text-end">Hours</th>
+                            <th class="text-end">Cost</th>
+                            <th class="text-end">Margin</th>
+                            <th class="text-end">Margin %</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($projects['rows'] as $row)
                             <tr>
-                                <td class="py-2 pe-3 font-medium">{{ $row['project'] }}</td>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['workspace'] }}</td>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['status']->getLabel() }}</td>
+                                <td class="font-medium">{{ $row['project'] }}</td>
+                                <td class="whitespace-nowrap">{{ $row['workspace'] }}</td>
+                                <td class="whitespace-nowrap">{{ $row['status']->getLabel() }}</td>
                                 <td class="{{ $cell }}">{{ $row['budget'] === null ? '—' : \Illuminate\Support\Number::currency($row['budget'], $row['budget_currency'], 'en_IN') }}</td>
                                 <td class="{{ $cell }}">{{ $money($row['revenue']) }}</td>
                                 <td class="{{ $cell }}">{{ $hours($row['minutes']) }}</td>

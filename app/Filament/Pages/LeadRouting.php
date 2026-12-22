@@ -60,7 +60,7 @@ class LeadRouting extends Page
             ->components([
                 Section::make()
                     ->schema(collect(Dashboard::filterFields())->take(2)->map(fn ($field) => $field->live())->all())
-                    ->columns(4)
+                    ->columns(['sm' => 2, 'lg' => 4])
                     ->extraAttributes(['class' => 'fi-report-filters']),
             ])
             ->statePath('filters');

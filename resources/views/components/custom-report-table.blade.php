@@ -11,33 +11,33 @@
         <p class="mb-3 text-sm text-warning-600 dark:text-warning-400">Only the first {{ number_format($maxRows) }} of {{ number_format(count($result['rows'])) }} rows are shown. The totals and the export cover them all.</p>
     @endif
     <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
-            <thead class="text-xs text-gray-500 dark:text-gray-400">
+        <table class="fh-table">
+            <thead>
                 <tr>
                     @foreach ($result['columns'] as $index => $column)
-                        <th @class(['py-2 pe-3 font-medium', 'text-end' => $index >= $dimensionCount])>{{ $column }}</th>
+                        <th @class(['text-end' => $index >= $dimensionCount])>{{ $column }}</th>
                     @endforeach
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+            <tbody>
                 @foreach (array_slice($result['rows'], 0, $maxRows) as $row)
                     <tr>
                         @foreach (array_slice($row, 0, $dimensionCount) as $label)
-                            <td class="py-2 pe-3">{{ $label }}</td>
+                            <td>{{ $label }}</td>
                         @endforeach
                         @foreach ($metrics as $index => $metric)
-                            <td class="py-2 pe-3 text-end tabular-nums">{{ $display($metric, $row[$dimensionCount + $index]) }}</td>
+                            <td class="text-end tabular-nums">{{ $display($metric, $row[$dimensionCount + $index]) }}</td>
                         @endforeach
                     </tr>
                 @endforeach
             </tbody>
-            <tfoot class="border-t border-gray-300 font-medium dark:border-white/20">
+            <tfoot>
                 <tr>
                     @foreach (array_slice($result['totals'], 0, $dimensionCount) as $label)
-                        <td class="py-2 pe-3">{{ $label }}</td>
+                        <td>{{ $label }}</td>
                     @endforeach
                     @foreach ($metrics as $index => $metric)
-                        <td class="py-2 pe-3 text-end tabular-nums">{{ $display($metric, $result['totals'][$dimensionCount + $index]) }}</td>
+                        <td class="text-end tabular-nums">{{ $display($metric, $result['totals'][$dimensionCount + $index]) }}</td>
                     @endforeach
                 </tr>
             </tfoot>

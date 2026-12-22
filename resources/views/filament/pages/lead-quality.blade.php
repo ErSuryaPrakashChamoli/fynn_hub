@@ -11,25 +11,25 @@
                 <p class="text-sm text-gray-500 dark:text-gray-400">No leads in this period.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">{{ $groupLabel }}</th>
-                                <th class="py-2 pe-3 text-end font-medium">Leads</th>
-                                <th class="py-2 pe-3 text-end font-medium">Average score</th>
+                                <th>{{ $groupLabel }}</th>
+                                <th class="text-end">Leads</th>
+                                <th class="text-end">Average score</th>
                                 @foreach ($rates as $label)
-                                    <th class="py-2 pe-3 text-end font-medium">{{ $label }}</th>
+                                    <th class="text-end">{{ $label }}</th>
                                 @endforeach
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($rows as $row)
                                 <tr>
-                                    <td class="py-2 pe-3 whitespace-nowrap">{{ $row['group'] }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['leads']) }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ $row['average_score'] === null ? '—' : number_format($row['average_score'], 1) }}</td>
+                                    <td class="whitespace-nowrap">{{ $row['group'] }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['leads']) }}</td>
+                                    <td class="text-end tabular-nums">{{ $row['average_score'] === null ? '—' : number_format($row['average_score'], 1) }}</td>
                                     @foreach (array_keys($rates) as $rate)
-                                        <td class="py-2 pe-3 text-end tabular-nums">
+                                        <td class="text-end tabular-nums">
                                             {{ number_format($row[$rate.'_rate'], 1) }}%
                                             <span class="text-xs text-gray-500 dark:text-gray-400">({{ number_format($row[$rate]) }})</span>
                                         </td>

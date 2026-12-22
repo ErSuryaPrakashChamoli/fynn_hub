@@ -21,9 +21,8 @@
     @if ($report['totals'] !== null)
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             @foreach (['clicks' => 'Clicks', 'impressions' => 'Impressions', 'ctr' => 'Click-through rate', 'position' => 'Average position'] as $key => $label)
-                <div>
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ $label }}</div>
-                    <div class="text-xl font-semibold tabular-nums">
+                <x-figure :label="$label">
+                    <x-slot:value>
                         @if ($key === 'ctr')
                             {{ $percent($report['totals'][$key]) }}
                         @elseif ($key === 'position')
@@ -31,8 +30,8 @@
                         @else
                             {{ number_format($report['totals'][$key]) }}
                         @endif
-                    </div>
-                </div>
+                    </x-slot:value>
+                </x-figure>
             @endforeach
         </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">{{ $report['period'] }}, Pacific days as Search Console counts them. Queries and pages add up each day's most clicked, so their totals can be lower than the property's.</p>
@@ -44,24 +43,24 @@
                     @if ($rows->isEmpty())
                         <p class="text-sm text-gray-500 dark:text-gray-400">None recorded.</p>
                     @else
-                        <table class="w-full text-left text-sm">
-                            <thead class="text-xs text-gray-500 dark:text-gray-400">
+                        <table class="fh-table">
+                            <thead>
                                 <tr>
-                                    <th class="py-2 pe-3 font-medium">{{ $heading === 'Top queries' ? 'Query' : 'Page' }}</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Clicks</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Impressions</th>
-                                    <th class="py-2 pe-3 text-end font-medium">CTR</th>
-                                    <th class="py-2 pe-3 text-end font-medium">Position</th>
+                                    <th>{{ $heading === 'Top queries' ? 'Query' : 'Page' }}</th>
+                                    <th class="text-end">Clicks</th>
+                                    <th class="text-end">Impressions</th>
+                                    <th class="text-end">CTR</th>
+                                    <th class="text-end">Position</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                            <tbody>
                                 @foreach ($rows as $row)
                                     <tr>
-                                        <td class="py-2 pe-3 break-all">{{ $row['value'] }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['clicks']) }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['impressions']) }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ $percent($row['ctr']) }}</td>
-                                        <td class="py-2 pe-3 text-end tabular-nums">{{ $position($row['position']) }}</td>
+                                        <td class="break-all">{{ $row['value'] }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($row['clicks']) }}</td>
+                                        <td class="text-end tabular-nums">{{ number_format($row['impressions']) }}</td>
+                                        <td class="text-end tabular-nums">{{ $percent($row['ctr']) }}</td>
+                                        <td class="text-end tabular-nums">{{ $position($row['position']) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

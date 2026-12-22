@@ -84,7 +84,7 @@ class AdPerformance extends Page
                             ->live(),
                         Select::make('platform')->options(AdPlatform::class)->placeholder('All')->live(),
                     ])
-                    ->columns(4),
+                    ->columns(['sm' => 2, 'lg' => 4]),
             ])
             ->statePath('filters');
     }

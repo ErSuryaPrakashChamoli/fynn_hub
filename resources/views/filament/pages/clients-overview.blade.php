@@ -12,53 +12,53 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">No {{ strtolower($label) }}s to show.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">{{ $label }}</th>
-                            <th class="py-2 pe-3 text-end font-medium">Leads received</th>
-                            <th class="py-2 pe-3 text-end font-medium">Accepted by LMS</th>
-                            <th class="py-2 pe-3 text-end font-medium">Approved</th>
-                            <th class="py-2 pe-3 text-end font-medium">Disbursed</th>
+                            <th>{{ $label }}</th>
+                            <th class="text-end">Leads received</th>
+                            <th class="text-end">Accepted by LMS</th>
+                            <th class="text-end">Approved</th>
+                            <th class="text-end">Disbursed</th>
                             @if ($modules['ads'])
-                                <th class="py-2 pe-3 text-end font-medium">Ad spend</th>
-                                <th class="py-2 pe-3 text-end font-medium">CPL</th>
+                                <th class="text-end">Ad spend</th>
+                                <th class="text-end">CPL</th>
                             @endif
                             @if ($modules['delivery'])
-                                <th class="py-2 pe-3 text-end font-medium">Delivered / promised</th>
-                                <th class="py-2 pe-3 text-end font-medium">Overdue</th>
+                                <th class="text-end">Delivered / promised</th>
+                                <th class="text-end">Overdue</th>
                             @endif
                             @if ($modules['social'])
-                                <th class="py-2 pe-3 text-end font-medium">Posts published</th>
+                                <th class="text-end">Posts published</th>
                             @endif
                             @if ($modules['marketing'])
-                                <th class="py-2 pe-3 text-end font-medium">Messages sent</th>
+                                <th class="text-end">Messages sent</th>
                             @endif
-                            <th class="py-2 pe-3 text-end font-medium">Open requests</th>
+                            <th class="text-end">Open requests</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($rows as $row)
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
+                                <td class="whitespace-nowrap font-medium">{{ $row['workspace'] }}</td>
                                 @foreach (['received', 'delivered', 'approved', 'disbursed'] as $column)
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$column]) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row[$column]) }}</td>
                                 @endforeach
                                 @if ($modules['ads'])
-                                    <td class="py-2 pe-3 text-end tabular-nums whitespace-nowrap">{{ $money($row['spend']) }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums whitespace-nowrap">{{ $money($row['cost_per_lead']) }}</td>
+                                    <td class="text-end tabular-nums whitespace-nowrap">{{ $money($row['spend']) }}</td>
+                                    <td class="text-end tabular-nums whitespace-nowrap">{{ $money($row['cost_per_lead']) }}</td>
                                 @endif
                                 @if ($modules['delivery'])
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['done']) }} / {{ number_format($row['committed']) }}</td>
-                                    <td class="py-2 pe-3 text-end tabular-nums {{ $row['overdue'] > 0 ? 'text-danger-600' : '' }}">{{ number_format($row['overdue']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['done']) }} / {{ number_format($row['committed']) }}</td>
+                                    <td class="text-end tabular-nums {{ $row['overdue'] > 0 ? 'text-danger-600' : '' }}">{{ number_format($row['overdue']) }}</td>
                                 @endif
                                 @if ($modules['social'])
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['posts']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['posts']) }}</td>
                                 @endif
                                 @if ($modules['marketing'])
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['messages']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['messages']) }}</td>
                                 @endif
-                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['open_requests']) }}</td>
+                                <td class="text-end tabular-nums">{{ number_format($row['open_requests']) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

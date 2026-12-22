@@ -20,18 +20,18 @@
                 @endif
 
                 @if ($result['taken_from'] !== [])
-                    <table class="w-full text-left">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">Routed then by</th>
-                                <th class="py-2 text-end font-medium">Leads</th>
+                                <th>Routed then by</th>
+                                <th class="text-end">Leads</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($result['taken_from'] as $row)
                                 <tr>
-                                    <td class="py-2 pe-3">{{ $row['label'] }}</td>
-                                    <td class="py-2 text-end tabular-nums">{{ number_format($row['leads']) }}</td>
+                                    <td>{{ $row['label'] }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['leads']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -61,20 +61,20 @@
                 </dl>
 
                 @if ($result['employees'] !== [])
-                    <table class="mt-4 w-full text-left text-sm">
-                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                    <table class="mt-4 fh-table">
+                        <thead>
                             <tr>
-                                <th class="py-2 pe-3 font-medium">Employee</th>
-                                <th class="py-2 pe-3 text-end font-medium">Got them</th>
-                                <th class="py-2 text-end font-medium">In the replay</th>
+                                <th>Employee</th>
+                                <th class="text-end">Got them</th>
+                                <th class="text-end">In the replay</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                        <tbody>
                             @foreach ($result['employees'] as $row)
                                 <tr>
-                                    <td class="py-2 pe-3">{{ $row['name'] }} <span class="text-xs text-gray-500">{{ $row['lms_employee_id'] }}</span></td>
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['actual']) }}</td>
-                                    <td class="py-2 text-end tabular-nums">{{ number_format($row['replay']) }}</td>
+                                    <td>{{ $row['name'] }} <span class="text-xs text-gray-500">{{ $row['lms_employee_id'] }}</span></td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['actual']) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row['replay']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -91,22 +91,22 @@
 
         @if ($result['changes'] !== [])
             <x-filament::section heading="Leads that would go differently" :description="count($result['changes']) === \App\Services\Distribution\DistributionReplay::MaxChanges ? 'The first '.\App\Services\Distribution\DistributionReplay::MaxChanges.' only.' : null">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Lead</th>
-                            <th class="py-2 pe-3 font-medium">Received</th>
-                            <th class="py-2 pe-3 font-medium">What happened</th>
-                            <th class="py-2 font-medium">In the replay</th>
+                            <th>Lead</th>
+                            <th>Received</th>
+                            <th>What happened</th>
+                            <th>In the replay</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($result['changes'] as $row)
                             <tr>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['reference'] }}</td>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $row['received_at'] }}</td>
-                                <td class="py-2 pe-3">{{ $row['actual'] }}</td>
-                                <td class="py-2">{{ $row['replay'] }}</td>
+                                <td class="whitespace-nowrap">{{ $row['reference'] }}</td>
+                                <td class="whitespace-nowrap">{{ $row['received_at'] }}</td>
+                                <td>{{ $row['actual'] }}</td>
+                                <td>{{ $row['replay'] }}</td>
                             </tr>
                         @endforeach
                     </tbody>

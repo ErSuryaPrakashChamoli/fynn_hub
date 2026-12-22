@@ -2,3 +2,409 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/components/**/*';
+
+/*
+ * FynnHub's look on top of Filament: FynnEdge navy and blue, quieter
+ * headings, denser navigation and tables. The blue itself is the panel's
+ * `primary` colour (AdminPanelProvider), so buttons, links and charts follow it.
+ */
+@theme {
+    --color-navy-700: #1a3b63;
+    --color-navy-800: #12304f;
+    --color-navy-900: #0d2340;
+    --color-navy-950: #091a30;
+}
+
+@layer components {
+    /* Page ------------------------------------------------------------- */
+
+    .fi-body {
+        --topbar-height: 3.75rem;
+
+        @apply bg-slate-100/70 dark:bg-gray-950;
+    }
+
+    .fi-header-heading {
+        @apply text-xl font-semibold sm:text-2xl;
+    }
+
+    .fi-header-subheading {
+        @apply mt-1 text-sm text-gray-500 dark:text-gray-400;
+    }
+
+    .fi-header .fi-breadcrumbs {
+        @apply mb-1;
+    }
+
+    .fi-page-header-main-ctn {
+        @apply gap-y-6 py-6;
+    }
+
+    /* Wide enough for the longest lists, not so wide that forms sprawl. */
+    .fi-main.fh-main {
+        @apply max-w-[108rem];
+    }
+
+    /* Brand ------------------------------------------------------------ */
+
+    .fh-brand {
+        @apply flex h-full items-center gap-2.5;
+    }
+
+    .fh-brand-mark {
+        @apply size-8 shrink-0;
+    }
+
+    .fh-brand-mark-tile {
+        @apply fill-primary-600;
+    }
+
+    .fh-brand-name {
+        @apply text-lg font-semibold tracking-tight whitespace-nowrap text-gray-950 dark:text-white;
+    }
+
+    /* Top bar: its left end carries on the sidebar's navy ---------------- */
+
+    .fi-topbar {
+        @apply shadow-none ring-gray-200 dark:ring-white/10;
+    }
+
+    .fi-topbar-start {
+        @apply -ms-4 me-4 h-(--topbar-height) w-(--sidebar-width) flex-row-reverse justify-between bg-navy-900 ps-5 pe-3 dark:bg-navy-950;
+
+        /* Covers the bar's hairline, which would cross the navy. */
+        box-shadow: 0 1px 0 var(--color-navy-900);
+
+        &:where(.dark, .dark *) {
+            box-shadow: 0 1px 0 var(--color-navy-950);
+        }
+
+        & .fi-logo {
+            @apply ms-0;
+        }
+
+        & .fh-brand-name {
+            @apply text-white;
+        }
+
+        & .fh-brand-mark-tile {
+            @apply fill-primary-500;
+        }
+
+        & .fi-icon-btn {
+            @apply text-slate-400 hover:text-white;
+        }
+    }
+
+    .fi-body:has(.fi-sidebar:not(.fi-sidebar-open)) .fi-topbar-start {
+        @apply w-(--sidebar-collapsed-width) justify-center px-0;
+
+        & > a,
+        & > .fi-logo {
+            @apply hidden;
+        }
+    }
+
+    /* Sidebar ---------------------------------------------------------- */
+
+    .fi-sidebar,
+    .fi-body-has-topbar .fi-sidebar-header {
+        @apply bg-navy-900 lg:bg-navy-900 dark:bg-navy-950 dark:lg:bg-navy-950;
+    }
+
+    .fi-sidebar-header .fh-brand-name {
+        @apply text-white;
+    }
+
+    .fi-sidebar-nav {
+        @apply gap-y-4 px-4 py-4;
+
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+    }
+
+    .fi-sidebar-nav-groups {
+        @apply -mx-1 gap-y-4;
+    }
+
+    .fi-sidebar-group,
+    .fi-sidebar-group-items {
+        @apply gap-y-0.5;
+    }
+
+    .fi-sidebar-group-btn {
+        @apply px-2.5 py-1;
+
+        & .fi-icon {
+            @apply size-4 text-slate-500;
+        }
+    }
+
+    .fi-sidebar-group-label {
+        @apply text-[0.6875rem] font-semibold tracking-wider text-slate-400 uppercase;
+    }
+
+    .fi-sidebar-item-btn {
+        @apply gap-x-2.5 rounded-md px-2.5 py-1.5;
+
+        & > .fi-icon {
+            @apply size-5 text-slate-400;
+        }
+    }
+
+    .fi-sidebar-item-label {
+        @apply text-[0.8125rem] text-slate-300;
+    }
+
+    .fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn {
+        @apply hover:bg-white/5 focus-visible:bg-white/10;
+
+        &:hover > .fi-sidebar-item-label {
+            @apply text-white;
+        }
+    }
+
+    .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+        @apply bg-primary-500/25 before:absolute before:inset-y-1.5 before:-start-1 before:w-0.75 before:rounded-full before:bg-primary-400 hover:bg-primary-500/30;
+
+        & > .fi-icon {
+            @apply text-primary-300;
+        }
+
+        & > .fi-sidebar-item-label {
+            @apply font-semibold text-white;
+        }
+    }
+
+    .fi-sidebar .fi-sidebar-item .fi-badge {
+        @apply bg-white/10 text-slate-200 ring-white/15;
+
+        &.fi-color-warning {
+            @apply bg-warning-400/15 text-warning-300 ring-warning-400/25;
+        }
+
+        &.fi-color-danger {
+            @apply bg-danger-400/20 text-danger-200 ring-danger-400/30;
+        }
+    }
+
+    .fi-sidebar .fi-tenant-menu {
+        @apply mx-3 mt-3;
+    }
+
+    .fi-sidebar .fi-tenant-menu-trigger {
+        @apply rounded-lg bg-white/5 px-2.5 py-2 ring-1 ring-white/10 hover:bg-white/10 focus-visible:bg-white/10;
+
+        & .fi-tenant-menu-trigger-tenant-name {
+            @apply line-clamp-1 text-[0.8125rem] text-white;
+        }
+
+        & .fi-tenant-menu-trigger-current-tenant-label {
+            @apply text-[0.6875rem] text-slate-400;
+        }
+
+        & .fi-tenant-avatar {
+            @apply size-8 ring-1 ring-white/20;
+        }
+    }
+
+    /* Cards ------------------------------------------------------------ */
+
+    .fi-section:not(.fi-section-not-contained):not(.fi-aside),
+    .fi-ta-ctn,
+    .fi-wi-stats-overview-stat {
+        @apply shadow-xs ring-gray-200 dark:ring-white/10;
+    }
+
+    .fi-section:not(.fi-section-not-contained) {
+        &:not(.fi-aside):not(.fi-compact) > .fi-section-header {
+            @apply px-5 py-3.5;
+        }
+
+        &:not(.fi-divided):not(.fi-compact) > .fi-section-content-ctn > .fi-section-content {
+            @apply p-5;
+        }
+    }
+
+    .fi-section-header-heading {
+        @apply text-[0.9375rem];
+    }
+
+    .fi-section-header-description {
+        @apply text-[0.8125rem];
+    }
+
+    /* A form of plain fields gets the card that forms with sections have. */
+    .fi-resource-create-record-page,
+    .fi-resource-edit-record-page {
+        & .fi-sc-form > .fi-sc:first-child:not(:has(.fi-section, .fi-sc-tabs, .fi-sc-wizard)) {
+            @apply rounded-xl bg-white p-5 shadow-xs ring-1 ring-gray-200 dark:bg-gray-900 dark:ring-white/10;
+        }
+    }
+
+    /* Headline figures ------------------------------------------------- */
+
+    .fi-wi-stats-overview-stat {
+        @apply p-4;
+
+        & .fi-wi-stats-overview-stat-content {
+            @apply gap-y-1;
+        }
+
+        & .fi-wi-stats-overview-stat-label-ctn {
+            &:has(> .fi-icon) {
+                @apply min-h-8 flex-row-reverse justify-between;
+            }
+
+            & > .fi-icon {
+                @apply size-8 rounded-lg bg-primary-50 p-1.5 text-primary-600 dark:bg-primary-400/10 dark:text-primary-400;
+            }
+        }
+
+        & .fi-wi-stats-overview-stat-label {
+            @apply text-[0.8125rem] leading-4;
+        }
+
+        & .fi-wi-stats-overview-stat-value {
+            @apply text-2xl;
+        }
+
+        & .fi-wi-stats-overview-stat-description {
+            @apply text-xs;
+        }
+    }
+
+    .fh-figure-boxed {
+        @apply rounded-lg bg-gray-50 px-4 py-3 ring-1 ring-gray-200/70 dark:bg-white/5 dark:ring-white/10;
+    }
+
+    .fh-figure-label {
+        @apply text-xs font-medium text-gray-500 dark:text-gray-400;
+    }
+
+    .fh-figure-value {
+        @apply mt-1 text-2xl font-semibold tracking-tight text-gray-950 tabular-nums dark:text-white;
+    }
+
+    .fh-figure-note {
+        @apply mt-0.5 text-xs text-gray-500 dark:text-gray-400;
+    }
+
+    /* Tables: Filament's lists and the reports' own ----------------------- */
+
+    .fi-ta-header-cell {
+        @apply py-2.5 text-xs font-semibold tracking-wide text-gray-500 dark:text-gray-400;
+    }
+
+    .fi-ta-table > tbody > tr > .fi-ta-cell {
+        & .fi-ta-text:not(.fi-inline),
+        &.fi-ta-selection-cell,
+        &:has(.fi-ta-actions) {
+            @apply sm:py-3;
+        }
+    }
+
+    /* On a phone the empty half of the toolbar would take a row of its own. */
+    .fi-ta-header-toolbar > :nth-child(1):not(:has(*)) {
+        @apply max-sm:hidden;
+    }
+
+    /* A wrapping text column keeps enough room to be read. */
+    .fi-ta-table .fi-ta-text .fi-ta-text-item.fi-wrapped,
+    .fi-ta-table .fi-ta-text.fi-wrapped {
+        @apply sm:min-w-52;
+    }
+
+    .fh-table {
+        @apply w-full text-start text-sm;
+
+        & > thead th {
+            @apply bg-gray-50 px-3 py-2 text-start align-bottom text-xs font-semibold text-gray-500 first:rounded-s-md last:rounded-e-md dark:bg-white/5 dark:text-gray-400;
+        }
+
+        & > tbody > tr {
+            @apply border-b border-gray-100 last:border-b-0 hover:bg-gray-50/70 dark:border-white/5 dark:hover:bg-white/3;
+        }
+
+        & > :is(tbody, tfoot) > tr > :is(td, th) {
+            @apply px-3 py-2.5 text-start align-top;
+        }
+
+        & > tfoot {
+            @apply border-t border-gray-300 font-semibold dark:border-white/20;
+        }
+
+        /* Six columns or more: a little tighter, for tables side by side. */
+        &:has(> thead th:nth-child(6)) > * > tr > :is(td, th) {
+            @apply px-2 first:ps-3 last:pe-3;
+        }
+
+        /* Ten columns or more: tighter, so they fit a laptop screen. */
+        &:has(> thead th:nth-child(10)) > * > tr > :is(td, th) {
+            @apply px-1.5 text-xs first:ps-3 last:pe-3;
+        }
+    }
+
+    /* Sign-in and other pages outside the panel ---------------------------- */
+
+    .fi-simple-layout:has(> .fh-auth-panel) {
+        @apply lg:grid lg:grid-cols-[minmax(24rem,5fr)_7fr] lg:items-stretch;
+    }
+
+    .fh-auth-panel {
+        @apply hidden flex-col justify-between gap-12 bg-navy-900 p-12 text-white lg:flex dark:bg-navy-950;
+
+        background-image: radial-gradient(60rem 40rem at 110% 110%, rgb(20 104 143 / 0.55), transparent 65%);
+
+        & .fh-brand {
+            @apply h-9;
+        }
+
+        & .fh-brand-name {
+            @apply text-xl text-white;
+        }
+
+        & .fh-brand-mark-tile {
+            @apply fill-primary-500;
+        }
+    }
+
+    .fh-auth-panel-title {
+        @apply max-w-md text-3xl leading-tight font-semibold tracking-tight text-balance;
+    }
+
+    .fh-auth-panel-list {
+        @apply mt-8 grid max-w-md gap-4 text-sm leading-6 text-slate-300;
+
+        & li {
+            @apply flex gap-3;
+        }
+    }
+
+    .fh-auth-panel-icon {
+        @apply mt-0.5 size-5 shrink-0 text-primary-300;
+    }
+
+    .fh-auth-panel-foot {
+        @apply text-xs text-slate-400;
+    }
+
+    .fi-simple-main {
+        @apply shadow-xs ring-gray-200 dark:ring-white/10;
+    }
+
+    .fi-simple-header .fi-logo {
+        @apply lg:hidden;
+    }
+
+    @media print {
+        .fh-table > tbody > tr {
+            break-inside: avoid;
+        }
+
+        .fh-figure-boxed {
+            box-shadow: none;
+        }
+    }
+}

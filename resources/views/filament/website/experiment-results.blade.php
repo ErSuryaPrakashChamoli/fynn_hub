@@ -9,26 +9,26 @@
         @endif
     </p>
     <div class="overflow-x-auto">
-        <table class="w-full text-left">
-            <thead class="text-xs text-gray-500 dark:text-gray-400">
+        <table class="fh-table">
+            <thead>
                 <tr>
-                    <th class="py-2 pe-3 font-medium">Variant</th>
-                    <th class="py-2 pe-3 text-end font-medium">Visitors</th>
-                    <th class="py-2 pe-3 text-end font-medium">Conversions</th>
-                    <th class="py-2 pe-3 text-end font-medium">Rate</th>
-                    <th class="py-2 pe-3 text-end font-medium">vs control</th>
-                    <th class="py-2 pe-3 font-medium">Verdict</th>
+                    <th>Variant</th>
+                    <th class="text-end">Visitors</th>
+                    <th class="text-end">Conversions</th>
+                    <th class="text-end">Rate</th>
+                    <th class="text-end">vs control</th>
+                    <th>Verdict</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+            <tbody>
                 @foreach ($results as $index => $row)
                     <tr>
-                        <td class="py-2 pe-3">{{ $row['label'] }} <span class="text-xs text-gray-500 dark:text-gray-400">({{ $row['key'] }}{{ $index === 0 ? ', control' : '' }})</span></td>
-                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['visitors']) }}</td>
-                        <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['conversions']) }}</td>
-                        <td class="py-2 pe-3 text-end tabular-nums">{{ $row['rate'] === null ? '—' : number_format($row['rate'], 2).'%' }}</td>
-                        <td class="py-2 pe-3 text-end tabular-nums">{{ $row['uplift'] === null ? '—' : ($row['uplift'] > 0 ? '+' : '').number_format($row['uplift'], 1).'%' }}</td>
-                        <td class="py-2 pe-3">
+                        <td>{{ $row['label'] }} <span class="text-xs text-gray-500 dark:text-gray-400">({{ $row['key'] }}{{ $index === 0 ? ', control' : '' }})</span></td>
+                        <td class="text-end tabular-nums">{{ number_format($row['visitors']) }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($row['conversions']) }}</td>
+                        <td class="text-end tabular-nums">{{ $row['rate'] === null ? '—' : number_format($row['rate'], 2).'%' }}</td>
+                        <td class="text-end tabular-nums">{{ $row['uplift'] === null ? '—' : ($row['uplift'] > 0 ? '+' : '').number_format($row['uplift'], 1).'%' }}</td>
+                        <td>
                             @if ($index === 0)
                                 —
                             @elseif ($row['significant'])

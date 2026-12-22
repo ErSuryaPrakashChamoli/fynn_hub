@@ -15,6 +15,7 @@ use App\Models\IntegrationHealthCheck;
 use App\Models\Lead;
 use App\Models\User;
 use App\Services\Monitoring\QueueStats;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class IntegrationHealthOverview extends StatsOverviewWidget
 {
-    protected static ?int $sort = 3;
+    protected static ?int $sort = 7;
 
     protected ?string $heading = 'Integration health';
 
@@ -33,11 +34,19 @@ class IntegrationHealthOverview extends StatsOverviewWidget
 
     protected ?string $pollingInterval = '60s';
 
-    protected int|array|null $columns = ['md' => 3, 'xl' => 6];
-
     public static function canView(): bool
     {
         return Gate::allows(Permission::ViewMonitoring->value);
+    }
+
+    /**
+     * Platform administrators see two more figures: full rows either way.
+     *
+     * @return array<string, int>
+     */
+    protected function getColumns(): array
+    {
+        return ['md' => 2, 'xl' => count($this->getCachedStats()) % 4 === 0 ? 4 : 3];
     }
 
     /**
@@ -66,23 +75,29 @@ class IntegrationHealthOverview extends StatsOverviewWidget
 
         return [
             Stat::make('Integrations', $unhealthy->isEmpty() ? 'Healthy' : $unhealthy->count().' need attention')
+                ->icon(Heroicon::OutlinedPuzzlePiece)
                 ->description($unhealthy->isEmpty() ? 'As of the last check' : $unhealthy->implode(', '))
                 ->color($unhealthy->isEmpty() ? 'success' : 'danger'),
             Stat::make('Failed API calls', number_format($failedCalls))
+                ->icon(Heroicon::OutlinedCloudArrowUp)
                 ->description('Outgoing, last 24 hours')
                 ->color($failedCalls > 0 ? 'danger' : 'gray'),
             Stat::make('Failed webhooks', number_format($failedWebhooks))
+                ->icon(Heroicon::OutlinedArrowDownOnSquare)
                 ->description('LMS and Meta, last 24 hours')
                 ->color($failedWebhooks > 0 ? 'danger' : 'gray'),
             ...($showsPlatformQueues ? [
                 Stat::make('Pending jobs', $pending === null ? 'Unavailable' : number_format($pending))
+                    ->icon(Heroicon::OutlinedQueueList)
                     ->description($pending === null ? 'Queue backend unreachable' : 'Waiting in the queues, all organizations')
                     ->color($pending === null ? 'danger' : 'gray'),
                 Stat::make('Failed jobs', number_format($failedJobs))
+                    ->icon(Heroicon::OutlinedExclamationTriangle)
                     ->description('All organizations')
                     ->color($failedJobs > 0 ? 'danger' : 'gray'),
             ] : []),
             Stat::make('Last LMS update', $lastSync === null ? 'Never' : now()->parse($lastSync)->diffForHumans())
+                ->icon(Heroicon::OutlinedArrowPath)
                 ->description(number_format($openAlerts).' open alert(s)')
                 ->color($openAlerts > 0 ? 'warning' : 'gray'),
         ];

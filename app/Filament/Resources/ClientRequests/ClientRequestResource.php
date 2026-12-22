@@ -107,7 +107,9 @@ class ClientRequestResource extends Resource
                 TextColumn::make('status')->badge(),
                 IconColumn::make('escalated_at')->label('Escalated')->boolean()
                     ->state(fn (ClientRequest $record): bool => $record->escalated_at !== null)
-                    ->trueColor('danger'),
+                    ->trueColor('danger')
+                    ->falseIcon(Heroicon::OutlinedMinus)
+                    ->falseColor('gray'),
                 TextColumn::make('assignee.name')->label('Assigned to')->placeholder('—'),
                 TextColumn::make('due_at')
                     ->label('Due')

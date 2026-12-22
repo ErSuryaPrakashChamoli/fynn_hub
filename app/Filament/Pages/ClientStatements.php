@@ -84,7 +84,7 @@ class ClientStatements extends Page
                         DatePicker::make('to')->required()->live(),
                         Select::make('currency')->options(InvoiceResource::Currencies)->required()->selectablePlaceholder(false)->live(),
                     ])
-                    ->columns(4)
+                    ->columns(['sm' => 2, 'lg' => 4])
                     ->extraAttributes(['class' => 'fi-report-filters']),
             ])
             ->statePath('filters');

@@ -10,26 +10,26 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">No leads in this period.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">{{ $dimension->getLabel() }}</th>
+                            <th>{{ $dimension->getLabel() }}</th>
                             @foreach ($metrics as $label)
-                                <th class="py-2 pe-3 text-end font-medium">{{ $label }}</th>
+                                <th class="text-end">{{ $label }}</th>
                             @endforeach
-                            <th class="py-2 text-end font-medium">Qualified rate</th>
+                            <th class="text-end">Qualified rate</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($rows as $row)
                             <tr>
-                                <td class="py-2 pe-3">{{ $row['group'] }}</td>
+                                <td>{{ $row['group'] }}</td>
                                 @foreach (array_keys($metrics) as $metric)
-                                    <td class="py-2 pe-3 text-end tabular-nums">
+                                    <td class="text-end tabular-nums">
                                         {{ $metric === 'disbursed_amount' ? \Illuminate\Support\Number::currency($row[$metric], $currency, 'en_IN') : number_format($row[$metric], 2) }}
                                     </td>
                                 @endforeach
-                                <td class="py-2 text-end tabular-nums">{{ $row['leads'] > 0 ? number_format($row['qualified'] / $row['leads'] * 100, 1).'%' : '—' }}</td>
+                                <td class="text-end tabular-nums">{{ $row['leads'] > 0 ? number_format($row['qualified'] / $row['leads'] * 100, 1).'%' : '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -43,21 +43,21 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">No leads in this period.</p>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">{{ $dimension->getLabel() }}</th>
+                            <th>{{ $dimension->getLabel() }}</th>
                             @foreach ($models as $option)
-                                <th class="py-2 pe-3 text-end font-medium">{{ $option->getLabel() }}</th>
+                                <th class="text-end">{{ $option->getLabel() }}</th>
                             @endforeach
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($comparison as $row)
                             <tr>
-                                <td class="py-2 pe-3">{{ $row['group'] }}</td>
+                                <td>{{ $row['group'] }}</td>
                                 @foreach ($models as $option)
-                                    <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row[$option->value], 2) }}</td>
+                                    <td class="text-end tabular-nums">{{ number_format($row[$option->value], 2) }}</td>
                                 @endforeach
                             </tr>
                         @endforeach

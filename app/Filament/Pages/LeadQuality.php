@@ -62,7 +62,7 @@ class LeadQuality extends Page
             ->components([
                 Section::make()
                     ->schema(collect(Dashboard::filterFields())->map(fn ($field) => $field->live())->all())
-                    ->columns(4),
+                    ->columns(['sm' => 2, 'lg' => 4]),
             ])
             ->statePath('filters');
     }

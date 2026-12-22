@@ -14,20 +14,20 @@
     @foreach ($areas as $area => $metrics)
         <x-filament::section :heading="$area">
             <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="w-48 py-2 pe-3 font-medium">Metric</th>
-                            <th class="py-2 pe-3 font-medium">What it counts and how</th>
-                            <th class="w-44 py-2 pe-3 font-medium">Data</th>
+                            <th class="w-48">Metric</th>
+                            <th>What it counts and how</th>
+                            <th class="w-44">Data</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($metrics as $metric)
                             <tr id="metric-{{ $metric->value }}" class="align-top">
-                                <td class="py-2 pe-3 font-medium">{{ $metric->getLabel() }}</td>
-                                <td class="py-2 pe-3 text-gray-600 dark:text-gray-300">{{ $metric->getDescription() }}</td>
-                                <td class="py-2 pe-3 whitespace-nowrap">{{ $metric->source()->getLabel() }}</td>
+                                <td class="font-medium">{{ $metric->getLabel() }}</td>
+                                <td class="text-gray-600 dark:text-gray-300">{{ $metric->getDescription() }}</td>
+                                <td class="whitespace-nowrap">{{ $metric->source()->getLabel() }}</td>
                             </tr>
                         @endforeach
                     </tbody>

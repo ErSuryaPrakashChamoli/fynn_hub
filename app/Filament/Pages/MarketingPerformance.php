@@ -67,7 +67,7 @@ class MarketingPerformance extends Page
                             ->options(fn (): array => ClientRequestResource::workspaceOptions())
                             ->live(),
                     ])
-                    ->columns(4)
+                    ->columns(['sm' => 2, 'lg' => 4])
                     ->extraAttributes(['class' => 'fi-report-filters']),
             ])
             ->statePath('filters');

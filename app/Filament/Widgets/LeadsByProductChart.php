@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\Permission;
+use App\Filament\Support\ChartPalette;
 use App\Filament\Widgets\Concerns\UsesDashboardFilters;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\Gate;
@@ -14,7 +15,7 @@ class LeadsByProductChart extends ChartWidget
 {
     use UsesDashboardFilters;
 
-    protected static ?int $sort = 6;
+    protected static ?int $sort = 5;
 
     protected ?string $heading = 'Leads by loan product';
 
@@ -44,12 +45,14 @@ class LeadsByProductChart extends ChartWidget
                 [
                     'label' => 'Accepted by LMS',
                     'data' => $rows->pluck('delivered')->all(),
-                    'backgroundColor' => '#10b981',
+                    'backgroundColor' => ChartPalette::Primary,
+                    'maxBarThickness' => 18,
                 ],
                 [
                     'label' => 'Other leads',
                     'data' => $rows->map(fn (array $row): int => (int) $row['received'] - (int) $row['delivered'])->all(),
-                    'backgroundColor' => '#f59e0b',
+                    'backgroundColor' => ChartPalette::Secondary,
+                    'maxBarThickness' => 18,
                 ],
             ],
             'labels' => $rows->pluck('name')->all(),
@@ -63,7 +66,11 @@ class LeadsByProductChart extends ChartWidget
     {
         return [
             'indexAxis' => 'y',
-            'scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true]],
+            'plugins' => ['legend' => ['position' => 'bottom', 'labels' => ['boxWidth' => 12, 'boxHeight' => 12]]],
+            'scales' => [
+                'x' => ['stacked' => true, 'border' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText, 'precision' => 0]],
+                'y' => ['stacked' => true, 'grid' => ['display' => false], 'ticks' => ['color' => ChartPalette::AxisText]],
+            ],
         ];
     }
 }

@@ -11,6 +11,7 @@ use App\Models\ClientDocument;
 use App\Models\ClientRequest;
 use App\Models\Deliverable;
 use App\Models\Prospect;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class ClientDeskOverview extends StatsOverviewWidget
 {
-    protected static ?int $sort = 4;
+    protected static ?int $sort = 6;
 
     protected ?string $heading = 'Clients';
 
@@ -30,7 +31,7 @@ class ClientDeskOverview extends StatsOverviewWidget
 
     protected ?string $pollingInterval = '120s';
 
-    protected int|array|null $columns = ['md' => 3, 'xl' => 6];
+    protected int|array|null $columns = ['md' => 2, 'xl' => 4];
 
     public static function canView(): bool
     {
@@ -47,15 +48,19 @@ class ClientDeskOverview extends StatsOverviewWidget
             ->count();
 
         $stats = [
-            Stat::make('Open requests', (clone $open)->count())->url(ClientRequestResource::getUrl('index')),
+            Stat::make('Open requests', (clone $open)->count())->icon(Heroicon::OutlinedLifebuoy)->url(ClientRequestResource::getUrl('index')),
             Stat::make('Overdue requests', (clone $open)->where('due_at', '<', now())->count())
+                ->icon(Heroicon::OutlinedExclamationTriangle)
                 ->color((clone $open)->where('due_at', '<', now())->exists() ? 'danger' : null),
             Stat::make('First responses overdue', ClientRequest::query()->responseOverdue()->count())
+                ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
                 ->description('Past the response time agreed with the client')
                 ->color(ClientRequest::query()->responseOverdue()->exists() ? 'danger' : null),
             Stat::make('Escalated', (clone $open)->whereNotNull('escalated_at')->count())
+                ->icon(Heroicon::OutlinedArrowTrendingUp)
                 ->color((clone $open)->whereNotNull('escalated_at')->exists() ? 'danger' : null),
             Stat::make('Renewals due', $renewals)
+                ->icon(Heroicon::OutlinedDocumentText)
                 ->description('Signed documents expiring within '.config('fynnhub.clients.renewal_notice_days').' days')
                 ->color($renewals > 0 ? 'warning' : null),
         ];
@@ -63,12 +68,14 @@ class ClientDeskOverview extends StatsOverviewWidget
         if (DeliverableResource::canAccess()) {
             $overdue = Deliverable::query()->overdue()->count();
             $stats[] = Stat::make('Overdue deliverables', $overdue)
+                ->icon(Heroicon::OutlinedClipboardDocumentCheck)
                 ->url(DeliverableResource::getUrl('index').'?'.http_build_query(['filters' => ['period' => ['value' => ''], 'overdue' => ['isActive' => true]]]))
                 ->color($overdue > 0 ? 'danger' : null);
         }
 
         if (ProspectResource::canAccess()) {
             $stats[] = Stat::make('Follow-ups due', Prospect::query()->open()->where('next_follow_up_at', '<=', now())->count())
+                ->icon(Heroicon::OutlinedPhoneArrowUpRight)
                 ->url(ProspectResource::getUrl('index'));
         }
 

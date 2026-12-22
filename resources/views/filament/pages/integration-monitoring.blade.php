@@ -28,24 +28,24 @@
             @if ($calls->isEmpty())
                 <p class="text-sm text-gray-500 dark:text-gray-400">No outgoing calls in the last 24 hours.</p>
             @else
-                <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                <table class="fh-table">
+                    <thead>
                         <tr>
-                            <th class="py-2 pe-3 font-medium">Integration</th>
-                            <th class="py-2 pe-3 text-end font-medium">Calls</th>
-                            <th class="py-2 pe-3 text-end font-medium">Failed</th>
-                            <th class="py-2 pe-3 text-end font-medium">Average</th>
-                            <th class="py-2 font-medium">Last success</th>
+                            <th>Integration</th>
+                            <th class="text-end">Calls</th>
+                            <th class="text-end">Failed</th>
+                            <th class="text-end">Average</th>
+                            <th>Last success</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                    <tbody>
                         @foreach ($calls as $row)
                             <tr>
-                                <td class="py-2 pe-3">{{ $row['integration'] }}</td>
-                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['total']) }}</td>
-                                <td @class(['py-2 pe-3 text-end tabular-nums', 'text-danger-600 dark:text-danger-400 font-semibold' => $row['failed'] > 0])>{{ number_format($row['failed']) }}</td>
-                                <td class="py-2 pe-3 text-end tabular-nums">{{ number_format($row['average_ms']) }} ms</td>
-                                <td class="py-2">{{ $row['last_success'] ? \Illuminate\Support\Carbon::parse($row['last_success'])->diffForHumans() : '—' }}</td>
+                                <td>{{ $row['integration'] }}</td>
+                                <td class="text-end tabular-nums">{{ number_format($row['total']) }}</td>
+                                <td @class(['text-end tabular-nums', 'text-danger-600 dark:text-danger-400 font-semibold' => $row['failed'] > 0])>{{ number_format($row['failed']) }}</td>
+                                <td class="text-end tabular-nums">{{ number_format($row['average_ms']) }} ms</td>
+                                <td>{{ $row['last_success'] ? \Illuminate\Support\Carbon::parse($row['last_success'])->diffForHumans() : '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -111,24 +111,24 @@
         @if ($recentErrors->isEmpty())
             <p class="text-sm text-gray-500 dark:text-gray-400">No failed outgoing calls recorded.</p>
         @else
-            <table class="w-full text-left text-sm">
-                <thead class="text-xs text-gray-500 dark:text-gray-400">
+            <table class="fh-table">
+                <thead>
                     <tr>
-                        <th class="py-2 pe-3 font-medium">When</th>
-                        <th class="py-2 pe-3 font-medium">Integration</th>
-                        <th class="py-2 pe-3 font-medium">Operation</th>
-                        <th class="py-2 pe-3 font-medium">HTTP</th>
-                        <th class="py-2 font-medium">Error</th>
+                        <th>When</th>
+                        <th>Integration</th>
+                        <th>Operation</th>
+                        <th>HTTP</th>
+                        <th>Error</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                <tbody>
                     @foreach ($recentErrors as $call)
                         <tr>
-                            <td class="py-2 pe-3 whitespace-nowrap">{{ $call->created_at?->diffForHumans() }}</td>
-                            <td class="py-2 pe-3">{{ $call->integration?->getLabel() }}</td>
-                            <td class="py-2 pe-3">{{ $call->operation }}</td>
-                            <td class="py-2 pe-3 tabular-nums">{{ $call->status_code ?? '—' }}</td>
-                            <td class="py-2 break-all">{{ \Illuminate\Support\Str::limit((string) $call->error, 160) }}</td>
+                            <td class="whitespace-nowrap">{{ $call->created_at?->diffForHumans() }}</td>
+                            <td>{{ $call->integration?->getLabel() }}</td>
+                            <td>{{ $call->operation }}</td>
+                            <td class="tabular-nums">{{ $call->status_code ?? '—' }}</td>
+                            <td class="break-all">{{ \Illuminate\Support\Str::limit((string) $call->error, 160) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
